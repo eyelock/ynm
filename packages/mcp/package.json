@@ -35,16 +35,16 @@
     "zod": "^4.6.7",
     "@ynm/store": "workspace:*",
     "@ynm/wiki": "workspace:*",
-    "jose": "^6.2.18",
+    "jose": "^6.3.0",
     "@ynm/telemetry": "workspace:*"
   },
   "devDependencies": {
     "@ynm/typescript-config": "workspace:*",
     "@ynm/vitest-config": "workspace:*",
-    "@types/node": "^26.6.6",
-    "@vitest/coverage-v8": "^5.1.1",
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1",
+    "vitest": "^5.1.2",
     "@modelcontextprotocol/client": "^2.4.0"
   },
   "bin": {
