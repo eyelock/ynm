@@ -38,9 +38,10 @@
     "typescript": "^7.0.2",
     "yaml": "2.9.1"
   },
-  "//": "pnpm.overrides (routine: CONTRIBUTING.md, Dependencies). glob ^14.0.2 fixes GHSA-3g3m-2fjr-6pw4. minimatch ^11.0.1 fixes GHSA-g3hv-75wg-m249 (>=7.0.0 <11.0.1) and stays for one parent: test-exclude 8.0.0 (coverage) declares ^10.2.2, so without it the lockfile resolves minimatch 10.2.6 there; remove the override once test-exclude releases a version that allows 11 (checked with the override deleted and a fresh install: @oclif/core 5.1.12 and glob 14 already resolve minimatch 11). Tracked in ynw-u76o2.",
+  "//": "pnpm.overrides (routine: CONTRIBUTING.md, Dependencies). cross-spawn ^7.1.1 fixes GHSA-w3gc-668g-rf8f, GHSA-m6qr-m48x-3xhh and GHSA-ghv9-86vm-4v8m (<7.1.1): its parents (@modelcontextprotocol/client, foreground-child) declare ^7.0.x, so only the lockfile held 7.0.6, and Dependabot could not update it (run 48578427204); remove the override once no parent pins below 7.1.1. glob ^14.0.2 fixes GHSA-3g3m-2fjr-6pw4. minimatch ^11.0.1 fixes GHSA-g3hv-75wg-m249 (>=7.0.0 <11.0.1) and stays for one parent: test-exclude 8.0.0 (coverage) declares ^10.2.2, so without it the lockfile resolves minimatch 10.2.6 there; remove the override once test-exclude releases a version that allows 11 (checked with the override deleted and a fresh install: @oclif/core 5.1.12 and glob 14 already resolve minimatch 11). Tracked in ynw-u76o2.",
   "pnpm": {
     "overrides": {
+      "cross-spawn": "^7.1.1",
       "glob": "^14.0.2",
       "minimatch": "^11.0.1"
     }
