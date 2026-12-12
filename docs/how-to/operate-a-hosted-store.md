@@ -148,7 +148,7 @@ On a hosted store a memory in `user/<person id>` can be changed only by that per
 into it, superseding, annotating and pinning, and forgetting are all refused for anyone else, and
 for every shared caller (a static token, or a token naming a client but no person). The refusal is
 a 403 with the error code `forbidden_namespace`, it appears in the audit log as a refused request,
-and `ynm edit` against a hosted store shows its message. Every other namespace (`common`,
+and the CLI commands that edit a hosted store (`ynm supersede`, `ynm pin`, `ynm forget`) show its message. Every other namespace (`common`,
 `project/x`, team and session namespaces) is open to every caller holding `memory:write`, so a
 teammate can correct a shared fact. `memory_consolidate` run by a caller leaves memories that caller
 may not change alone and reports them as skipped.
