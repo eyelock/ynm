@@ -1,9 +1,14 @@
+import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -468,5 +473,199 @@ describe("openYnm end to end on git notes", () => {
     });
     expect(report.ok).toBe(true);
     expect(report.checks.find((c) => c.name === "client opencode")).toBeUndefined();
+  });
+});
+
+describe("ynm init chains to an existing pre-push hook (ynm #128)", () => {
+  /** A `ynm` on PATH that only records that it ran, so a hook's order can be read from a log. */
+  function fakeYnm(log: string): string {
+    const bin = mkdtempSync(join(tmpdir(), "ynm-bin-"));
+    writeFileSync(join(bin, "ynm"), `#!/bin/sh\necho ynm >> "${log}"\n`, { mode: 0o755 });
+    return bin;
+  }
+
+  /** Runs the hook git would run, the way git does: path as given, ref lines on stdin. */
+  function runHook(
+    hook: string,
+    log: string,
+    cwd: string
+  ): { status: number; log: string[]; stdin: string } {
+    const bin = fakeYnm(log);
+    const r = spawnSync(hook, ["origin", "url"], {
+      cwd,
+      input: "refs/heads/main abc refs/heads/main def\n",
+      env: { PATH: `${bin}:/usr/bin:/bin`, LOG: log },
+      encoding: "utf8",
+    });
+    return {
+      status: r.status ?? -1,
+      log: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [],
+      stdin: existsSync(`${log}.stdin`) ? readFileSync(`${log}.stdin`, "utf8") : "",
+    };
+  }
+
+  const prevHook = (log: string, shebang = "#!/bin/sh", code = 0) =>
+    `${shebang}\ncat > "${log}.stdin"\necho "prev $1" >> "${log}"\nexit ${code}\n`;
+
+  async function full(repo: string): Promise<string> {
+    return fx(repo, "status", "--porcelain", "--untracked-files=all");
+  }
+
+  it("a plain hook runs first, then ynm's check; stdin and arguments reach it", async () => {
+    const repo = await createRepo(1);
+    const log = join(mkdtempSync(join(tmpdir(), "ynm-log-")), "log");
+    const hook = join(repo, ".git", "hooks", "pre-push");
+    mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
+    writeFileSync(hook, prevHook(log), { mode: 0o755 });
+    const before = await full(repo);
+    const report = await initProject({ cwd: repo, clients: isolated() });
+    expect(report.hooksInstalled.map((p) => realpathSync(p))).toEqual([realpathSync(hook)]);
+    expect(await full(repo)).toBe(before);
+    const ran = runHook(hook, log, repo);
+    expect(ran.status).toBe(0);
+    expect(ran.log).toEqual(["prev origin", "ynm"]);
+    expect(ran.stdin).toContain("refs/heads/main");
+    // a second init changes nothing and does not chain twice
+    const again = await initProject({ cwd: repo, clients: isolated() });
+    expect(again.hooksInstalled).toEqual([]);
+    expect(runHook(hook, log, repo).log.slice(2)).toEqual(["prev origin", "ynm"]);
+  });
+
+  it("a chained hook that is not executable is not run, sourced or not", async () => {
+    for (const shebang of ["#!/bin/sh", "#!/bin/bash"]) {
+      const repo = await createRepo(1);
+      const log = join(mkdtempSync(join(tmpdir(), "ynm-log-")), "log");
+      const hook = join(repo, ".git", "hooks", "pre-push");
+      mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
+      writeFileSync(hook, prevHook(log, shebang, 7), { mode: 0o755 });
+      await initProject({ cwd: repo, clients: isolated() });
+      chmodSync(`${hook}.ynm-prev`, 0o644);
+      const ran = runHook(hook, log, repo);
+      expect(ran.status).toBe(0);
+      expect(ran.log).toEqual(["ynm"]);
+    }
+  });
+
+  it("a second init with a kept hook present, pre-push a plain file, keeps both hooks", async () => {
+    const repo = await createRepo(1);
+    const log = join(mkdtempSync(join(tmpdir(), "ynm-log-")), "log");
+    const hooks = join(repo, ".git", "hooks");
+    const hook = join(hooks, "pre-push");
+    mkdirSync(hooks, { recursive: true });
+    writeFileSync(hook, prevHook(log, "#!/bin/sh", 0), { mode: 0o755 });
+    await initProject({ cwd: repo, clients: isolated() });
+    // a hook manager rewrites pre-push
+    writeFileSync(hook, prevHook(log, "#!/bin/sh", 5), { mode: 0o755 });
+    const again = await initProject({ cwd: repo, clients: isolated() });
+    expect(again.hooksInstalled.map((p) => realpathSync(p))).toEqual([realpathSync(hook)]);
+    expect(again.notes.join("\n")).toContain("set aside as");
+    // the new hook is the one chained; the earlier kept one is set aside, not lost
+    expect(runHook(hook, log, repo).status).toBe(5);
+    const aside = readdirSync(hooks).filter((f) => f.startsWith("pre-push.ynm-prev."));
+    expect(aside).toHaveLength(1);
+    expect(readFileSync(join(hooks, aside[0]), "utf8")).toContain("exit 0");
+  });
+
+  it("a second init with a kept hook present, pre-push a symlink, does not fail", async () => {
+    const repo = await createRepo(1);
+    const log = join(mkdtempSync(join(tmpdir(), "ynm-log-")), "log");
+    const hooks = join(repo, ".git", "hooks");
+    const hook = join(hooks, "pre-push");
+    mkdirSync(hooks, { recursive: true });
+    writeFileSync(hook, prevHook(log, "#!/bin/sh", 0), { mode: 0o755 });
+    await initProject({ cwd: repo, clients: isolated() });
+    const target = join(mkdtempSync(join(tmpdir(), "ynm-target-")), "managed-hook");
+    writeFileSync(target, prevHook(log, "#!/bin/sh", 6), { mode: 0o755 });
+    rmSync(hook);
+    symlinkSync(target, hook);
+    const again = await initProject({ cwd: repo, clients: isolated() });
+    expect(again.notes.join("\n")).toContain("set aside as");
+    expect(runHook(hook, log, repo).status).toBe(6);
+    expect(readdirSync(hooks).filter((f) => f.startsWith("pre-push.ynm-prev."))).toHaveLength(1);
+  });
+
+  it("a failing earlier hook stops the push and ynm's check does not run", async () => {
+    const repo = await createRepo(1);
+    const log = join(mkdtempSync(join(tmpdir(), "ynm-log-")), "log");
+    const hook = join(repo, ".git", "hooks", "pre-push");
+    mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
+    writeFileSync(hook, prevHook(log, "#!/bin/bash", 3), { mode: 0o755 });
+    await initProject({ cwd: repo, clients: isolated() });
+    const ran = runHook(hook, log, repo);
+    expect(ran.status).toBe(3);
+    expect(ran.log).toEqual(["prev origin"]);
+  });
+
+  it("lefthook's hook in .git/hooks is chained", async () => {
+    const repo = await createRepo(1);
+    const log = join(mkdtempSync(join(tmpdir(), "ynm-log-")), "log");
+    const hook = join(repo, ".git", "hooks", "pre-push");
+    mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
+    writeFileSync(
+      hook,
+      `#!/bin/sh\n# LEFTHOOK_VERSION=1.0.0\ncat > /dev/null\necho "prev lefthook" >> "${log}"\n`,
+      { mode: 0o755 }
+    );
+    const before = await full(repo);
+    await initProject({ cwd: repo, clients: isolated() });
+    expect(await full(repo)).toBe(before);
+    expect(runHook(hook, log, repo).log).toEqual(["prev lefthook", "ynm"]);
+  });
+
+  it("husky's generated shim in an ignored core.hooksPath directory is chained", async () => {
+    const repo = await createRepo(1);
+    const log = join(mkdtempSync(join(tmpdir(), "ynm-log-")), "log");
+    // husky v9: tracked .husky/pre-push, generated .husky/_/pre-push that names the hook from $0
+    mkdirSync(join(repo, ".husky", "_"), { recursive: true });
+    writeFileSync(join(repo, ".husky", "pre-push"), `echo "prev husky" >> "${log}"\n`);
+    writeFileSync(join(repo, ".husky", "_", ".gitignore"), "*\n");
+    writeFileSync(
+      join(repo, ".husky", "_", "h"),
+      'n=$(basename "$0")\ns=$(dirname "$(dirname "$0")")/$n\nsh -e "$s" "$@"\n'
+    );
+    writeFileSync(
+      join(repo, ".husky", "_", "pre-push"),
+      '#!/usr/bin/env sh\n. "$(dirname "$0")/h"\n',
+      {
+        mode: 0o755,
+      }
+    );
+    await fx(repo, "add", ".husky/pre-push");
+    await fx(repo, "commit", "-m", "husky");
+    await fx(repo, "config", "core.hooksPath", ".husky/_");
+    const before = await full(repo);
+    const report = await initProject({ cwd: repo, clients: isolated() });
+    expect(report.hooksInstalled).toEqual([join(realpathSync(repo), ".husky", "_", "pre-push")]);
+    expect(await full(repo)).toBe(before);
+    const ran = runHook(join(repo, ".husky", "_", "pre-push"), log, repo);
+    expect(ran.status).toBe(0);
+    expect(ran.log).toEqual(["prev husky", "ynm"]);
+  });
+
+  it("a core.hooksPath directory outside the work tree is chained", async () => {
+    const repo = await createRepo(1);
+    const log = join(mkdtempSync(join(tmpdir(), "ynm-log-")), "log");
+    const dir = mkdtempSync(join(tmpdir(), "ynm-hooks-"));
+    writeFileSync(join(dir, "pre-push"), prevHook(log), { mode: 0o755 });
+    await fx(repo, "config", "core.hooksPath", dir);
+    const before = await full(repo);
+    await initProject({ cwd: repo, clients: isolated() });
+    expect(await full(repo)).toBe(before);
+    expect(runHook(join(dir, "pre-push"), log, repo).log).toEqual(["prev origin", "ynm"]);
+  });
+
+  it("a tracked hook in the work tree is left alone, with a note, so git status is unchanged", async () => {
+    const repo = await createRepo(1);
+    mkdirSync(join(repo, ".githooks"), { recursive: true });
+    writeFileSync(join(repo, ".githooks", "pre-push"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    await fx(repo, "add", ".githooks/pre-push");
+    await fx(repo, "commit", "-m", "hooks");
+    await fx(repo, "config", "core.hooksPath", ".githooks");
+    const before = await full(repo);
+    const report = await initProject({ cwd: repo, clients: isolated() });
+    expect(report.hooksInstalled).toEqual([]);
+    expect(report.notes.join("\n")).toContain("was left alone");
+    expect(await full(repo)).toBe(before);
+    expect(readFileSync(join(repo, ".githooks", "pre-push"), "utf8")).toBe("#!/bin/sh\nexit 0\n");
   });
 });
