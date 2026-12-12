@@ -121,7 +121,8 @@ person, and what they write is theirs.
 - **Sharing is explicit.** A hosted store has no personal level, so a new memory is stored only
   when the call says `level: distributed`; one that names no level is refused with an explanation,
   and the server's instructions tell agents to ask the person before sharing. Editing, retiring
-  and annotating memories already on the store work as before.
+  and annotating memories already on the store work as before, within the limit under
+  "Who may change what" below.
 - **Where.** A shared memory that names no namespace goes to the writer's own `user/<person id>`.
   Name one, such as `common`, to file it with the team.
 - **Nicknames.** A person sets how they appear with the `memory_people` tool (ask the agent to
@@ -140,6 +141,27 @@ person, and what they write is theirs.
 
 The nicknames and linked logins live in one small document beside the memories (`documents/people`
 in the store), not in any memory, so changing one never rewrites history.
+
+## Who may change what
+
+On a hosted store a memory in `user/<person id>` can be changed only by that person: remembering
+into it, superseding, annotating and pinning, and forgetting are all refused for anyone else, and
+for every shared caller (a static token, or a token naming a client but no person). The refusal is
+a 403 with the error code `forbidden_namespace`, it appears in the audit log as a refused request,
+and `ynm edit` against a hosted store shows its message. Every other namespace (`common`,
+`project/x`, team and session namespaces) is open to every caller holding `memory:write`, so a
+teammate can correct a shared fact. `memory_consolidate` run by a caller leaves memories that caller
+may not change alone and reports them as skipped.
+
+Reading is unchanged: `user/<person id>` stays readable by everyone with `memory:read`, so do not
+treat it as private. The limit applies only to requests through the HTTP server; a store opened
+locally with the CLI, and a shared git-notes store pushed to directly, remain trust-based.
+
+There is no admin scope over MCP. To fix or remove someone's memory, an operator runs the ynm CLI
+on the store itself (for example `ynm forget <id>` or `ynm purge` against the store's repository or
+SQLite file); there is no caller there, so the limit does not apply, and the change is recorded as
+the operator's own actor. The decision is
+[ADR-019](../adr/019-who-may-change-which-memory.md).
 
 ## Logs
 
