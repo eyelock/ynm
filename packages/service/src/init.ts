@@ -117,15 +117,16 @@ const PREVIOUS_HOOK = "pre-push.ynm-prev";
  * shim, a `core.hooksPath` directory): the earlier hook runs first and, if it fails, the push is
  * stopped and ynm's check does not run. A hook whose shebang is plain `sh` is sourced, not run,
  * so it still sees the `$0` git gave this file (husky's shim names the hook to run from it);
- * any other hook is run as a program. The push's stdin and arguments reach it either way.
+ * any other hook is run as a program. A hook that is not executable is skipped either way, as
+ * git skips it (chmod -x is how a hook is switched off). The push's stdin and arguments reach it either way.
  */
 const CHAINED_PRE_PUSH_HOOK = `#!/bin/sh
 # ynm: runs the pre-push hook that was here first, then syncs distributed memory notes (installed by \`ynm init\`)
 prev="$(dirname -- "$0")/${PREVIOUS_HOOK}"
-if [ -f "$prev" ]; then
+if [ -f "$prev" ] && [ -x "$prev" ]; then
   if head -n 1 "$prev" | grep -Eq '^#![[:space:]]*(/usr/bin/env[[:space:]]+)?(/[^[:space:]]*/)?sh[[:space:]]*$'; then
     ( . "$prev" ) || exit $?
-  elif [ -x "$prev" ]; then
+  else
     "$prev" "$@" || exit $?
   fi
 fi
@@ -178,6 +179,13 @@ async function installPrePush(
     chmodSync(prePush, 0o755);
     return { installed: prePush };
   }
+  // A kept hook from an earlier init is never overwritten or lost: the hook now in place is the
+  // one a hook manager just rewrote, so it is the one to chain, and the older one is set aside.
+  let setAside: string | undefined;
+  if (lstatSync(previous, { throwIfNoEntry: false }) !== undefined) {
+    setAside = `${previous}.${Date.now()}`;
+    renameSync(previous, setAside);
+  }
   // Keep the earlier hook as it was; a symlink is re-made to its absolute target so that moving
   // it does not break a relative link.
   if (lstatSync(prePush).isSymbolicLink()) {
@@ -190,7 +198,9 @@ async function installPrePush(
   chmodSync(prePush, 0o755);
   return {
     installed: prePush,
-    note: `pre-push hook already existed: it now runs first, kept as ${previous}`,
+    note:
+      `pre-push hook already existed: it now runs first, kept as ${previous}` +
+      (setAside ? `; the hook kept by an earlier init was set aside as ${setAside}` : ""),
   };
 }
 
