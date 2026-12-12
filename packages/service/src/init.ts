@@ -1,5 +1,16 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative } from "node:path";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import {
   createRootCommit,
   distributedFetchRefspec,
@@ -98,6 +109,91 @@ command -v ynm >/dev/null 2>&1 && ynm sync --quiet || true
 exit 0
 `;
 
+/** Where init keeps a pre-push hook that was already there, beside ynm's own (ynm #128). */
+const PREVIOUS_HOOK = "pre-push.ynm-prev";
+
+/**
+ * The hook for a repository that already has one (a plain hook, lefthook, husky's generated
+ * shim, a `core.hooksPath` directory): the earlier hook runs first and, if it fails, the push is
+ * stopped and ynm's check does not run. A hook whose shebang is plain `sh` is sourced, not run,
+ * so it still sees the `$0` git gave this file (husky's shim names the hook to run from it);
+ * any other hook is run as a program. The push's stdin and arguments reach it either way.
+ */
+const CHAINED_PRE_PUSH_HOOK = `#!/bin/sh
+# ynm: runs the pre-push hook that was here first, then syncs distributed memory notes (installed by \`ynm init\`)
+prev="$(dirname -- "$0")/${PREVIOUS_HOOK}"
+if [ -f "$prev" ]; then
+  if head -n 1 "$prev" | grep -Eq '^#![[:space:]]*(/usr/bin/env[[:space:]]+)?(/[^[:space:]]*/)?sh[[:space:]]*$'; then
+    ( . "$prev" ) || exit $?
+  elif [ -x "$prev" ]; then
+    "$prev" "$@" || exit $?
+  fi
+fi
+[ -n "$YNM_SYNC_IN_PROGRESS" ] && exit 0
+command -v ynm >/dev/null 2>&1 && ynm sync --quiet || true
+exit 0
+`;
+
+/**
+ * Installs ynm's pre-push hook where git will run it, chaining to a hook already there. Changes
+ * nothing git tracks: a hook that is tracked, or one in a hooks directory inside the work tree
+ * that is not ignored, is left alone with a note, since writing there would show in `git status`.
+ */
+async function installPrePush(
+  repo: string,
+  gitCommonDir: string,
+  isBare: boolean
+): Promise<{ installed?: string; note?: string }> {
+  const hooksDir = (
+    (await gitOrNull(["rev-parse", "--path-format=absolute", "--git-path", "hooks"], {
+      cwd: repo,
+    })) ?? join(gitCommonDir, "hooks")
+  ).trim();
+  mkdirSync(hooksDir, { recursive: true });
+  const prePush = join(hooksDir, "pre-push");
+  const previous = join(hooksDir, PREVIOUS_HOOK);
+  const had = lstatSync(prePush, { throwIfNoEntry: false }) !== undefined;
+  if (had && readFileSync(prePush, "utf8").includes("ynm sync")) return {};
+
+  if (!isBare) {
+    const root = realpathSync(repo);
+    const rel = (p: string): string => relative(root, join(realpathSync(hooksDir), basename(p)));
+    const where = rel(prePush);
+    if (!where.startsWith("..") && !/^\.git(\/|$)/.test(where)) {
+      const git0 = (args: string[]) => gitOrNull(args, { cwd: repo });
+      const tracked =
+        had && (await git0(["ls-files", "--error-unmatch", "--", rel(prePush)])) !== null;
+      const ignored = async (p: string) =>
+        (await git0(["check-ignore", "-q", "--", rel(p)])) !== null;
+      if (tracked || !(await ignored(prePush)) || (had && !(await ignored(previous)))) {
+        return {
+          note: `pre-push hook in the work tree (${prePush}) was left alone: changing it would show in \`git status\`; add \`ynm sync --quiet\` to it yourself`,
+        };
+      }
+    }
+  }
+
+  if (!had) {
+    writeFileSync(prePush, PRE_PUSH_HOOK);
+    chmodSync(prePush, 0o755);
+    return { installed: prePush };
+  }
+  // Keep the earlier hook as it was; a symlink is re-made to its absolute target so that moving
+  // it does not break a relative link.
+  if (lstatSync(prePush).isSymbolicLink()) {
+    symlinkSync(realpathSync(prePush), previous);
+    unlinkSync(prePush);
+  } else {
+    renameSync(prePush, previous);
+  }
+  writeFileSync(prePush, CHAINED_PRE_PUSH_HOOK);
+  chmodSync(prePush, 0o755);
+  return {
+    installed: prePush,
+    note: `pre-push hook already existed: it now runs first, kept as ${previous}`,
+  };
+}
+
 /**
  * ynm's own folder is per-clone setup, never the project's: the whole of it is excluded, config
  * file included, so init leaves nothing untracked in the work tree (ynm #37).
@@ -189,20 +285,9 @@ export async function initProject(opts: InitProjectOptions): Promise<InitReport>
     loadConfig({ home: ynmHome(opts.env ?? process.env), repo }, opts.env ?? process.env).config
       .hooks;
   if (installHooks) {
-    const hooksDir = (
-      (await gitOrNull(["rev-parse", "--path-format=absolute", "--git-path", "hooks"], {
-        cwd: repo,
-      })) ?? join(wt.gitCommonDir, "hooks")
-    ).trim();
-    mkdirSync(hooksDir, { recursive: true });
-    const prePush = join(hooksDir, "pre-push");
-    if (!existsSync(prePush)) {
-      writeFileSync(prePush, PRE_PUSH_HOOK);
-      chmodSync(prePush, 0o755);
-      hooksInstalled.push(prePush);
-    } else if (!readFileSync(prePush, "utf8").includes("ynm sync")) {
-      notes.push(`pre-push hook exists and was left alone: ${prePush}`);
-    }
+    const hook = await installPrePush(repo, wt.gitCommonDir, wt.isBare);
+    if (hook.installed) hooksInstalled.push(hook.installed);
+    if (hook.note) notes.push(hook.note);
   }
   // A bare repository has no work tree for a client to open, so it gets no client files.
   const clients =

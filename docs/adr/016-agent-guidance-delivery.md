@@ -174,8 +174,10 @@ but guidance or hooks are missing.
   to `CLAUDE.md`; Claude Code gets the session-start hook's context and one-line instruction, the
   prompt nudge and the server's instructions. Carrying the whole block in `additionalContext`,
   when no file Claude loads has it, is not done.
-- **Other hook managers.** How the pre-push hook coexists with husky, lefthook or
-  `core.hooksPath` is unchanged and open.
+- **Other hook managers.** Decided 2026-12-12 (ynm #128): when a pre-push hook already exists
+  (plain, husky, lefthook or `core.hooksPath`), init chains to it, the existing hook first and
+  then ynm's check; a hook git tracks is left alone, since changing it would change
+  `git status`.
 
 ## Alternatives considered
 
