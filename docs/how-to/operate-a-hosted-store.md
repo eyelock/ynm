@@ -148,7 +148,7 @@ On a hosted store a memory in `user/<person id>` can be changed only by that per
 into it, superseding, annotating and pinning, and forgetting are all refused for anyone else, and
 for every shared caller (a static token, or a token naming a client but no person). The refusal is
 a 403 with the error code `forbidden_namespace`, it appears in the audit log as a refused request,
-and the CLI commands that edit a hosted store (`ynm supersede`, `ynm pin`, `ynm forget`) show its message. Every other namespace (`common`,
+and the CLI commands that edit a hosted store show its message: `ynm supersede`, `ynm annotate`, `ynm pin`, `ynm review clear` and `ynm forget`, and `ynm remember` with a namespace naming someone else's `user/<person id>`. Every other namespace (`common`,
 `project/x`, team and session namespaces) is open to every caller holding `memory:write`, so a
 teammate can correct a shared fact. `memory_consolidate` run by a caller leaves memories that caller
 may not change alone and reports them as skipped.
@@ -158,10 +158,9 @@ treat it as private. The limit applies only to requests through the HTTP server;
 locally with the CLI, and a shared git-notes store pushed to directly, remain trust-based.
 
 There is no admin scope over MCP. To fix or remove someone's memory, an operator runs the ynm CLI
-on the store itself (for example `ynm forget <id>` or `ynm purge` against the store's repository or
-SQLite file); there is no caller there, so the limit does not apply, and the change is recorded as
-the operator's own actor. The decision is
-[ADR-019](../adr/019-who-may-change-which-memory.md).
+on the store itself (for example `ynm forget <id>` or `ynm purge` against the store's repository,
+SQLite file or `s3` bucket, mounted as the CLI mounts any store); there is no caller there, so the limit does not apply, and the change is recorded as
+the operator's own actor.
 
 ## Logs
 

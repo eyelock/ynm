@@ -1,7 +1,7 @@
 # ADR-019: Who may change which memory on a hosted store
 
 Status: accepted (2026-12-12)
-Satisfies: NFR-4, NFR-5, NFR-11
+Satisfies: NFR-4, NFR-11
 
 ## Context
 
@@ -88,4 +88,4 @@ first rule.
 ## History
 
 - 2026-12-12: accepted, with the namespace rule for other namespaces (open) and the operator route
-  (the CLI, no MCP override) decided. Built under ynm #169.
+  (the CLI, no MCP override) decided. The check is still to be built, under ynm #169.
