@@ -44,6 +44,27 @@ Releases follow Gitflow (CONTRIBUTING.md, "Branches and pull requests"): changes
    `packages/evals/baselines/<v>.accepted.json` as `{ "<key>": "<reason>" }`, which the release
    pull request then shows for review. The same gate runs as the `release gate` check on every
    pull request into `main`.
+
+   **When only timings fail.** A timing measured on a busy machine can be more than 3x slower with
+   no change to the code. It is machine noise, not a regression, when every failure is a timing
+   (`<name>@<size>` with a p95 in ms), no metric or benchmark failed, and the machine was busy (other builds or
+   evals running). Do not accept it. On a quiet machine, re-run only the
+   timing benchmark, writing the version's baseline, then the gate:
+
+   ```bash
+   YNM_BASELINE_VERSION=<v> YNM_WRITE_BASELINE=1 make bench-large
+   make gate M=M6
+   ```
+
+   This is `make freeze`'s own first step. It re-measures every timing at every size (`@1000`,
+   `@10000` and `@100000`) and overwrites each key in `packages/evals/baselines/<v>.json`, so no number
+   from the busy run is left beside the new ones. Do not use `make bench` for this: it skips the
+   `@100000` sizes, which then keep the busy run's numbers. If the gate still fails on a quiet
+   machine, it is a regression: fix it, or accept it as above. Commit the new baseline.
+
+   > **Note**: this is how the v0.6.4 freeze passed ([ynm #210](https://github.com/eyelock/ynm/pull/210)):
+   > `remember@10000` p95 rose from 103.89 to 561.98 ms on a busy machine, then measured 101.89 ms on a
+   > quiet one, and the gate passed with no `0.6.4.accepted.json`.
 5. Open a pull request from `release/vX.Y.Z` into `main`; merge it with a true merge (not
    squash) once CI is green. GitHub deletes `release/vX.Y.Z` when that pull request merges
    (delete-on-merge). `develop` must then get the version bump and frozen evals too (the
