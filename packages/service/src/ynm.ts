@@ -204,6 +204,20 @@ export class PersonalSyncError extends Error {
   }
 }
 
+/**
+ * A change to a `user/<id>` memory by anyone but person `<id>`, on a store that knows who is asking
+ * (ADR-019). A hosted server answers it with a 403 whose error code is `code`.
+ */
+export class ForbiddenNamespaceError extends Error {
+  readonly code = "forbidden_namespace";
+  constructor(readonly namespace: string) {
+    super(
+      `forbidden_namespace: ${namespace} belongs to its owner, and only its owner may change it (ADR-019)`
+    );
+    this.name = "ForbiddenNamespaceError";
+  }
+}
+
 /** How long a process trusts its copy of the people document before reading it again. */
 const PEOPLE_TTL_MS = 30_000;
 
@@ -270,6 +284,22 @@ export class Ynm {
     const view = Object.create(this) as Ynm;
     Object.defineProperty(view, "sharedActor", { value: actor, enumerable: true });
     return view;
+  }
+
+  /**
+   * Whether this view may change memory in `namespace` (ADR-019). Only a view that knows who is
+   * asking, a signed-in person or a shared actor, is ever refused, and only in someone's
+   * `user/<id>`, which only that person may change. A view with no caller is the operator.
+   */
+  canAlter(namespace: string): boolean {
+    if (!this.caller && !this.sharedActor) return true;
+    const owner = /^user\/(.+)$/.exec(namespace)?.[1];
+    if (owner === undefined) return true;
+    return this.caller?.person === owner;
+  }
+
+  private assertCanAlter(namespace: string): void {
+    if (!this.canAlter(namespace)) throw new ForbiddenNamespaceError(namespace);
   }
 
   /** Who a write is recorded as: the signed-in person, the shared actor, else this process. */
@@ -737,6 +767,7 @@ export class Ynm {
       return this.onRemote(remote, "memory_remember", { ...rest, level: "distributed" });
     }
     const namespace = this.namespaceFor(level, input.namespace);
+    this.assertCanAlter(namespace);
     const mount = this.routeFor(level, mountId);
     this.guard(level, Ynm.recordTexts(input));
     const judged = await this.judgeOnWrite(input);
@@ -974,6 +1005,7 @@ export class Ynm {
     if (this.remotes.length && !(await this.find(input.memoryId)))
       return this.editRemote(input.memoryId, "memory_supersede", input);
     const prior = await this.existing(input.memoryId);
+    this.assertCanAlter(prior.namespace);
     const mount = this.mount(prior.mount);
     this.guard(prior.level, Ynm.recordTexts({ ...input, subject: input.subject ?? undefined }));
     const record = this.stamp({
@@ -1003,6 +1035,7 @@ export class Ynm {
     if (this.remotes.length && !(await this.find(input.memoryId)))
       return this.editRemote(input.memoryId, "memory_annotate", input);
     const prior = await this.existing(input.memoryId);
+    this.assertCanAlter(prior.namespace);
     const record = this.stamp({
       memoryId: prior.memoryId,
       op: "annotate",
@@ -1027,6 +1060,7 @@ export class Ynm {
     if (this.remotes.length && !(await this.find(input.memoryId)))
       return this.editRemote(input.memoryId, "memory_forget", input);
     const prior = await this.existing(input.memoryId);
+    this.assertCanAlter(prior.namespace);
     const record = this.stamp({
       memoryId: prior.memoryId,
       op: "tombstone",

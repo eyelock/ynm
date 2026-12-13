@@ -26,7 +26,7 @@ import {
   METRIC_YNM_HTTP_REQUEST_DURATION,
   withSpan,
 } from "@ynm/telemetry";
-import { type Auditor, outcomeOf } from "../audit.js";
+import { type Auditor, outcomeOf, trackRefusal } from "../audit.js";
 import type { ProtectedResource } from "../auth.js";
 import { handleOf } from "../identity.js";
 import {
@@ -260,6 +260,33 @@ function refusalReason(res: Response): string | undefined {
 
 const isRefusal = (status: number) => status === 401 || status === 403;
 
+/**
+ * Runs the MCP handler for one request with its body read to the end, so every tool call has
+ * run. A tool the caller may not use on that namespace (ADR-019) answers the request itself with
+ * a 403 carrying the error code; the caller's headers (CORS) stay on whichever answer goes out.
+ */
+async function answerMcp(
+  serve: () => Promise<Response>,
+  extra: Iterable<[string, string]>
+): Promise<{ response: Response; reason?: string }> {
+  const { result, refusal } = await trackRefusal(async () => {
+    const res = await serve();
+    return { res, body: NULL_BODY.has(res.status) ? null : await res.arrayBuffer() };
+  });
+  if (refusal) {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    for (const [k, v] of extra) headers.set(k, v);
+    const body = JSON.stringify({ error: refusal.code, error_description: refusal.message });
+    return { response: new Response(body, { status: 403, headers }), reason: refusal.code };
+  }
+  const { res, body } = result;
+  const headers = new Headers(res.headers);
+  for (const [k, v] of extra) if (!headers.has(k)) headers.set(k, v);
+  return {
+    response: new Response(body, { status: res.status, statusText: res.statusText, headers }),
+  };
+}
+
 /** Responses that must not carry a body, whatever the handler built. */
 const NULL_BODY = new Set([101, 204, 205, 304]);
 
@@ -303,18 +330,13 @@ export function createWebHandler(
           .then((r) => r.response);
       }
       if (seen) Object.assign(seen, seenFor(verdict.authInfo, verifies));
-      const serve = async () => {
-        const res = await mcp.fetch(request, { authInfo: verdict.authInfo });
-        const headers = new Headers(res.headers);
-        for (const [k, v] of verdict.cors) if (!headers.has(k)) headers.set(k, v);
-        // An audited request is read to the end first, so every tool call is in its event.
-        const body = NULL_BODY.has(res.status) ? null : audit ? await res.arrayBuffer() : res.body;
-        return new Response(body, { status: res.status, statusText: res.statusText, headers });
-      };
-      if (!audit) return serve();
+      const serve = () =>
+        answerMcp(() => mcp.fetch(request, { authInfo: verdict.authInfo }), verdict.cors);
+      if (!audit) return (await serve()).response;
       const r = await audit.around({ method: request.method, url: request.url }, async () => {
-        const response = await serve();
+        const { response, reason } = await serve();
         return {
+          reason,
           status: response.status,
           person: await options.identify?.(verdict.authInfo),
           client: verdict.authInfo?.clientId,
@@ -414,11 +436,14 @@ export async function startHttp(
     (req as typeof req & { auth?: AuthInfo }).auth = verdict.authInfo;
     // Without the standard headers (a legacy client), the log line reads the method and tool
     // from a copy of the body the adapter has already buffered.
+    let refusedAs: string | undefined;
     const mcp = toNodeHandler({
       fetch: async (request, opts) => {
         if (sink && !rpc.rpc && request.method === "POST")
           Object.assign(rpc, rpcFromBody(await copyOfBody(request)));
-        return web.mcp.fetch(request, opts);
+        const answered = await answerMcp(() => web.mcp.fetch(request, opts), []);
+        refusedAs = answered.reason;
+        return answered.response;
       },
     });
     if (!audit) {
@@ -429,6 +454,7 @@ export async function startHttp(
       await mcp(req, res);
       return {
         status: res.statusCode,
+        reason: refusedAs,
         person: await options.identify?.(verdict.authInfo),
         client: verdict.authInfo?.clientId,
         handle: handleOf(verdict.authInfo),

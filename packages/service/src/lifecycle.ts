@@ -10,7 +10,7 @@ import {
 } from "@ynm/model";
 import { dream } from "./dream/engine.js";
 import type { DreamReport } from "./dream/types.js";
-import type { Ynm } from "./ynm.js";
+import { ForbiddenNamespaceError, type Ynm } from "./ynm.js";
 
 /** ISO 8601 duration to milliseconds; enough for the TTL shapes the schema allows. */
 export function durationMs(iso: string): number {
@@ -41,6 +41,8 @@ export interface ConsolidateReport {
   passes: Record<string, { candidates: number; changed: string[] }>;
   /** Present when the full engine ran. */
   full?: DreamReport;
+  /** Memories the caller may not change (ADR-019), left alone. Present on a caller's view only. */
+  skipped?: string[];
 }
 
 /** Session lifecycle and the entry point to consolidation (ADR-006). */
@@ -77,12 +79,55 @@ export class Lifecycle {
 
   /** Runs consolidation passes (ADR-006); the full engine when models are configured, else expire only. */
   async consolidate(raw: ConsolidateInput | Record<string, unknown>): Promise<ConsolidateReport> {
+    if (!this.ynm.caller && !this.ynm.sharedActor) return this.runConsolidate(this.ynm, raw);
+    const skipped = new Set<string>();
+    const report = await this.runConsolidate(this.skipping(skipped), raw);
+    return { ...report, skipped: [...skipped] };
+  }
+
+  /**
+   * The view a caller consolidates through: memories the caller may not change are left out of
+   * every candidate list and counted as skipped (ADR-019), and an edit that is refused anyway
+   * is skipped rather than failing the run.
+   */
+  private skipping(skipped: Set<string>): Ynm {
+    const base = this.ynm;
+    const view = Object.create(base) as Ynm;
+    const skipRefused =
+      <A extends { memoryId: string }, R>(edit: (input: A) => Promise<R>) =>
+      async (input: A): Promise<R> => {
+        try {
+          return await edit.call(base, input);
+        } catch (err) {
+          if (!(err instanceof ForbiddenNamespaceError)) throw err;
+          skipped.add(input.memoryId);
+          return { memoryId: input.memoryId } as R;
+        }
+      };
+    Object.assign(view, {
+      list: async (f?: Parameters<Ynm["list"]>[0]) =>
+        (await base.list(f)).filter((m) => {
+          if (base.canAlter(m.namespace)) return true;
+          skipped.add(m.memoryId);
+          return false;
+        }),
+      supersede: skipRefused(base.supersede),
+      annotate: skipRefused(base.annotate),
+      forget: skipRefused(base.forget),
+    });
+    return view;
+  }
+
+  private async runConsolidate(
+    ynm: Ynm,
+    raw: ConsolidateInput | Record<string, unknown>
+  ): Promise<ConsolidateReport> {
     const input = ConsolidateInputSchema.parse(raw);
-    if (this.ynm.models && this.ynm.dreamConfig) {
-      const full = await dream(this.ynm, input, {
-        judge: this.ynm.models.judge,
-        writer: this.ynm.models.writer,
-        config: this.ynm.dreamConfig,
+    if (ynm.models && ynm.dreamConfig) {
+      const full = await dream(ynm, input, {
+        judge: ynm.models.judge,
+        writer: ynm.models.writer,
+        config: ynm.dreamConfig,
         now: this.now,
       });
       return {
@@ -98,7 +143,7 @@ export class Lifecycle {
     }
     const report: ConsolidateReport = { dryRun: input.dryRun, passes: {} };
     if (input.passes.includes("expire"))
-      report.passes.expire = await this.expireWorking(input.namespace, input.dryRun);
+      report.passes.expire = await this.expireWorking(input.namespace, input.dryRun, ynm);
     return report;
   }
 
@@ -113,17 +158,18 @@ export class Lifecycle {
 
   private async expireWorking(
     namespace: string | undefined,
-    dryRun: boolean
+    dryRun: boolean,
+    ynm: Ynm = this.ynm
   ): Promise<{ candidates: number; changed: string[] }> {
     const changed: string[] = [];
     let candidates = 0;
     const now = this.now().getTime();
-    for (const m of await this.ynm.list({ type: "working", namespace, includeTombstoned: false })) {
+    for (const m of await ynm.list({ type: "working", namespace, includeTombstoned: false })) {
       const ttl = m.current.ttl;
       if (!ttl) continue;
       candidates += 1;
       if (Date.parse(m.updatedAt) + durationMs(ttl) <= now) {
-        if (!dryRun) await this.ynm.forget({ memoryId: m.memoryId, reason: "expired" });
+        if (!dryRun) await ynm.forget({ memoryId: m.memoryId, reason: "expired" });
         changed.push(m.memoryId);
       }
     }
