@@ -163,4 +163,55 @@ describe("only the owner may change a user/<id> memory on a hosted store (ADR-01
       await handle.close();
     }
   });
+  it("keeps per-call results in a JSON-RPC batch, so a call that wrote is not hidden by a refused one", async () => {
+    const { handle, getYnm } = await hosted();
+    try {
+      const alice = await connect(handle.url, "alice");
+      const mine = data<{ memoryId: string }>(
+        await alice.callTool({
+          name: "memory_remember",
+          arguments: { type: "semantic", level: "distributed", content: "Alice's own fact" },
+        })
+      );
+      const post = (token: string, body: unknown) =>
+        fetch(handle.url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(body),
+        });
+      const call = (id: number, name: string, args: Record<string, unknown>) => ({
+        jsonrpc: "2.0",
+        id,
+        method: "tools/call",
+        params: { name, arguments: args },
+      });
+      const res = await post("bob", [
+        call(1, "memory_remember", {
+          type: "semantic",
+          level: "distributed",
+          content: "Bob's note",
+        }),
+        call(2, "memory_forget", { memoryId: mine.memoryId }),
+      ]);
+      const text = await res.text();
+      // The batch is answered call by call: the write landed and says so, the refusal is its own result.
+      expect(res.status).not.toBe(403);
+      expect(text).toMatch(/"memoryId".*"id":1/s);
+      expect(text).toContain("forbidden_namespace");
+      const ynm = await getYnm();
+      expect((await ynm.find(mine.memoryId))?.tombstoned).toBeFalsy();
+      expect(
+        (await ynm.records({})).some(
+          (r) => r.op === "create" && /Bob's note/.test(JSON.stringify(r))
+        )
+      ).toBe(true);
+      await alice.close();
+    } finally {
+      await handle.close();
+    }
+  });
 });

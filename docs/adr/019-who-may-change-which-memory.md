@@ -88,4 +88,6 @@ first rule.
 ## History
 
 - 2026-12-12: accepted, with the namespace rule for other namespaces (open) and the operator route
-  (the CLI, no MCP override) decided. The check is still to be built, under ynm #169.
+  (the CLI, no MCP override) decided. The check was built under ynm #169: a hosted
+  server refuses the change with 403 `forbidden_namespace`, and a consolidate or dream run over HTTP
+  leaves such memories alone and lists them as `skipped`.

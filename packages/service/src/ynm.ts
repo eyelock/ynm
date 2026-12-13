@@ -212,7 +212,7 @@ export class ForbiddenNamespaceError extends Error {
   readonly code = "forbidden_namespace";
   constructor(readonly namespace: string) {
     super(
-      `forbidden_namespace: ${namespace} belongs to its owner, and only its owner may change it (ADR-019)`
+      `forbidden_namespace: ${namespace} belongs to its owner, and only its owner may change it`
     );
     this.name = "ForbiddenNamespaceError";
   }
