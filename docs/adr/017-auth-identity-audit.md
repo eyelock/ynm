@@ -199,7 +199,8 @@ Every HTTP request produces one audit event, whether it succeeded, failed or was
 
 ## Not decided here
 
-- Namespace-level access control (who may write `org/eyelock/project/x`).
+- Namespace-level access control (who may write `org/eyelock/project/x`). ADR-019 sets the first
+  rule, owner-only `user/<id>` on a hosted store; configured per-namespace rules remain open.
 - Per-user rate limits.
 - Being an authorization server ourselves: ynm delegates sign-in to an identity provider and does
   not issue tokens beyond the local one.
@@ -315,3 +316,5 @@ Every HTTP request produces one audit event, whether it succeeded, failed or was
   interface itself (the token runs through the existing verifier), `ynm serve token --rotate`
   (the file can be rewritten with the service's `rotateLocalToken`), the other presets, other
   `/health` auth modes and audit changes.
+- 2026-12-12: ADR-019 takes the first namespace-level rule left open here: only a person may
+  change their own `user/<id>` on a hosted store.
