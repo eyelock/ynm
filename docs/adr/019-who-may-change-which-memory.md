@@ -40,7 +40,10 @@ first rule.
    accept every `memory:write` holder. A team fact can be corrected by any teammate.
 4. **Refusal.** The refusal is HTTP 403 with the error code `forbidden_namespace`, naming the
    namespace and saying that only its owner may change it. It is audited as a refusal, as
-   `insufficient_scope` is. Through the CLI's remote edit (`editRemote`), the hosted refusal reaches
+   `insufficient_scope` is. A JSON-RPC batch is the exception: it is answered call by call, so a
+   call that already wrote is not hidden behind the refusal. The refused call's own result carries
+   `forbidden_namespace`, the HTTP status is not 403, and the audit event is not a refusal: its status and outcome are those of the response (200,
+   `ok`), with the refused call recorded as a call with status `error`. Through the CLI's remote edit (`editRemote`), the hosted refusal reaches
    the user as that message.
 5. **Reads are unchanged.** `user/<id>` stays readable by every `memory:read` holder, as ADR-017
    says. Privacy of reads is out of scope.
@@ -89,5 +92,6 @@ first rule.
 
 - 2026-12-12: accepted, with the namespace rule for other namespaces (open) and the operator route
   (the CLI, no MCP override) decided. The check was built under ynm #169: a hosted
-  server refuses the change with 403 `forbidden_namespace`, and a consolidate or dream run over HTTP
+  server refuses the change with 403 `forbidden_namespace` (a call inside a JSON-RPC batch gets the
+  error in its own result instead, and the HTTP status is not 403), and a consolidate or dream run over HTTP
   leaves such memories alone and lists them as `skipped`.
