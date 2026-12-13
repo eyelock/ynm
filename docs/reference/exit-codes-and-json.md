@@ -193,6 +193,10 @@ This one started on an empty store, so its `context.markdown` is empty; the huma
 }
 ```
 
+`skipped` is a sibling of `full`, present only on a caller's view (a run over HTTP, as a person): the
+ids of memories the caller may not change (another person's `user/<id>` namespace on a hosted store), left
+alone by the run. It is absent for a local run.
+
 `judged` is false for a dry run without `--judge`: the model-backed passes only counted their
 candidates (their `changed` and `flagged` are empty, `estimatedCostUsd` is 0) and the plain
 output says `N candidates (not judged; add --judge)`. A real run, and `--dry-run --judge`, have it
