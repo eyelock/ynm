@@ -5,12 +5,18 @@ import { InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import { OCCURRENCE_TAG } from "@ynm/model";
 import { MemoryLog } from "@ynm/store";
+import { startMemoryTelemetry } from "@ynm/telemetry/testing";
 import { DEFAULT_REDACTION } from "../config.js";
 import { IndexManager } from "../indexing.js";
 import { openYnm } from "../open.js";
 import { TOOL_SPECS, type ToolSpec, toolSpec } from "../tools.js";
 import { Ynm } from "../ynm.js";
-import { RemoteStore, RemoteToolError, RemoteUnavailableError } from "./store.js";
+import {
+  RemoteNotSignedInError,
+  RemoteStore,
+  RemoteToolError,
+  RemoteUnavailableError,
+} from "./store.js";
 
 /** A hosted ynm in process: one distributed store and its tools over MCP. */
 function hostedYnm(): Ynm {
@@ -319,6 +325,55 @@ describe("remote mounts in the service (ADR-004)", () => {
     ).rejects.toThrow(RemoteToolError);
     await flaky.close();
     await new RemoteStore({ id: "never", url: "http://x.test/mcp" }).close();
+  });
+
+  it("records a mount that is not signed in as a warning, and a failed call with its reason", async () => {
+    const telemetry = await startMemoryTelemetry();
+    try {
+      const signIn = remote(hostedYnm(), {
+        transport: () => {
+          throw new Error("not signed in to team: run `ynm login team`");
+        },
+      });
+      await expect(signIn.call("memory_status", {})).rejects.toBeInstanceOf(RemoteNotSignedInError);
+      const slow = remote(hostedYnm(), { transport: () => new Promise(() => {}), timeoutMs: 20 });
+      await expect(slow.call("memory_status", {})).rejects.toThrow(/no answer within 20 ms/);
+      await expect(unreachable().call("memory_status", {})).rejects.toThrow(RemoteUnavailableError);
+      const { spans } = await telemetry.exported();
+      const [skipped, timedOut, down] = spans.filter(
+        (s) => s.attributes["gen_ai.tool.name"] === "memory_status"
+      );
+      expect(skipped).toMatchObject({
+        status: { code: 0 },
+        attributes: {
+          "ynm.outcome": "skipped",
+          "ynm.warning": "skipped: not signed in, run ynm login team",
+        },
+      });
+      expect(skipped?.attributes["error.type"]).toBeUndefined();
+      expect(timedOut).toMatchObject({
+        status: { code: 2, message: expect.stringMatching(/no answer within 20 ms/) },
+        attributes: { "ynm.outcome": "error", "error.type": "RemoteUnavailableError" },
+      });
+      expect(down).toMatchObject({
+        status: { code: 2, message: expect.stringMatching(/ECONNREFUSED/) },
+        attributes: { "error.type": "RemoteUnavailableError" },
+      });
+    } finally {
+      await telemetry.stop();
+    }
+  });
+
+  it("says once, in a recall, that a mount was skipped for want of a sign-in", async () => {
+    const y = local(
+      remote(hostedYnm(), {
+        transport: () => {
+          throw new Error("not signed in to team: run `ynm login team`");
+        },
+      })
+    );
+    const r = await toolSpec("memory_recall")?.run(y, { text: "x", limit: 10 } as never);
+    expect(r?.guidance?.match(/not signed in: run `ynm login team`/g)).toHaveLength(1);
   });
 
   it("opens remote mounts from config, signed in from the credentials file only", async () => {

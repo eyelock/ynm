@@ -115,9 +115,11 @@ the store is not wrapped at all (below).
 
 One span per unit of ynm's own work, and one per call out to a store. Each emits a
 `<unit>.started` event (a log record with an event name, in the span's context) as it begins, and
-ends with `ynm.outcome` (`ok`, `error`, `refused`) and its status set from it: `ok` sets OK,
+ends with `ynm.outcome` (`ok`, `error`, `refused`, `skipped`) and its status set from it: `ok` sets OK,
 `error` sets ERROR and `error.type` (the error's class name, never its message), `refused` leaves
-it unset, as a 4xx is the caller's doing.
+it unset, as a 4xx is the caller's doing, and `skipped` does too, with a `ynm.warning`, for work
+left out on purpose (a remote mount that is not signed in). A remote call's failure is the one
+error whose message is exported, as the status message, redacted like any attribute.
 
 | Unit | Span name, kind | Where |
 |---|---|---|

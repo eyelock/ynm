@@ -8,6 +8,8 @@ export const ATTR_YNM_OUTCOME = "ynm.outcome";
 export const ATTR_YNM_OUTCOME_VALUE_OK = "ok";
 export const ATTR_YNM_OUTCOME_VALUE_ERROR = "error";
 export const ATTR_YNM_OUTCOME_VALUE_REFUSED = "refused";
+export const ATTR_YNM_OUTCOME_VALUE_SKIPPED = "skipped";
+export const ATTR_YNM_WARNING = "ynm.warning";
 export const ATTR_YNM_COMMAND_NAME = "ynm.command.name";
 export const ATTR_YNM_STORE_OPERATION = "ynm.store.operation";
 export const ATTR_YNM_STORE_OPERATION_VALUE_APPEND = "append";
@@ -134,15 +136,29 @@ export const REGISTRY = {
           "id": "refused",
           "value": "refused",
           "brief": "The request was refused before any work, for want of a valid token or scope."
+        },
+        {
+          "id": "skipped",
+          "value": "skipped",
+          "brief": "The work was left out on purpose, such as a mount that is not signed in; not a failure."
         }
       ],
       "brief": "How a unit of work ended, in ynm's own vocabulary. Span status is set from it.",
       "stability": "development",
       "annotations": {
         "ynm": {
-          "cardinality": 3
+          "cardinality": 4
         }
       }
+    },
+    {
+      "id": "ynm.warning",
+      "type": "string",
+      "brief": "Why a unit of work was left out without failing, such as a mount that is not signed in.",
+      "stability": "development",
+      "examples": [
+        "skipped: not signed in, run ynm login team"
+      ]
     },
     {
       "id": "ynm.command.name",
@@ -576,7 +592,7 @@ export const REGISTRY = {
         {
           "name": "ynm.outcome",
           "requirement_level": "",
-          "cardinality": 3
+          "cardinality": 4
         }
       ]
     },
@@ -608,7 +624,7 @@ export const REGISTRY = {
         {
           "name": "ynm.outcome",
           "requirement_level": "",
-          "cardinality": 3
+          "cardinality": 4
         },
         {
           "name": "error.type",
@@ -629,7 +645,7 @@ export const REGISTRY = {
         {
           "name": "ynm.outcome",
           "requirement_level": "",
-          "cardinality": 3
+          "cardinality": 4
         },
         {
           "name": "error.type",
@@ -671,7 +687,7 @@ export const REGISTRY = {
         {
           "name": "ynm.outcome",
           "requirement_level": "",
-          "cardinality": 3
+          "cardinality": 4
         },
         {
           "name": "error.type",
@@ -707,7 +723,11 @@ export const REGISTRY = {
         {
           "name": "ynm.outcome",
           "requirement_level": "",
-          "cardinality": 3
+          "cardinality": 4
+        },
+        {
+          "name": "ynm.warning",
+          "requirement_level": ""
         },
         {
           "name": "error.type",
@@ -736,7 +756,7 @@ export const REGISTRY = {
         {
           "name": "ynm.outcome",
           "requirement_level": "",
-          "cardinality": 3
+          "cardinality": 4
         },
         {
           "name": "error.type",
@@ -768,7 +788,7 @@ export const REGISTRY = {
         {
           "name": "ynm.outcome",
           "requirement_level": "",
-          "cardinality": 3
+          "cardinality": 4
         },
         {
           "name": "error.type",
@@ -805,7 +825,7 @@ export const REGISTRY = {
         {
           "name": "ynm.outcome",
           "requirement_level": "",
-          "cardinality": 3
+          "cardinality": 4
         },
         {
           "name": "error.type",
@@ -951,7 +971,7 @@ export const REGISTRY = {
         {
           "name": "ynm.outcome",
           "requirement_level": "",
-          "cardinality": 3
+          "cardinality": 4
         },
         {
           "name": "ynm.audit.reason",
