@@ -27,11 +27,20 @@ groups:
               value: refused
               brief: The request was refused before any work, for want of a valid token or scope.
               stability: development
+            - id: skipped
+              value: skipped
+              brief: The work was left out on purpose, such as a mount that is not signed in; not a failure.
+              stability: development
         brief: How a unit of work ended, in ynm's own vocabulary. Span status is set from it.
         stability: development
         annotations:
           ynm:
-            cardinality: 3
+            cardinality: 4
+      - id: ynm.warning
+        type: string
+        brief: Why a unit of work was left out without failing, such as a mount that is not signed in.
+        examples: ["skipped: not signed in, run ynm login team"]
+        stability: development
       - id: ynm.command.name
         type: string
         brief: The CLI command that ran, such as `recall` or `dream`.
@@ -360,6 +369,7 @@ groups:
       - ref: ynm.mount
       - ref: server.address
       - ref: ynm.outcome
+      - ref: ynm.warning
       - ref: error.type
     events:
       - ynm.remote.started

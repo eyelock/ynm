@@ -14,6 +14,7 @@ import {
   ATTR_MCP_METHOD_NAME,
   ATTR_SERVER_ADDRESS,
   ATTR_YNM_MOUNT,
+  ATTR_YNM_WARNING,
   EVENT_YNM_REMOTE_STARTED,
   METRIC_YNM_REMOTE_CALL_DURATION,
   traceContext,
@@ -47,6 +48,17 @@ export class RemoteUnavailableError extends Error {
   ) {
     super(`${mount}: ${message}`);
     this.name = "RemoteUnavailableError";
+  }
+}
+
+/**
+ * The mount has no sign-in this process can use. Not a failure of the remote: the mount is left
+ * out, with a warning, and the rest of memory is served.
+ */
+export class RemoteNotSignedInError extends RemoteUnavailableError {
+  constructor(mount: string) {
+    super(mount, `not signed in: run \`ynm login ${mount}\``);
+    this.name = "RemoteNotSignedInError";
   }
 }
 
@@ -116,7 +128,19 @@ export class RemoteStore {
           [ATTR_SERVER_ADDRESS]: hostOf(this.url),
         },
       },
-      () => this.send<T>(tool, args, timeoutMs)
+      async (span) => {
+        try {
+          return await this.send<T>(tool, args, timeoutMs);
+        } catch (err) {
+          if (err instanceof RemoteNotSignedInError) {
+            // A skipped mount is a warning: the span keeps no error status.
+            span.outcome("skipped");
+            span.set({ [ATTR_YNM_WARNING]: `skipped: not signed in, run ynm login ${this.id}` });
+          } else if (err instanceof RemoteUnavailableError || err instanceof RemoteToolError)
+            span.outcome("error", err.name, err.message);
+          throw err;
+        }
+      }
     );
   }
 
@@ -155,7 +179,8 @@ export class RemoteStore {
       return (result.structuredContent as { data: T } | undefined)?.data as T;
     } catch (err) {
       if (err instanceof RemoteToolError || err instanceof RemoteUnavailableError) throw err;
-      throw new RemoteUnavailableError(this.id, describe(err, this.id));
+      if (isSignInFailure(err)) throw new RemoteNotSignedInError(this.id);
+      throw new RemoteUnavailableError(this.id, describe(err));
     } finally {
       clearTimeout(timer);
     }
@@ -181,10 +206,12 @@ function hostOf(url: string): string | undefined {
   }
 }
 
-function describe(err: unknown, id: string): string {
+function isSignInFailure(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err);
   // Every sign-in failure reads the same, whichever layer noticed it.
-  if (/unauthori[sz]ed|401|invalid_token|not signed in|ynm login/i.test(message))
-    return `not signed in: run \`ynm login ${id}\``;
-  return message;
+  return /unauthori[sz]ed|401|invalid_token|not signed in|ynm login/i.test(message);
+}
+
+function describe(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }

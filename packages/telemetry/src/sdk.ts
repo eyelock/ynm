@@ -325,13 +325,18 @@ export async function createRuntime(opts: RuntimeOptions): Promise<Runtime> {
     attrs: Attributes,
     startedAt: number,
     outcome: Outcome,
-    errorType: string | undefined
+    errorType: string | undefined,
+    reason?: string
   ) => {
     try {
       span.setAttribute(ATTR_YNM_OUTCOME, outcome);
       if (errorType) span.setAttribute(ATTR_ERROR_TYPE, redactType(errorType));
       if (outcome === "ok") span.setStatus({ code: SpanStatusCode.OK });
-      else if (outcome === "error") span.setStatus({ code: SpanStatusCode.ERROR });
+      else if (outcome === "error")
+        span.setStatus({
+          code: SpanStatusCode.ERROR,
+          ...(reason ? { message: String(clean({ m: reason }).m) } : {}),
+        });
       span.end();
       if (opts.metric)
         record(opts.metric, (performance.now() - startedAt) / 1000, {
@@ -372,19 +377,29 @@ export async function createRuntime(opts: RuntimeOptions): Promise<Runtime> {
       const { span, ctx, startedAt } = started;
       let outcome: Outcome | undefined;
       let errorType: string | undefined;
+      let reason: string | undefined;
       const handle: SpanHandle = {
         set: setter(span, attrs),
-        outcome(o, e) {
+        outcome(o, e, r) {
           outcome = o;
           errorType = e;
+          reason = r;
         },
       };
       try {
         const result = await context.with(ctx, () => fn(handle));
-        finish(span, opts, attrs, startedAt, outcome ?? "ok", errorType);
+        finish(span, opts, attrs, startedAt, outcome ?? "ok", errorType, reason);
         return result;
       } catch (err) {
-        finish(span, opts, attrs, startedAt, outcome ?? "error", errorType ?? errorTypeOf(err));
+        finish(
+          span,
+          opts,
+          attrs,
+          startedAt,
+          outcome ?? "error",
+          errorType ?? (outcome && outcome !== "error" ? undefined : errorTypeOf(err)),
+          reason
+        );
         throw err;
       }
     },

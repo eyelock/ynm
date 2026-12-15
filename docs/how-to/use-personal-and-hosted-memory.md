@@ -46,6 +46,10 @@ to one ynm, which reaches the hosted store for you over MCP, signed in as you.
 - **Offline is fine.** If the hosted store cannot be reached, or you are not signed in, reads
   answer from personal memory and say the shared store was left out; session start waits at most
   three seconds for it. A shared write fails with the reason rather than landing somewhere else.
+- **A mount you are not signed in to is skipped, not failed.** The read says once, `Shared memory
+  left out: team: not signed in: run \`ynm login team\``, and goes on. With telemetry on, that
+  call's span has outcome `skipped`, no error status and a `ynm.warning` attribute; a timeout,
+  an unreachable store or a tool error stays an error span with a status message and `error.type`.
 
 Tutorial 10 shows all of this against a local server and identity provider.
 
