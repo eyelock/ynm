@@ -274,6 +274,21 @@ export async function syncDistributed(p: SyncParams): Promise<SyncResult> {
     const pushedShas = new Map([...localRefs, ...documentShas]);
     // Nothing written at this level yet: git rejects a push pattern that matches no refs.
     if (notes.length === 0 && documents.length === 0) return result;
+    // Everything already matches what the remote was just seen to hold: skip the push, which would
+    // report nothing but still run the repository's pre-push hooks (seconds each, ynm #233).
+    const trackedNow = await trackedRefs(
+      p.repo,
+      tracking,
+      documentTrackingPrefix(p.remote, p.level)
+    );
+    const docs = documentPrefix(p.level);
+    const differs = (ref: string): boolean => {
+      const t = ref.startsWith(docs)
+        ? documentTrackingPrefix(p.remote, p.level) + ref.slice(docs.length)
+        : tracking + ref.slice(local.length);
+      return trackedNow.get(t) !== pushedShas.get(ref);
+    };
+    if (![...notes, ...documents].some(differs)) return result;
     const refspecs = [
       ...(notes.length > 0 ? [`${local}*:${local}*`] : []),
       ...documents.map((ref) => `${ref}:${ref}`),
