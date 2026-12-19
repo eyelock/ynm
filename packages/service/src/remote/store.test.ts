@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { InMemoryTransport } from "@modelcontextprotocol/client";
+import { auth, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import { OCCURRENCE_TAG } from "@ynm/model";
 import { MemoryLog } from "@ynm/store";
@@ -11,8 +11,10 @@ import { IndexManager } from "../indexing.js";
 import { openYnm } from "../open.js";
 import { TOOL_SPECS, type ToolSpec, toolSpec } from "../tools.js";
 import { Ynm } from "../ynm.js";
+import { FileOAuthProvider, hasRemoteCredentials } from "./auth.js";
 import {
   RemoteNotSignedInError,
+  RemoteSignInRefusedError,
   RemoteStore,
   RemoteToolError,
   RemoteUnavailableError,
@@ -325,6 +327,82 @@ describe("remote mounts in the service (ADR-004)", () => {
     ).rejects.toThrow(RemoteToolError);
     await flaky.close();
     await new RemoteStore({ id: "never", url: "http://x.test/mcp" }).close();
+  });
+
+  it("tells a refused stored sign-in from no sign-in, and keeps its span an error", async () => {
+    const refuse = () => {
+      throw new Error("HTTP 401: Unauthorized");
+    };
+    const telemetry = await startMemoryTelemetry();
+    try {
+      const withTokens = new RemoteStore({
+        id: "team",
+        url: "http://x.test/mcp",
+        authProvider: { tokens: () => ({ access_token: "a", token_type: "Bearer" }) } as never,
+        transport: refuse,
+      });
+      await expect(withTokens.call("memory_status", {})).rejects.toThrow(
+        /^team: the stored sign-in was refused \(rejected with 401, or its refresh was\): run `ynm login team` again$/
+      );
+      const none = new RemoteStore({
+        id: "team",
+        url: "http://x.test/mcp",
+        authProvider: { tokens: () => undefined } as never,
+        transport: refuse,
+      });
+      await expect(none.call("memory_status", {})).rejects.toBeInstanceOf(RemoteNotSignedInError);
+      const { spans } = await telemetry.exported();
+      const [refused, skipped] = spans.filter(
+        (s) => s.attributes["gen_ai.tool.name"] === "memory_status"
+      );
+      expect(refused?.attributes["ynm.outcome"]).toBe("error");
+      expect(refused?.attributes["error.type"]).toBe("RemoteSignInRefusedError");
+      expect(skipped?.attributes["ynm.outcome"]).toBe("skipped");
+    } finally {
+      await telemetry.stop();
+    }
+  });
+
+  it("reads a stored sign-in whose refresh the identity provider refuses as refused, not as none", async () => {
+    const home = mkdtempSync(join(tmpdir(), "ynm-refused-"));
+    const url = "http://127.0.0.1:9/mcp";
+    const provider = new FileOAuthProvider({ home, mountId: "team", url });
+    provider.saveClientInformation({ client_id: "c" } as never);
+    provider.saveTokens({
+      access_token: "old",
+      refresh_token: "gone",
+      token_type: "Bearer",
+    } as never);
+    const json = (data: unknown, status = 200) =>
+      new Response(JSON.stringify(data), {
+        status,
+        headers: { "content-type": "application/json" },
+      });
+    const fetchFn = (async (input: string | URL | Request) => {
+      const u = String(input instanceof Request ? input.url : input);
+      if (u.includes("oauth-protected-resource")) return json({}, 404);
+      if (u.includes("oauth-authorization-server") || u.includes("openid-configuration"))
+        return json({
+          issuer: "http://127.0.0.1:9",
+          authorization_endpoint: "http://127.0.0.1:9/authorize",
+          token_endpoint: "http://127.0.0.1:9/token",
+          response_types_supported: ["code"],
+        });
+      if (u.endsWith("/token")) return json({ error: "invalid_grant" }, 400);
+      return json({}, 404);
+    }) as typeof fetch;
+    const store = new RemoteStore({
+      id: "team",
+      url,
+      authProvider: provider,
+      transport: async () => {
+        await auth(provider, { serverUrl: url, fetchFn });
+        throw new Error("unreachable: the refresh was refused");
+      },
+    });
+    await expect(store.call("memory_status", {})).rejects.toBeInstanceOf(RemoteSignInRefusedError);
+    // The SDK did clear the tokens, as the review found: the decision had to come from before.
+    expect(hasRemoteCredentials(home, "team")).toBe(false);
   });
 
   it("records a mount that is not signed in as a warning, and a failed call with its reason", async () => {

@@ -62,6 +62,21 @@ export class RemoteNotSignedInError extends RemoteUnavailableError {
   }
 }
 
+/**
+ * The mount has stored sign-in tokens, and the hosted store refused them (expired with no working
+ * refresh, or the wrong audience or scope). Unlike {@link RemoteNotSignedInError} this is a failure
+ * of the remote's answer, so its span is an error; signing in again is the way out.
+ */
+export class RemoteSignInRefusedError extends RemoteUnavailableError {
+  constructor(mount: string) {
+    super(
+      mount,
+      `the stored sign-in was refused (rejected with 401, or its refresh was): run \`ynm login ${mount}\` again`
+    );
+    this.name = "RemoteSignInRefusedError";
+  }
+}
+
 /** A tool call the remote answered with an error, such as an unknown memory id. */
 export class RemoteToolError extends Error {
   constructor(
@@ -157,6 +172,8 @@ export class RemoteStore {
         limit
       );
     });
+    // Decided before the call: the SDK deletes tokens the identity provider refuses to refresh.
+    const hadTokens = this.hasStoredTokens();
     const tc = traceContext();
     const meta = tc
       ? {
@@ -179,10 +196,23 @@ export class RemoteStore {
       return (result.structuredContent as { data: T } | undefined)?.data as T;
     } catch (err) {
       if (err instanceof RemoteToolError || err instanceof RemoteUnavailableError) throw err;
-      if (isSignInFailure(err)) throw new RemoteNotSignedInError(this.id);
+      if (isSignInFailure(err)) {
+        // Tokens on file before the call mean the sign-in was made and was turned down.
+        if (hadTokens) throw new RemoteSignInRefusedError(this.id);
+        throw new RemoteNotSignedInError(this.id);
+      }
       throw new RemoteUnavailableError(this.id, describe(err));
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  private hasStoredTokens(): boolean {
+    const p = this.opts.authProvider;
+    try {
+      return Boolean(p && "tokens" in p && p.tokens());
+    } catch {
+      return false;
     }
   }
 

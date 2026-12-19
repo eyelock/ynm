@@ -230,6 +230,12 @@ describe("remote sign-in", () => {
     expect(hasRemoteCredentials(home, "team", other)).toBe(false);
   });
 
+  it("counts a url that differs only by a trailing slash as the same mount", () => {
+    expect(hasRemoteCredentials(home, "team", `${idp.url}/`)).toBe(true);
+    const provider = new FileOAuthProvider({ home, mountId: "team", url: `${idp.url}/` });
+    expect(provider.tokens()).toBeDefined();
+  });
+
   it("throws a sign-in error instead of opening a browser outside login", async () => {
     const provider = new FileOAuthProvider({ home, mountId: "fresh", url: idp.url });
     await expect(provider.redirectToAuthorization(new URL(idp.origin))).rejects.toThrow(
