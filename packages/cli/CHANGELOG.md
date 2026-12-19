@@ -1,5 +1,16 @@
 # @ynm/cli
 
+## 0.6.5
+
+### Patch Changes
+
+- Updated dependencies [`016764a`]:
+  - @ynm/store@0.4.7
+  - @ynm/index@0.3.8
+  - @ynm/mcp@0.4.8
+  - @ynm/service@0.6.3
+  - @ynm/wiki@0.3.8
+
 ## 0.6.4
 
 ### Patch Changes
