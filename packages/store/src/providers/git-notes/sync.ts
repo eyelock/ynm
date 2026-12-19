@@ -216,22 +216,28 @@ export async function syncDistributed(p: SyncParams): Promise<SyncResult> {
   }
 
   let conflicted = new Set<string>();
+  // True once a fetch this sync succeeded: only then do the tracking refs say what the remote holds.
+  let fetchedOk = false;
   for (let round = 0; round < MAX_ROUNDS; round++) {
     if (doPull) {
       // The remote may have no notes at all yet; an empty refspec match is not an error we care about.
       // Documents are fetched with an explicit refspec only; no config line is added for them.
       const docTracking = documentTrackingPrefix(p.remote, p.level);
       const before = await trackedRefs(p.repo, tracking, docTracking);
-      await gitOrNull(
+      // --prune drops a tracking ref whose ref the remote no longer holds (deleted there, or a
+      // new remote), so the skip below cannot take it as still there.
+      const fetchOut = await gitOrNull(
         [
           "fetch",
           "--quiet",
+          "--prune",
           target,
           `+${local}*:${tracking}*`,
           `+${documentPrefix(p.level)}*:${docTracking}*`,
         ],
         { cwd: p.repo, env }
       );
+      fetchedOk = fetchOut !== null;
       for (const [ref, sha] of await trackedRefs(p.repo, tracking, docTracking))
         if (before.get(ref) !== sha) result.fetched += 1;
       await guard(async () => {
@@ -275,7 +281,9 @@ export async function syncDistributed(p: SyncParams): Promise<SyncResult> {
     // Nothing written at this level yet: git rejects a push pattern that matches no refs.
     if (notes.length === 0 && documents.length === 0) return result;
     // Everything already matches what the remote was just seen to hold: skip the push, which would
-    // report nothing but still run the repository's pre-push hooks (seconds each, ynm #233).
+    // report nothing but still run the repository's pre-push hooks (seconds each, ynm #233). Only
+    // after a fetch that succeeded this sync: after a failed one the tracking refs are stale, and
+    // the push must run so an unreachable remote still fails. A pull-less sync never fetched.
     const trackedNow = await trackedRefs(
       p.repo,
       tracking,
@@ -288,7 +296,7 @@ export async function syncDistributed(p: SyncParams): Promise<SyncResult> {
         : tracking + ref.slice(local.length);
       return trackedNow.get(t) !== pushedShas.get(ref);
     };
-    if (![...notes, ...documents].some(differs)) return result;
+    if (fetchedOk && ![...notes, ...documents].some(differs)) return result;
     const refspecs = [
       ...(notes.length > 0 ? [`${local}*:${local}*`] : []),
       ...documents.map((ref) => `${ref}:${ref}`),

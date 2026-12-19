@@ -352,6 +352,37 @@ describe("sync between clones (ADR-003, ADR-007)", () => {
     await expect(readFile(ran, "utf8")).rejects.toThrow();
   });
 
+  it("still fails a no-op sync when the remote is unreachable", async () => {
+    const { logA } = await pair();
+    const repo = (logA as unknown as { repo: string }).repo;
+    await logA.append([distributed()]);
+    await logA.sync();
+    await fx(repo, "remote", "set-url", "origin", join(repo, "no-such-remote.git"));
+    await expect(logA.sync()).rejects.toThrow(/push/);
+  });
+
+  it("pushes a ref the remote no longer holds, and to a new empty remote", async () => {
+    const { origin, logA } = await pair();
+    const repo = (logA as unknown as { repo: string }).repo;
+    await logA.append([distributed()]);
+    await logA.sync();
+    const refs = (await fx(origin, "for-each-ref", "--format=%(refname)", "refs/notes/"))
+      .split("\n")
+      .filter(Boolean);
+    expect(refs.length).toBeGreaterThan(0);
+    for (const ref of refs) await fx(origin, "update-ref", "-d", ref);
+    expect((await logA.sync()).pushed.length).toBeGreaterThan(0);
+    expect(
+      (await fx(origin, "for-each-ref", "--format=%(refname)", "refs/notes/")).trim()
+    ).not.toBe("");
+    const fresh = await createBare();
+    await fx(repo, "remote", "set-url", "origin", fresh);
+    expect((await logA.sync()).pushed.length).toBeGreaterThan(0);
+    expect((await fx(fresh, "for-each-ref", "--format=%(refname)", "refs/notes/")).trim()).not.toBe(
+      ""
+    );
+  });
+
   it("records the pushed object, so a write landing during the push stays unpushed (ynm #166)", async () => {
     const { logA } = await pair();
     const repo = (logA as unknown as { repo: string }).repo;
