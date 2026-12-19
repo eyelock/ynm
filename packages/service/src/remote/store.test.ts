@@ -327,6 +327,40 @@ describe("remote mounts in the service (ADR-004)", () => {
     await new RemoteStore({ id: "never", url: "http://x.test/mcp" }).close();
   });
 
+  it("tells a refused stored sign-in from no sign-in, and keeps its span an error", async () => {
+    const refuse = () => {
+      throw new Error("HTTP 401: Unauthorized");
+    };
+    const telemetry = await startMemoryTelemetry();
+    try {
+      const withTokens = new RemoteStore({
+        id: "team",
+        url: "http://x.test/mcp",
+        authProvider: { tokens: () => ({ access_token: "a", token_type: "Bearer" }) } as never,
+        transport: refuse,
+      });
+      await expect(withTokens.call("memory_status", {})).rejects.toThrow(
+        /^team: the stored sign-in was refused by the store \(rejected with 401\): run `ynm login team` again$/
+      );
+      const none = new RemoteStore({
+        id: "team",
+        url: "http://x.test/mcp",
+        authProvider: { tokens: () => undefined } as never,
+        transport: refuse,
+      });
+      await expect(none.call("memory_status", {})).rejects.toBeInstanceOf(RemoteNotSignedInError);
+      const { spans } = await telemetry.exported();
+      const [refused, skipped] = spans.filter(
+        (s) => s.attributes["gen_ai.tool.name"] === "memory_status"
+      );
+      expect(refused?.attributes["ynm.outcome"]).toBe("error");
+      expect(refused?.attributes["error.type"]).toBe("RemoteSignInRefusedError");
+      expect(skipped?.attributes["ynm.outcome"]).toBe("skipped");
+    } finally {
+      await telemetry.stop();
+    }
+  });
+
   it("records a mount that is not signed in as a warning, and a failed call with its reason", async () => {
     const telemetry = await startMemoryTelemetry();
     try {
