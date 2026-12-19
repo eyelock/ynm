@@ -26,7 +26,7 @@
     "clean": "rm -rf dist *.tsbuildinfo coverage"
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/client": "^2.5.0",
     "@ynm/index": "workspace:*",
     "@ynm/model": "workspace:*",
     "@ynm/models": "workspace:*",
@@ -37,8 +37,8 @@
     "@ynm/telemetry": "workspace:*"
   },
   "devDependencies": {
-    "@modelcontextprotocol/server": "^2.4.0",
-    "@types/node": "^26.6.11",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "@ynm/typescript-config": "workspace:*",
     "@ynm/vitest-config": "workspace:*",
