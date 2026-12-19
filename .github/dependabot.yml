@@ -6,6 +6,11 @@ updates:
       interval: "weekly"
     commit-message:
       prefix: "deps"
+    ignore:
+      # ADR-018: telemetry off loads no OpenTelemetry code. 2.5.0 imports @opentelemetry/api
+      # statically. Hold at 2.4.x until the SDK loads it lazily or ynm loads the SDK lazily.
+      - dependency-name: "@modelcontextprotocol/*"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     groups:
       # Alone, because its pin in telemetry/registry moves with `make gen` (the generator refuses
       # a mismatch), and a bump may add or drop attributes the registry uses.
