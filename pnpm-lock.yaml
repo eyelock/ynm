@@ -102,8 +102,8 @@ importers:
         specifier: ^3.1189.0
         version: 3.1189.0
       '@modelcontextprotocol/client':
-        specifier: ^2.5.0
-        version: 2.5.0
+        specifier: ~2.4.0
+        version: 2.4.0
       '@ynm/index':
         specifier: workspace:*
         version: link:../index
@@ -180,10 +180,10 @@ importers:
     dependencies:
       '@modelcontextprotocol/node':
         specifier: ^2.1.2
-        version: 2.1.2(@modelcontextprotocol/server@2.5.0)
+        version: 2.1.2(@modelcontextprotocol/server@2.4.0)
       '@modelcontextprotocol/server':
-        specifier: ^2.5.0
-        version: 2.5.0
+        specifier: ~2.4.0
+        version: 2.4.0
       '@ynm/index':
         specifier: workspace:*
         version: link:../index
@@ -210,8 +210,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@modelcontextprotocol/client':
-        specifier: ^2.5.0
-        version: 2.5.0
+        specifier: ~2.4.0
+        version: 2.4.0
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -290,8 +290,8 @@ importers:
   packages/service:
     dependencies:
       '@modelcontextprotocol/client':
-        specifier: ^2.5.0
-        version: 2.5.0
+        specifier: ~2.4.0
+        version: 2.4.0
       '@ynm/index':
         specifier: workspace:*
         version: link:../index
@@ -318,8 +318,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@modelcontextprotocol/server':
-        specifier: ^2.5.0
-        version: 2.5.0
+        specifier: ~2.4.0
+        version: 2.4.0
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -917,6 +917,13 @@ packages:
       '@opentelemetry/sdk-logs': ^3.0.0
       '@opentelemetry/sdk-metrics': ^3.0.0
       '@opentelemetry/sdk-trace': ^3.0.0
+    peerDependenciesMeta:
+      '@opentelemetry/sdk-logs':
+        optional: true
+      '@opentelemetry/sdk-metrics':
+        optional: true
+      '@opentelemetry/sdk-trace':
+        optional: true
 
   '@hono/node-server@2.1.8':
     resolution: {integrity: sha512-jdf7FHh6A1lzjpHHQUgxsg2GeER2vMetnAOfeActzcoli6jamlK+NAwL6Dsr5Fl3BS3tYUQzCdtZjU8Qxv7bEA==}
@@ -953,12 +960,12 @@ packages:
     resolution: {integrity: sha512-6QEf6yqFbETdwGITKq57aYoPfX/3K8XFNwsAlx0C1M7o8cb79sv1M3w+tWuWvIcSbNqrLF7OD7YpZMVVz335hQ==}
     engines: {node: '>=20.0.0'}
 
-  '@modelcontextprotocol/client@2.5.0':
-    resolution: {integrity: sha512-timRBD/kfCcYsLoo8IVonaNJmMx5HHBe74gpdCqShZwykkW9XyhUXbvO6M6Fq1KYrs3bOnJ8VKw36hji8lSscQ==}
+  '@modelcontextprotocol/client@2.4.0':
+    resolution: {integrity: sha512-LgrD2OphHuG12vfKFKz6SOnq7bKHQmhGJIAYdD+MZBn2npHEyry6uD8zvktodtl5CQM85MO0anUyD9JwmUmxww==}
     engines: {node: '>=20'}
 
-  '@modelcontextprotocol/core@2.5.0':
-    resolution: {integrity: sha512-rnEcZtyZm/TLb0jmeeHpq4vRGFqUWjwx/6Jrlp3Bd41xAIDD6V27h8E+551bI6NjRIBybN74dUA5rWdKlKeD4A==}
+  '@modelcontextprotocol/core@2.4.0':
+    resolution: {integrity: sha512-z8QBKqdfXLPzkLQuG4xp8hrVEMm1PZ1IgxMN2sMbJiFiAKOWXnAzogXn2W4aqIBlP1ea6U5yiqVquvUNM1Cj6Q==}
     engines: {node: '>=20'}
 
   '@modelcontextprotocol/node@2.1.2':
@@ -967,8 +974,8 @@ packages:
     peerDependencies:
       '@modelcontextprotocol/server': ^2.4.0
 
-  '@modelcontextprotocol/server@2.5.0':
-    resolution: {integrity: sha512-+dFfxiExDbgLF9rvHgEHbgXUwtl2aGjHNcnPZpnlakm8CSqGj6a47tOJhHAvyk2dwiwZurvtszEtmfrfn3iI5g==}
+  '@modelcontextprotocol/server@2.4.0':
+    resolution: {integrity: sha512-rgR9yxSaAJ+bcsi/XroT/S2AfPiIWloXAnrdfYSCms9ivVju0ishu/wW0J21Ho6+ZOR1r7RyeRbjiRuF87ix5Q==}
     engines: {node: '>=20'}
 
   '@napi-rs/wasm-runtime@1.2.6':
@@ -984,10 +991,6 @@ packages:
 
   '@opentelemetry/api@1.10.0':
     resolution: {integrity: sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ==}
-    engines: {node: '>=8.0.0'}
-
-  '@opentelemetry/api@1.9.1':
-    resolution: {integrity: sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q==}
     engines: {node: '>=8.0.0'}
 
   '@opentelemetry/context-async-hooks@3.1.2':
@@ -2584,6 +2587,7 @@ snapshots:
     dependencies:
       '@opentelemetry/core': 3.1.2(@opentelemetry/api@1.10.0)
       '@opentelemetry/otlp-transformer': 0.301.2(@opentelemetry/api@1.10.0)
+    optionalDependencies:
       '@opentelemetry/sdk-logs': 3.1.2(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-metrics': 3.1.2(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-trace': 3.1.2(@opentelemetry/api@1.10.0)
@@ -2622,10 +2626,9 @@ snapshots:
       tinyglobby: 0.2.17
       yaml: 2.9.1
 
-  '@modelcontextprotocol/client@2.5.0':
+  '@modelcontextprotocol/client@2.4.0':
     dependencies:
-      '@modelcontextprotocol/core': 2.5.0
-      '@opentelemetry/api': 1.9.1
+      '@modelcontextprotocol/core': 2.4.0
       cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
@@ -2633,20 +2636,19 @@ snapshots:
       pkce-challenge: 5.0.2
       zod: 4.6.7
 
-  '@modelcontextprotocol/core@2.5.0':
+  '@modelcontextprotocol/core@2.4.0':
     dependencies:
       zod: 4.6.7
 
-  '@modelcontextprotocol/node@2.1.2(@modelcontextprotocol/server@2.5.0)':
+  '@modelcontextprotocol/node@2.1.2(@modelcontextprotocol/server@2.4.0)':
     dependencies:
       '@hono/node-server': 2.1.8(hono@4.13.18)
-      '@modelcontextprotocol/server': 2.5.0
+      '@modelcontextprotocol/server': 2.4.0
       hono: 4.13.18
 
-  '@modelcontextprotocol/server@2.5.0':
+  '@modelcontextprotocol/server@2.4.0':
     dependencies:
-      '@modelcontextprotocol/core': 2.5.0
-      '@opentelemetry/api': 1.9.1
+      '@modelcontextprotocol/core': 2.4.0
       zod: 4.6.7
 
   '@napi-rs/wasm-runtime@1.2.6(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)':
@@ -2678,8 +2680,6 @@ snapshots:
       wsl-utils: 0.4.0
 
   '@opentelemetry/api@1.10.0': {}
-
-  '@opentelemetry/api@1.9.1': {}
 
   '@opentelemetry/context-async-hooks@3.1.2(@opentelemetry/api@1.10.0)':
     dependencies:
