@@ -1,5 +1,12 @@
 # @ynm/wiki
 
+## 0.3.8
+
+### Patch Changes
+
+- Updated dependencies [`016764a`]:
+  - @ynm/store@0.4.7
+
 ## 0.3.7
 
 ### Patch Changes
