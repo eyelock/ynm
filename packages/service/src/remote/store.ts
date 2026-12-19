@@ -71,7 +71,7 @@ export class RemoteSignInRefusedError extends RemoteUnavailableError {
   constructor(mount: string) {
     super(
       mount,
-      `the stored sign-in was refused by the store (rejected with 401): run \`ynm login ${mount}\` again`
+      `the stored sign-in was refused (rejected with 401, or its refresh was): run \`ynm login ${mount}\` again`
     );
     this.name = "RemoteSignInRefusedError";
   }
@@ -172,6 +172,8 @@ export class RemoteStore {
         limit
       );
     });
+    // Decided before the call: the SDK deletes tokens the identity provider refuses to refresh.
+    const hadTokens = this.hasStoredTokens();
     const tc = traceContext();
     const meta = tc
       ? {
@@ -195,8 +197,8 @@ export class RemoteStore {
     } catch (err) {
       if (err instanceof RemoteToolError || err instanceof RemoteUnavailableError) throw err;
       if (isSignInFailure(err)) {
-        // Tokens on file mean the sign-in was made and the store turned it down.
-        if (this.hasStoredTokens()) throw new RemoteSignInRefusedError(this.id);
+        // Tokens on file before the call mean the sign-in was made and was turned down.
+        if (hadTokens) throw new RemoteSignInRefusedError(this.id);
         throw new RemoteNotSignedInError(this.id);
       }
       throw new RemoteUnavailableError(this.id, describe(err));

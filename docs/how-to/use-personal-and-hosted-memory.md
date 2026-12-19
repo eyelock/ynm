@@ -50,6 +50,10 @@ to one ynm, which reaches the hosted store for you over MCP, signed in as you.
   left out: team: not signed in: run \`ynm login team\``, and goes on. With telemetry on, that
   call's span has outcome `skipped`, no error status and a `ynm.warning` attribute; a timeout,
   an unreachable store or a tool error stays an error span with a status message and `error.type`.
+- **A sign-in the store refused is a failure.** If you signed in but the store turns the stored
+  sign-in down (it expired and could not be refreshed, or was revoked), the call fails with `team:
+  the stored sign-in was refused (rejected with 401, or its refresh was): run \`ynm login team\``.
+  Its span is an error span with `error.type` `RemoteSignInRefusedError`; run `ynm login team` again.
 
 Tutorial 10 shows all of this against a local server and identity provider.
 

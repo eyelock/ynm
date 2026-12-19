@@ -102,7 +102,8 @@ Each unit sends a `started` event as it begins and its span when it ends, so a c
 start with no finish. Every span ends with `ynm.outcome` (`ok`, `error`, `refused` or `skipped`) and its
 status set from it; a failure adds `error.type`, the error's class name. A call to a remote mount
 that is not signed in is `skipped`: no error status, and a `ynm.warning` attribute saying to run
-`ynm login`. A failed remote call also carries its reason as the status message. A server also forwards
+`ynm login`. A stored sign-in that the store refuses (expired and not refreshable, or revoked) is not
+skipped: it is an `error` span with `error.type` `RemoteSignInRefusedError`. A failed remote call also carries its reason as the status message. A server also forwards
 its own stderr lines (the one-line request log and the `[ynm-mcp …]` messages) as log records,
 and prints them exactly as before. `ynm hook` sends nothing: it runs on every turn of an agent
 session and stays as fast as it was.
