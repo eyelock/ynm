@@ -1,5 +1,6 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -12,6 +13,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     globals: true,
+    setupFiles: [fileURLToPath(new URL("./tmpdir-cleanup.js", import.meta.url))],
     environment: "node",
     include: ["src/**/*.test.ts", "test/**/*.test.ts"],
     // A developer running ynr has a spool at ~/.local/state/ynr/spool/local, which would turn
