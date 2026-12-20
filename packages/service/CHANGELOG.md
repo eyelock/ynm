@@ -1,5 +1,15 @@
 # @ynm/service
 
+## 0.6.3
+
+### Patch Changes
+
+- Updated dependencies [`016764a`]:
+  - @ynm/store@0.4.7
+  - @ynm/index@0.3.8
+  - @ynm/store-s3@0.3.8
+  - @ynm/wiki@0.3.8
+
 ## 0.6.2
 
 ### Patch Changes
