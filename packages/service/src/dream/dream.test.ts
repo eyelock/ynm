@@ -316,6 +316,92 @@ describe("dream engine (ADR-006, ADR-012)", () => {
     expect((await ynm.find(m.memoryId))?.current.content).toMatch(/Outage happened 2026-09-28/);
   });
 
+  it("keeps a memory's start and end dates through normalise", async () => {
+    const { ynm, run } = make(new HeuristicJudge());
+    const dates = { validFrom: "2026-05-01T00:00:00.000Z", validTo: "2026-06-01T00:00:00.000Z" };
+    const m = await ynm.remember({ type: "semantic", content: "Freeze since yesterday", ...dates });
+    const r = await run({ passes: ["normalise"] });
+    expect(r.passes.normalise?.changed).toEqual([m.memoryId]);
+    const after = await ynm.find(m.memoryId);
+    expect(after?.current.content).not.toContain("yesterday");
+    expect(after?.current).toMatchObject(dates);
+  });
+
+  it("keeps a memory's start and end dates through a promote", async () => {
+    const { ynm, run } = make(new HeuristicJudge());
+    const dates = { validFrom: "2026-05-01T00:00:00.000Z", validTo: "2026-06-01T00:00:00.000Z" };
+    await ynm.remember({
+      type: "working",
+      namespace: "session/s1",
+      content: "Code freeze",
+      tags: ["promote"],
+      ...dates,
+    });
+    await run({ passes: ["promote"] });
+    const [promoted] = await ynm.list({ type: "episodic", includeTombstoned: false });
+    expect(promoted?.current).toMatchObject(dates);
+  });
+
+  describe("a merge of two dated memories keeps the widest span", () => {
+    const may = "2026-05-01T00:00:00.000Z";
+    const june = "2026-06-01T00:00:00.000Z";
+    const july = "2026-07-01T00:00:00.000Z";
+    const cases = [
+      {
+        name: "earliest start and latest end",
+        older: { validFrom: may, validTo: july },
+        newer: { validFrom: june, validTo: june },
+        span: { validFrom: may, validTo: july },
+      },
+      {
+        name: "no end when the older has none",
+        older: {},
+        newer: { validFrom: may, validTo: june },
+        span: { validFrom: undefined, validTo: undefined },
+      },
+      {
+        name: "no end when the newer has none",
+        older: { validFrom: may, validTo: june },
+        newer: { validFrom: june },
+        span: { validFrom: may, validTo: undefined },
+      },
+    ];
+    const writer: Writer = {
+      name: "fake",
+      write: async () => ({
+        value: { content: "Merged freeze", summary: "Freeze" },
+        model: "fake",
+      }),
+    };
+    for (const merger of [undefined, writer])
+      for (const { name, older, newer, span } of cases)
+        it(`${name}, ${merger ? "with" : "without"} a Writer`, async () => {
+          const { ynm, run } = make(
+            new ScriptJudge((_s, id) =>
+              id === "sameFact" ? 0.95 : id === "contradicts" ? 0.02 : 2
+            ),
+            merger
+          );
+          await ynm.remember({ type: "semantic", content: "Code freeze on the repo", ...older });
+          const b = await ynm.remember({
+            type: "semantic",
+            content: "Code freeze on the repo now",
+            importance: 0.9,
+            data: { ticket: 7 },
+            ...newer,
+          });
+          await run({ passes: ["dedupe"] });
+          const left = await ynm.list({ includeTombstoned: false });
+          expect(left.map((m) => m.memoryId)).toEqual([b.memoryId]);
+          expect(left[0]?.current.validFrom).toBe(span.validFrom);
+          expect(left[0]?.current.validTo).toBe(span.validTo);
+          if (!merger) {
+            expect(left[0]?.current.content).toBe("Code freeze on the repo now");
+            expect(left[0]?.importance).toBe(0.9);
+          }
+        });
+  });
+
   it("respects the pair cap and reports it as skipped", async () => {
     const { ynm, run } = make(new ScriptJudge(() => 0.95));
     for (let i = 0; i < 6; i++)

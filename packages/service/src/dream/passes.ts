@@ -37,6 +37,39 @@ function isOccurrence(m: MemoryWithMount): boolean {
   return m.tags.includes(OCCURRENCE_TAG);
 }
 
+interface Validity {
+  validFrom?: string;
+  validTo?: string;
+}
+
+/**
+ * A memory's event times, for the write that replaces it: a new version or a promoted copy states
+ * only what it is given, so one written without them would never end.
+ */
+function validity(m: MemoryWithMount): Validity {
+  return { validFrom: m.current.validFrom, validTo: m.current.validTo ?? undefined };
+}
+
+/**
+ * The event times of two duplicates merged into one: the widest span either states, from the
+ * earliest start to the latest end. A side with no start or no end leaves the merged one without
+ * it, so a merge never ends a fact that one of the two still holds open.
+ */
+function mergedValidity(a: MemoryWithMount, b: MemoryWithMount): Validity {
+  const x = validity(a);
+  const y = validity(b);
+  const pick = (p: string | undefined, q: string | undefined, sign: 1 | -1) =>
+    p === undefined || q === undefined
+      ? undefined
+      : sign * (Date.parse(p) - Date.parse(q)) >= 0
+        ? p
+        : q;
+  return {
+    validFrom: pick(x.validFrom, y.validFrom, -1),
+    validTo: pick(x.validTo, y.validTo, 1),
+  };
+}
+
 async function flag(
   ctx: DreamContext,
   ids: string[],
@@ -159,6 +192,7 @@ export async function promote(ctx: DreamContext): Promise<PassReport> {
           tags: m.tags.filter((t) => t !== "promote"),
           importance: m.importance,
           links: [{ rel: "derives-from", to: m.memoryId }],
+          ...validity(m),
         });
         await ctx.ynm.forget({ memoryId: m.memoryId, reason: `promoted to ${created.memoryId}` });
         if (judgmentData)
@@ -299,6 +333,7 @@ export async function dedupe(ctx: DreamContext, pairsOut?: Pair[]): Promise<Pass
             r.fallback = true;
           }
         } else r.fallback = true;
+        const span = mergedValidity(a, b);
         if (merged)
           await ctx.ynm.supersede({
             memoryId: b.memoryId,
@@ -306,8 +341,25 @@ export async function dedupe(ctx: DreamContext, pairsOut?: Pair[]): Promise<Pass
             summary: merged.summary,
             tags: a.tags,
             links: [{ rel: "derives-from", to: a.memoryId }],
+            ...span,
           });
-        else
+        else {
+          // An annotate cannot move event times: when the span differs from the survivor's own,
+          // it takes a new version with the same text.
+          const own = validity(b);
+          if (span.validFrom !== own.validFrom || span.validTo !== own.validTo)
+            await ctx.ynm.supersede({
+              memoryId: b.memoryId,
+              content: b.current.content ?? "",
+              summary: b.current.summary,
+              data: b.current.data,
+              dataSchema: b.current.dataSchema,
+              importance: b.importance,
+              confidence: b.confidence,
+              tags: [],
+              links: [],
+              ...span,
+            });
           await ctx.ynm.annotate({
             memoryId: b.memoryId,
             links: [{ rel: "derives-from", to: a.memoryId }],
@@ -315,6 +367,7 @@ export async function dedupe(ctx: DreamContext, pairsOut?: Pair[]): Promise<Pass
             data,
             reason: "duplicate merged",
           });
+        }
         await ctx.ynm.forget({ memoryId: a.memoryId, reason: `duplicate of ${b.memoryId}` });
       }
       r.changed.push(a.memoryId);
@@ -566,6 +619,7 @@ export async function normalise(ctx: DreamContext): Promise<PassReport> {
         summary: m.current.summary,
         tags: [],
         links: [],
+        ...validity(m),
       });
     r.changed.push(m.memoryId);
   }
