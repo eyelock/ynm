@@ -72,7 +72,12 @@ class FakeJudge implements Judge {
   }
 }
 
-function make(writer: Writer, judge: Judge = new FakeJudge(), config: object = {}) {
+function make(
+  writer: Writer,
+  judge: Judge = new FakeJudge(),
+  config: object = {},
+  otherStores: string[] = []
+) {
   let t = 0;
   const clock = { day: "2026-09-29" };
   const now = () => new Date(Date.parse(`${clock.day}T00:00:00.000Z`) + ++t * 1000);
@@ -86,6 +91,12 @@ function make(writer: Writer, judge: Judge = new FakeJudge(), config: object = {
         location: "d",
         log: new MemoryLog("d", "distributed"),
       },
+      ...otherStores.map((id) => ({
+        id,
+        level: "distributed" as const,
+        location: id,
+        log: new MemoryLog(id, "distributed"),
+      })),
     ],
     actor: "t",
     userId: "u",
@@ -286,7 +297,7 @@ describe("brief pass", () => {
     expect((await items())[0]?.sources).toContain(heir.memoryId);
   });
 
-  it("makes a brief personal, and keeps its check off a hosted judge, when a source moved to a personal memory", async () => {
+  it("does not follow a store's source out to a personal memory in another namespace", async () => {
     const writer = new FakeWriter(ruleFromAll("mine"));
     const judge = new FakeJudge(true);
     const { run, ynm, add, briefs } = make(writer, judge);
@@ -305,7 +316,7 @@ describe("brief pass", () => {
     writer.draft = () => [{ text: "newer", kind: "rule", sources: ["m1"], replaces: ["i1"] }];
     await run({ passes: ["brief"], namespace: "user/u" });
     expect(judge.sent.join("\n")).not.toContain("private procedure");
-    expect((await briefs("user/u")).map((m) => m.level)).toEqual(["personal"]);
+    expect((await briefs("user/u")).map((m) => m.level)).toEqual(["distributed"]);
   });
 
   it("does not let the write judge send a personal brief to a hosted judge", async () => {
@@ -342,6 +353,73 @@ describe("brief pass", () => {
     expect(writer.asked[0]?.memories.map((m) => m.content)).toEqual(["a", "b"]);
     expect((await briefs()).map((m) => m.level)).toEqual(["distributed"]);
     expect((await items())[0]?.sources).toEqual([a.memoryId, b.memoryId]);
+  });
+
+  it.each(["team", "user/u"])(
+    "keeps one brief of %s for each shared store, from that store alone",
+    async (namespace) => {
+      const writer = new FakeWriter((s) => [
+        ...s.items.map((i) => ({ keep: i.id })),
+        {
+          text: s.memories.map((m) => m.content).join(" "),
+          kind: "rule",
+          sources: s.memories.map((m) => m.id),
+        },
+      ]);
+      const { run, ynm, briefs } = make(writer, new FakeJudge(), {}, ["other"]);
+      const put = (content: string, mount: string, more: Record<string, unknown> = {}) =>
+        ynm.remember(
+          { type: "episodic", level: "distributed", namespace, content, ...more },
+          mount
+        );
+      const a = await put("ours one", "project");
+      await put("ours two", "project");
+      await put("theirs one", "other");
+      await put("theirs two", "other");
+      const report = await run();
+      expect(report.passes.brief?.changed).toEqual([namespace]);
+      const texts = async () =>
+        Object.fromEntries((await briefs(namespace)).map((m) => [m.mount, m.current.content]));
+      expect(await texts()).toEqual({
+        project: "1. ours one ours two",
+        other: "1. theirs one theirs two",
+      });
+
+      // An heir in the other store is not followed.
+      await put("theirs merged", "other", { links: [{ rel: "derives-from", to: a.memoryId }] });
+      await ynm.forget({ memoryId: a.memoryId });
+      await run();
+      const ours = (await briefs(namespace)).find((m) => m.mount === "project");
+      expect(BriefSchema.parse(ours?.current.data).items[0]?.sources).toHaveLength(1);
+      expect(ours?.current.content).not.toContain("theirs");
+    }
+  );
+
+  it("takes every store's items into a personal brief of one's own namespace", async () => {
+    const writer = new FakeWriter((s) => [
+      ...s.items.map((i) => ({ keep: i.id })),
+      {
+        text: s.memories.map((m) => m.content).join(" "),
+        kind: "fact",
+        sources: s.memories.map((m) => m.id),
+      },
+    ]);
+    const { run, ynm, briefs, items } = make(writer, new FakeJudge(), {}, ["other"]);
+    const put = (content: string, mount: string) =>
+      ynm.remember({ type: "episodic", level: "distributed", namespace: "user/u", content }, mount);
+    await put("ours", "project");
+    await put("theirs", "other");
+    await run();
+    await ynm.remember({ type: "episodic", namespace: "user/u", content: "private" });
+    await run();
+    expect((await briefs("user/u")).map((m) => [m.mount, m.level])).toEqual([
+      ["personal", "personal"],
+    ]);
+    expect((await items("user/u")).map((i) => i.text).sort()).toEqual([
+      "ours",
+      "private",
+      "theirs",
+    ]);
   });
 
   it("keeps to the size limit: a new item displaces a lower-ranked one", async () => {

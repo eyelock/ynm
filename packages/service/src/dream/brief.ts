@@ -75,19 +75,17 @@ function endOf(sources: string[], byId: Map<string, MemoryWithMount>): string | 
 /**
  * The items still standing: not past their end, and with a source left. A source merged or
  * promoted away is followed to the memory that absorbed it; one that was forgotten is dropped,
- * and an item with none left goes with it. Only a memory the brief may use (`usable`) counts, so a
- * shared brief never follows a source to a personal memory.
+ * and an item with none left goes with it. `byId` and `heirs` hold only what the brief may be made
+ * from, so a shared store's brief never follows a source out of that store.
  */
 function standing(
   items: Item[],
   byId: Map<string, MemoryWithMount>,
   heirs: Map<string, string[]>,
-  usable: (level: Level) => boolean,
   now: number
 ): Item[] {
   const live = (id: string, seen = new Set<string>()): string | undefined => {
-    const m = byId.get(id);
-    if (m) return usable(m.level) ? id : undefined;
+    if (byId.has(id)) return id;
     if (seen.has(id)) return undefined;
     seen.add(id);
     for (const heir of heirs.get(id) ?? []) {
@@ -103,11 +101,11 @@ function standing(
 }
 
 /**
- * The brief pass: one reflective memory for each namespace, a ranked list of rules and current
- * facts (`BriefSchema`), made from the current brief and the memories it has not read yet. A
- * namespace other than someone's own `user/<id>` that holds shared memory is briefed from shared
- * memory alone; any other brief with a personal source is personal. Every new or changed item is
- * checked against its sources. A namespace whose writer, judge or write fails keeps its last
+ * The brief pass: reflective memories for each namespace, each a ranked list of rules and current
+ * facts (`BriefSchema`), made from the current brief and the memories it has not read yet. Shared
+ * memory is briefed one store at a time, each brief made from and kept in its own store (`plan`);
+ * only a personal brief is made from more than one. Every new or changed item is checked against
+ * its sources. A namespace whose writer, judge or write fails keeps its last
  * brief, and its memories stay unread. The pass forgets no memory; the only thing it retires is a
  * brief that another brief has replaced.
  */
@@ -116,52 +114,98 @@ export async function brief(ctx: DreamContext): Promise<PassReport> {
   const all = await ctx.ynm.list({ namespace: ctx.namespace, includeTombstoned: false });
   // Sources can have been absorbed by a memory in any namespace (promotion moves it).
   const everything = ctx.namespace ? await ctx.ynm.list({ includeTombstoned: false }) : all;
-  const byId = new Map(everything.filter((m) => !isBrief(m)).map((m) => [m.memoryId, m]));
-  const heirs = new Map<string, string[]>();
-  for (const m of byId.values())
-    for (const l of m.links)
-      if (l.rel === "derives-from") heirs.set(l.to, [...(heirs.get(l.to) ?? []), m.memoryId]);
+  const anywhere = sourceIndex(everything);
+  const stores = new Map<string, Sources>();
   const namespaces = new Map<string, MemoryWithMount[]>();
   for (const m of all) {
     if (m.namespace.startsWith("session/")) continue;
     namespaces.set(m.namespace, [...(namespaces.get(m.namespace) ?? []), m]);
   }
   for (const [namespace, memories] of [...namespaces].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    await briefNamespace(ctx, r, namespace, memories, byId, heirs);
+    for (const target of plan(namespace, memories)) {
+      const { store } = target;
+      let sources = anywhere;
+      if (store) {
+        sources = stores.get(store) ?? sourceIndex(everything.filter((m) => m.mount === store));
+        stores.set(store, sources);
+      }
+      await briefNamespace(ctx, r, namespace, target, sources);
+    }
   }
   return r;
+}
+
+/** What a brief's sources are looked up in: the memories by id, and what absorbed each. */
+interface Sources {
+  byId: Map<string, MemoryWithMount>;
+  heirs: Map<string, string[]>;
+}
+
+function sourceIndex(memories: MemoryWithMount[]): Sources {
+  const byId = new Map(memories.filter((m) => !isBrief(m)).map((m) => [m.memoryId, m]));
+  const heirs = new Map<string, string[]>();
+  for (const m of byId.values())
+    for (const l of m.links)
+      if (l.rel === "derives-from") heirs.set(l.to, [...(heirs.get(l.to) ?? []), m.memoryId]);
+  return { byId, heirs };
+}
+
+/** One brief to make. */
+interface Target {
+  /** The shared store it is made from and kept in; absent for a personal brief. */
+  store?: string;
+  /** The memories it is made from. */
+  memories: MemoryWithMount[];
+  /** The briefs it replaces, newest first. */
+  briefs: MemoryWithMount[];
+}
+
+/**
+ * The briefs a namespace gets. A namespace other than someone's own `user/<id>` that holds shared
+ * memory, and any namespace holding nothing personal, gets one for each shared store, so one
+ * store's text never reaches another. Otherwise it gets one personal brief, made from everything.
+ */
+function plan(namespace: string, memories: MemoryWithMount[]): Target[] {
+  const shared =
+    !namespace.startsWith("user/") &&
+    memories.some((m) => !isBrief(m) && m.level === "distributed");
+  if (!shared && memories.some((m) => m.level === "personal"))
+    return [{ memories, briefs: memories.filter(isBrief) }];
+  const inStores = memories.filter((m) => m.level === "distributed");
+  return [...new Set(inStores.map((m) => m.mount))].sort().map((store) => ({
+    store,
+    memories: inStores.filter((m) => m.mount === store),
+    // A personal brief left in a namespace that is now shared is replaced too.
+    briefs: memories.filter((m) => isBrief(m) && (m.level === "personal" || m.mount === store)),
+  }));
 }
 
 async function briefNamespace(
   ctx: DreamContext,
   r: PassReport,
   namespace: string,
-  memories: MemoryWithMount[],
-  byId: Map<string, MemoryWithMount>,
-  heirs: Map<string, string[]>
+  { store, memories, briefs }: Target,
+  { byId, heirs }: Sources
 ): Promise<void> {
   const config = ctx.config.brief;
   const now = ctx.now().getTime();
-  const shared =
-    !namespace.startsWith("user/") &&
-    memories.some((m) => !isBrief(m) && m.level === "distributed");
-  const usable = (level: Level) => !shared || level === "distributed";
-  const briefs = memories.filter(isBrief);
-  // `list` is newest first.
-  const current = briefs.find((m) => usable(m.level));
+  const level: Level = store ? "distributed" : "personal";
+  // `list` is newest first. A personal brief that takes over from several stores' briefs starts
+  // from the items of the newest in each.
+  const own = briefs.find((m) => m.level === level);
+  const priors = own
+    ? [own]
+    : briefs.filter((m, n) => briefs.findIndex((o) => o.mount === m.mount) === n);
+  const current = priors[0];
   const unread = memories
-    .filter(
-      (m) =>
-        !isBrief(m) &&
-        usable(m.level) &&
-        m.briefed !== m.current.id &&
-        !ended(m.current.validTo, now)
-    )
+    .filter((m) => !isBrief(m) && m.briefed !== m.current.id && !ended(m.current.validTo, now))
     .reverse();
-  const before: Item[] = (BriefSchema.safeParse(current?.current.data).data?.items ?? [])
-    .sort((a, b) => a.rank - b.rank)
-    .map(({ rank: _, ...item }) => item);
-  let items = standing(before, byId, heirs, usable, now);
+  const before: Item[] = priors.flatMap((p) =>
+    (BriefSchema.safeParse(p.current.data).data?.items ?? [])
+      .sort((a, b) => a.rank - b.rank)
+      .map(({ rank: _, ...item }) => item)
+  );
+  let items = standing(before, byId, heirs, now);
   const changedByTime = JSON.stringify(items) !== JSON.stringify(before);
   if (!unread.length && !changedByTime) return;
   if (!ctx.judging) {
@@ -178,13 +222,6 @@ async function briefNamespace(
     r.candidates += 1;
     if (!changedByTime) return;
   } else r.candidates += 1;
-  // A source can have moved to a personal memory, so the items' sources count too.
-  const cited = items.flatMap((i) => i.sources.flatMap((id) => byId.get(id) ?? []));
-  const level: Level = [...reading, ...cited, ...(current ? [current] : [])].some(
-    (m) => m.level === "personal"
-  )
-    ? "personal"
-    : "distributed";
   const rejected: Array<{ sources: string[]; data: Record<string, unknown> }> = [];
   try {
     for (let at = 0; at < reading.length; at += BRIEF_BATCH) {
@@ -196,9 +233,12 @@ async function briefNamespace(
       });
     }
     items = trim(items, config.maxChars);
-    if (!ctx.dryRun) await writeBrief(ctx, namespace, level, items, current, briefs, reading);
+    if (!ctx.dryRun)
+      await writeBrief(ctx, namespace, { level, store }, items, current, briefs, reading);
   } catch (e) {
-    r.notes.push(`brief for ${namespace} not written: ${(e as Error).message}`);
+    r.notes.push(
+      `brief for ${namespace}${store ? ` in ${store}` : ""} not written: ${(e as Error).message}`
+    );
     r.skipped += 1;
     r.fallback = true;
     for (const m of unread) ctx.deferred.add(m.memoryId);
@@ -207,9 +247,9 @@ async function briefNamespace(
   const texts = new Set(before.map((i) => i.text));
   const kept = new Set(items.map((i) => i.text));
   r.notes.push(
-    `brief ${namespace}: ${items.length} items, ${items.filter((i) => !texts.has(i.text)).length} added, ${before.filter((i) => !kept.has(i.text)).length} dropped`
+    `brief ${namespace}${store ? ` in ${store}` : ""}: ${items.length} items, ${items.filter((i) => !texts.has(i.text)).length} added, ${before.filter((i) => !kept.has(i.text)).length} dropped`
   );
-  r.changed.push(namespace);
+  if (!r.changed.includes(namespace)) r.changed.push(namespace);
   r.flagged.push(...new Set(rejected.flatMap((x) => x.sources)));
   if (ctx.dryRun) return;
   for (const { sources, data } of rejected)
@@ -226,7 +266,7 @@ async function briefNamespace(
 
 interface Revision {
   namespace: string;
-  /** The level of the brief being made: personal when anything the writer is shown is. */
+  /** The level of the brief being made. */
   level: Level;
   byId: Map<string, MemoryWithMount>;
   rejected: Array<{ sources: string[]; data: Record<string, unknown> }>;
@@ -342,7 +382,7 @@ async function revise(
 async function writeBrief(
   ctx: DreamContext,
   namespace: string,
-  level: Level,
+  { level, store }: { level: Level; store?: string },
   items: Item[],
   current: MemoryWithMount | undefined,
   briefs: MemoryWithMount[],
@@ -363,14 +403,18 @@ async function writeBrief(
     if (JSON.stringify(BriefSchema.safeParse(current.current.data).data) !== JSON.stringify(data))
       await ctx.ynm.supersede({ memoryId: written, ...fields });
   } else {
-    // It goes where the newest memory of its level that it was made from lives.
+    // A personal brief goes where the newest personal memory it was made from lives.
     const source = [...read, ...(current ? [current] : [])]
       .reverse()
       .find((m) => m.level === level);
     written = (
-      await ctx.ynm.remember({ type: "reflective", level, namespace, ...fields }, source?.mount, {
-        personalStaysLocal: true,
-      })
+      await ctx.ynm.remember(
+        { type: "reflective", level, namespace, ...fields },
+        store ?? source?.mount,
+        {
+          personalStaysLocal: true,
+        }
+      )
     ).memoryId;
   }
   for (const old of briefs)

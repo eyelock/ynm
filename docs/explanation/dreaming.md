@@ -61,8 +61,8 @@ a bounded number of judgments.
 ## The brief
 
 A brief is what a new session needs from a namespace, condensed ahead of time: a ranked list of
-rules and current facts. It is one `reflective` memory per namespace, with the subject
-`brief:<namespace>`. A dream that changes it supersedes it. Its `data` holds the
+rules and current facts. It is one `reflective` memory per namespace (one in each shared store
+that holds the namespace, see below), with the subject `brief:<namespace>`. A dream that changes it supersedes it. Its `data` holds the
 items (`dataSchema` `ynm.brief/v1`, [the brief's shape](../reference/record-format.md#brief-data)),
 and its content is the same list as text. Session namespaces get none.
 
@@ -89,11 +89,14 @@ other passes finished with long ago.
   from shared memory only. When anything personal is involved, the check never goes to a hosted
   judge, even with `dream.hostedJudgePersonal` on: the Writer's model does it. Nor is the write of
   a personal brief judged by a hosted judge.
+- **One store's text stays in that store.** A shared brief is made from one shared store and
+  written to it, so a namespace held by two stores (`common`, say) has a brief in each. Only a
+  personal brief takes from more than one.
 - **It has a size.** The text stays within `dream.brief.maxChars` (4000 characters). A new item
   in a full brief merges with a lower-ranked one, or takes its place.
 - **It follows its sources.** An item whose sources all state an end (`validTo`) ends with the
   last of them, and is dropped after it. A source merged or promoted into another memory is
-  followed there, except that a shared brief never follows it to a personal memory. An item whose
+  followed there; a shared brief follows it only within its own store. An item whose
   sources were all forgotten is dropped at the next dream.
 - **A failure changes nothing.** If the Writer, the check or the write fails, the last brief
   stands, and the memories stay unread and undreamed for the next run.

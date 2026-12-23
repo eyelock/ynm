@@ -49,7 +49,7 @@ nearest neighbours of the same type and mount), capped per pass by `maxPairsPerR
    after the Noul battery (unsupported claim, lost fact, wrong date) passes.
 6. Normalise: relative dates are rewritten to absolute from `recordedAt` (no model); importance
    re-scored.
-7. Brief: for each namespace, one `reflective` record with the subject `brief:<namespace>`, a
+7. Brief: for each namespace (and each shared store holding it), one `reflective` record with the subject `brief:<namespace>`, a
    ranked list of rules and current facts in its `data` (requires a Writer). Each new item is
    checked against its sources before it is written.
 
@@ -122,4 +122,5 @@ None.
   runs in a partial dream and reads memories that were dreamed before it existed. It never sends a
   personal source, nor the write of a personal brief, to a hosted judge, whatever
   `hostedJudgePersonal` says. A namespace other than `user/<id>` that holds shared memory is
-  briefed from shared memory only.
+  briefed from shared memory only. A shared brief is made from, written to and follows sources
+  within one shared store, so a namespace held by two stores has a brief in each.
