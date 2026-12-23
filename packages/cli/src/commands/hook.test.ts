@@ -52,19 +52,30 @@ describe("ynm hook", () => {
     const dir = mkdtempSync(join(tmpdir(), "ynm-hook-size-"));
     // Config under .ynm/ is read only inside a repository.
     expect(spawnSync("git", ["init", "-q", dir]).status).toBe(0);
-    for (let i = 0; i < 28; i++)
-      expect(
-        ynm(
-          dir,
-          "remember",
-          "--type",
-          "semantic",
-          "--namespace",
-          "project/sized",
-          "--content",
-          `${String(i).padStart(2, "0")} ${"x".repeat(420)}`
-        ).status
-      ).toBe(0);
+    // One import stores them all: a process a memory made this test slow enough to time out.
+    const records = Array.from({ length: 28 }, (_, i) => {
+      const n = String(i).padStart(2, "0");
+      const id = `01J000000000000000000000${n}`;
+      return JSON.stringify({
+        v: 1,
+        id,
+        memoryId: id,
+        op: "create",
+        type: "semantic",
+        level: "personal",
+        namespace: "project/sized",
+        tags: [],
+        content: `${n} ${"x".repeat(420)}`,
+        summary: `${n} ${"x".repeat(274)}...`,
+        importance: 0.5,
+        confidence: 1,
+        recordedAt: `2026-01-01T00:00:${n}.000Z`,
+        provenance: { actor: "user:tester" },
+        links: [],
+      });
+    });
+    const imported = ynmWithInput(dir, records.join("\n"), "import");
+    expect(imported.stdout).toContain("imported 28 record(s)");
     const ns = ["--namespace", "project/sized"];
     const input = hookJson({ cwd: dir });
     const block = (env: NodeJS.ProcessEnv, ...args: string[]) => {
