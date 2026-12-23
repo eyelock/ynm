@@ -402,6 +402,46 @@ describe("dream engine (ADR-006, ADR-012)", () => {
         });
   });
 
+  describe("three duplicates merge into one in a single dedupe", () => {
+    const may = "2026-05-01T00:00:00.000Z";
+    const june = "2026-06-01T00:00:00.000Z";
+    const july = "2026-07-01T00:00:00.000Z";
+    const writer: Writer = {
+      name: "fake",
+      write: async () => ({
+        value: { content: "Merged freeze", summary: "Freeze" },
+        model: "fake",
+      }),
+    };
+    // The end each memory states, oldest first; `undefined` is open.
+    const orders = [
+      { ends: [undefined, may, june], end: undefined },
+      { ends: [june, undefined, may], end: undefined },
+      { ends: [may, undefined, june], end: undefined },
+      { ends: [july, may, june], end: july },
+    ];
+    for (const merger of [undefined, writer])
+      for (const { ends, end } of orders)
+        it(`ends ${ends.map((e) => e?.slice(5, 7) ?? "open").join(", ")}, ${merger ? "with" : "without"} a Writer`, async () => {
+          const { ynm, run } = make(
+            new ScriptJudge((_s, id) =>
+              id === "sameFact" ? 0.95 : id === "contradicts" ? 0.02 : 2
+            ),
+            merger
+          );
+          const ids: string[] = [];
+          for (const [i, validTo] of ends.entries()) {
+            const content = `Code freeze on the repo ${"now ".repeat(i)}`;
+            ids.push((await ynm.remember({ type: "semantic", content, validTo })).memoryId);
+          }
+          const r = await run({ passes: ["dedupe"] });
+          const left = await ynm.list({ includeTombstoned: false });
+          expect(left.map((m) => m.memoryId)).toEqual([ids[2]]);
+          expect(left[0]?.current.validTo).toBe(end);
+          expect([...(r.passes.dedupe?.changed ?? [])].sort()).toEqual(ids.slice(0, 2).sort());
+        });
+  });
+
   it("respects the pair cap and reports it as skipped", async () => {
     const { ynm, run } = make(new ScriptJudge(() => 0.95));
     for (let i = 0; i < 6; i++)

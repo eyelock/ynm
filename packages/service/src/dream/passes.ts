@@ -295,12 +295,29 @@ export async function dedupe(ctx: DreamContext, pairsOut?: Pair[]): Promise<Pass
   ]);
   r.candidates = pairs.length;
   if (!ctx.judging) return r;
-  for (const { a, b, owner } of pairs) {
+  // The pairs were built before any merge. A side merged since stands for the memory that
+  // absorbed it, as that one now reads: writing a merged memory again would bring it back.
+  const absorbed = new Map<string, string>();
+  const rewritten = new Map<string, MemoryWithMount>();
+  const survivorOf = (id: string): string => {
+    const next = absorbed.get(id);
+    return next ? survivorOf(next) : id;
+  };
+  const latest = (m: MemoryWithMount) => rewritten.get(survivorOf(m.memoryId)) ?? m;
+  const compared = new Set<string>();
+  for (const pair of pairs) {
+    const x = latest(pair.a);
+    const y = latest(pair.b);
+    const key = [x.memoryId, y.memoryId].sort().join(":");
+    if (x.memoryId === y.memoryId || compared.has(key)) continue;
+    const [a, b] = x.updatedAt <= y.updatedAt ? [x, y] : [y, x];
+    const owner = survivorOf(pair.owner);
     if (ctx.pairsJudged.n >= ctx.maxPairs) {
       r.skipped += 1;
       ctx.deferred.add(owner);
       continue;
     }
+    compared.add(key);
     const j = await ctx.judge.judge({ a: brief(a), b: brief(b) }, PAIR_QUESTIONS);
     ctx.pairsJudged.n += 1;
     r.judged += 1;
@@ -369,7 +386,11 @@ export async function dedupe(ctx: DreamContext, pairsOut?: Pair[]): Promise<Pass
           });
         }
         await ctx.ynm.forget({ memoryId: a.memoryId, reason: `duplicate of ${b.memoryId}` });
+        // Its age stays the one it had before this run, which is what picks a later survivor.
+        const written = (await ctx.ynm.find(b.memoryId)) as MemoryWithMount;
+        rewritten.set(b.memoryId, { ...written, updatedAt: b.updatedAt });
       }
+      absorbed.set(a.memoryId, b.memoryId);
       r.changed.push(a.memoryId);
     } else if (decision === "review") {
       await flag(ctx, [a.memoryId, b.memoryId], data, "possible duplicate");
