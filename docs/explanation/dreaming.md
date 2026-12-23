@@ -87,12 +87,14 @@ other passes finished with long ago.
 - **Personal stays personal.** A brief with any personal source is personal. A namespace other
   than someone's own `user/<id>` that holds shared memory is a shared one, and its brief is made
   from shared memory only. When anything personal is involved, the check never goes to a hosted
-  judge, even with `dream.hostedJudgePersonal` on: the Writer's model does it.
+  judge, even with `dream.hostedJudgePersonal` on: the Writer's model does it. Nor is the write of
+  a personal brief judged by a hosted judge.
 - **It has a size.** The text stays within `dream.brief.maxChars` (4000 characters). A new item
   in a full brief merges with a lower-ranked one, or takes its place.
 - **It follows its sources.** An item whose sources all state an end (`validTo`) ends with the
   last of them, and is dropped after it. A source merged or promoted into another memory is
-  followed there. An item whose sources were all forgotten is dropped at the next dream.
+  followed there, except that a shared brief never follows it to a personal memory. An item whose
+  sources were all forgotten is dropped at the next dream.
 - **A failure changes nothing.** If the Writer, the check or the write fails, the last brief
   stands, and the memories stay unread and undreamed for the next run.
 

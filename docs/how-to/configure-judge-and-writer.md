@@ -38,7 +38,7 @@ recall query with a personal memory among its candidates, are not sent to it.
 | Recall (`rerank`) | the query, with the summary and content (up to 2000 characters) of the top candidates | only when every candidate is distributed | ynm keeps its own order |
 | Dream: promote, dedupe, contradict | each memory or pair judged: summary, content (up to 2000 characters), type, namespace, subject, update time | when every side is distributed | the judge built on your writer, else the heuristic |
 | Dream: reflect | the reflection and the episodes it was written from | when the episodes are distributed | the judge built on your writer, else the heuristic |
-| Dream: brief | each new or changed item and the memories it cites (up to 800 characters each) | when nothing the Writer was given is personal | the judge built on your writer, even with `hostedJudgePersonal` on |
+| Dream: brief | each new or changed item and the memories it cites (up to 800 characters each) | when nothing the Writer was given, and nothing an item cites, is personal | the judge built on your writer, even with `hostedJudgePersonal` on; the write of a personal brief is not judged by it either |
 
 The replacement judges are uncalibrated, so for personal memory `dream` flags for review and does
 not merge or retire anything on a judgment. The brief's check is different: an uncalibrated judge can

@@ -75,19 +75,26 @@ function endOf(sources: string[], byId: Map<string, MemoryWithMount>): string | 
 /**
  * The items still standing: not past their end, and with a source left. A source merged or
  * promoted away is followed to the memory that absorbed it; one that was forgotten is dropped,
- * and an item with none left goes with it.
+ * and an item with none left goes with it. Only a memory the brief may use (`usable`) counts, so a
+ * shared brief never follows a source to a personal memory.
  */
 function standing(
   items: Item[],
   byId: Map<string, MemoryWithMount>,
-  heirs: Map<string, string>,
+  heirs: Map<string, string[]>,
+  usable: (level: Level) => boolean,
   now: number
 ): Item[] {
   const live = (id: string, seen = new Set<string>()): string | undefined => {
-    if (byId.has(id)) return id;
-    const heir = heirs.get(id);
-    if (!heir || seen.has(id)) return undefined;
-    return live(heir, seen.add(id));
+    const m = byId.get(id);
+    if (m) return usable(m.level) ? id : undefined;
+    if (seen.has(id)) return undefined;
+    seen.add(id);
+    for (const heir of heirs.get(id) ?? []) {
+      const found = live(heir, seen);
+      if (found) return found;
+    }
+    return undefined;
   };
   return items.flatMap((i) => {
     const sources = [...new Set(i.sources.flatMap((id) => live(id) ?? []))];
@@ -110,9 +117,10 @@ export async function brief(ctx: DreamContext): Promise<PassReport> {
   // Sources can have been absorbed by a memory in any namespace (promotion moves it).
   const everything = ctx.namespace ? await ctx.ynm.list({ includeTombstoned: false }) : all;
   const byId = new Map(everything.filter((m) => !isBrief(m)).map((m) => [m.memoryId, m]));
-  const heirs = new Map<string, string>();
+  const heirs = new Map<string, string[]>();
   for (const m of byId.values())
-    for (const l of m.links) if (l.rel === "derives-from") heirs.set(l.to, m.memoryId);
+    for (const l of m.links)
+      if (l.rel === "derives-from") heirs.set(l.to, [...(heirs.get(l.to) ?? []), m.memoryId]);
   const namespaces = new Map<string, MemoryWithMount[]>();
   for (const m of all) {
     if (m.namespace.startsWith("session/")) continue;
@@ -130,7 +138,7 @@ async function briefNamespace(
   namespace: string,
   memories: MemoryWithMount[],
   byId: Map<string, MemoryWithMount>,
-  heirs: Map<string, string>
+  heirs: Map<string, string[]>
 ): Promise<void> {
   const config = ctx.config.brief;
   const now = ctx.now().getTime();
@@ -153,7 +161,7 @@ async function briefNamespace(
   const before: Item[] = (BriefSchema.safeParse(current?.current.data).data?.items ?? [])
     .sort((a, b) => a.rank - b.rank)
     .map(({ rank: _, ...item }) => item);
-  let items = standing(before, byId, heirs, now);
+  let items = standing(before, byId, heirs, usable, now);
   const changedByTime = JSON.stringify(items) !== JSON.stringify(before);
   if (!unread.length && !changedByTime) return;
   if (!ctx.judging) {
@@ -170,7 +178,9 @@ async function briefNamespace(
     r.candidates += 1;
     if (!changedByTime) return;
   } else r.candidates += 1;
-  const level: Level = [...reading, ...(current ? [current] : [])].some(
+  // A source can have moved to a personal memory, so the items' sources count too.
+  const cited = items.flatMap((i) => i.sources.flatMap((id) => byId.get(id) ?? []));
+  const level: Level = [...reading, ...cited, ...(current ? [current] : [])].some(
     (m) => m.level === "personal"
   )
     ? "personal"
@@ -287,7 +297,8 @@ async function revise(
       draft.kind === "fact" ? found.length > 0 : found.length > 1 || found.some(standsAlone);
     if (!enough) continue;
 
-    const judge = judgeFor(ctx, undefined, [level]);
+    // Everything sent: the draft (made from all the writer saw) and the sources' text.
+    const judge = judgeFor(ctx, undefined, [level, ...found.map((m) => m.level)]);
     const j = await judge.judge(
       {
         summary: draft.text,
@@ -353,9 +364,13 @@ async function writeBrief(
       await ctx.ynm.supersede({ memoryId: written, ...fields });
   } else {
     // It goes where the newest memory of its level that it was made from lives.
-    const source = [...read].reverse().find((m) => m.level === level) ?? current;
+    const source = [...read, ...(current ? [current] : [])]
+      .reverse()
+      .find((m) => m.level === level);
     written = (
-      await ctx.ynm.remember({ type: "reflective", level, namespace, ...fields }, source?.mount)
+      await ctx.ynm.remember({ type: "reflective", level, namespace, ...fields }, source?.mount, {
+        personalStaysLocal: true,
+      })
     ).memoryId;
   }
   for (const old of briefs)

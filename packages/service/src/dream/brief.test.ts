@@ -47,6 +47,8 @@ class FakeJudge implements Judge {
   readonly name: string = "fake";
   readonly calibrated = true;
   readonly checked: string[] = [];
+  /** Everything it was sent, checks and write judgments alike. */
+  readonly sent: string[] = [];
   constructor(readonly hosted = false) {}
   limits() {
     return { stateTokens: 1e6, requestTokens: 1e6, maxChoices: 255 };
@@ -55,6 +57,7 @@ class FakeJudge implements Judge {
     state: unknown,
     questions: Q
   ): Promise<Judgment<Q>> {
+    this.sent.push(JSON.stringify(state));
     const summary = (state as { summary?: string }).summary;
     if (summary) this.checked.push(summary);
     const answers = Object.fromEntries(
@@ -240,6 +243,84 @@ describe("brief pass", () => {
     expect(judge.checked).toEqual([]);
     expect(writer.judged).toBe(1);
     expect((await briefs("user/u")).map((m) => m.level)).toEqual(["personal"]);
+  });
+
+  it("never follows a shared brief's source to a personal memory, or shows it to a judge", async () => {
+    const writer = new FakeWriter(ruleFromAll("ours"));
+    const judge = new FakeJudge(true);
+    const { run, ynm, add, briefs, items } = make(writer, judge);
+    const a = await add("a");
+    const b = await add("b");
+    await run();
+    await ynm.remember({
+      type: "procedural",
+      namespace: "user/u",
+      content: "private procedure",
+      links: [{ rel: "derives-from", to: a.memoryId }],
+    });
+    await ynm.forget({ memoryId: a.memoryId });
+    const c = await add("c");
+    writer.draft = () => [{ text: "newer", kind: "rule", sources: ["m1"], replaces: ["i1"] }];
+    await run({ passes: ["brief"], namespace: "team" });
+    expect(judge.sent.join("\n")).not.toContain("private procedure");
+    expect((await briefs()).map((m) => m.level)).toEqual(["distributed"]);
+    expect((await items())[0]?.sources).toEqual([b.memoryId, c.memoryId]);
+  });
+
+  it("follows a shared source to its shared heir past a personal one", async () => {
+    const writer = new FakeWriter(ruleFromAll("ours"));
+    const { run, ynm, add, items } = make(writer);
+    const a = await add("a");
+    await add("b");
+    await run();
+    await ynm.remember({
+      type: "procedural",
+      namespace: "user/u",
+      content: "private procedure",
+      links: [{ rel: "derives-from", to: a.memoryId }],
+    });
+    const heir = await add("merged", { links: [{ rel: "derives-from", to: a.memoryId }] });
+    await ynm.forget({ memoryId: a.memoryId });
+    writer.draft = (s) => s.items.map((i) => ({ keep: i.id }));
+    await run({ passes: ["brief"], namespace: "team" });
+    expect((await items())[0]?.sources).toContain(heir.memoryId);
+  });
+
+  it("makes a brief personal, and keeps its check off a hosted judge, when a source moved to a personal memory", async () => {
+    const writer = new FakeWriter(ruleFromAll("mine"));
+    const judge = new FakeJudge(true);
+    const { run, ynm, add, briefs } = make(writer, judge);
+    const mine = { namespace: "user/u" };
+    const a = await add("a", mine);
+    await add("b", mine);
+    await run();
+    await ynm.remember({
+      type: "procedural",
+      namespace: "other",
+      content: "private procedure",
+      links: [{ rel: "derives-from", to: a.memoryId }],
+    });
+    await ynm.forget({ memoryId: a.memoryId });
+    await add("c", mine);
+    writer.draft = () => [{ text: "newer", kind: "rule", sources: ["m1"], replaces: ["i1"] }];
+    await run({ passes: ["brief"], namespace: "user/u" });
+    expect(judge.sent.join("\n")).not.toContain("private procedure");
+    expect((await briefs("user/u")).map((m) => m.level)).toEqual(["personal"]);
+  });
+
+  it("does not let the write judge send a personal brief to a hosted judge", async () => {
+    const writer = new FakeWriter(ruleFromAll("personal rule"));
+    const judge = new FakeJudge(true);
+    const { run, ynm, briefs } = make(writer, judge, {
+      hostedJudgePersonal: true,
+      judgeOnWrite: true,
+    });
+    for (const content of ["a", "b"])
+      await ynm.remember({ type: "episodic", namespace: "user/u", content });
+    judge.sent.length = 0;
+    await run();
+    expect((await briefs("user/u")).map((m) => m.level)).toEqual(["personal"]);
+    expect(judge.sent).toEqual([]);
   });
 
   it("makes a brief with any personal source personal", async () => {

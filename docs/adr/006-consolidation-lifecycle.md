@@ -120,5 +120,6 @@ None.
   space reclamation stays with `ynm purge`.
 - 2026-12-23: the brief pass. It keeps its own `briefed` mark on each memory it has read, so it
   runs in a partial dream and reads memories that were dreamed before it existed. It never sends a
-  personal source to a hosted judge, whatever `hostedJudgePersonal` says. A namespace other than
-  `user/<id>` that holds shared memory is briefed from shared memory only.
+  personal source, nor the write of a personal brief, to a hosted judge, whatever
+  `hostedJudgePersonal` says. A namespace other than `user/<id>` that holds shared memory is
+  briefed from shared memory only.
