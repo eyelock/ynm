@@ -156,6 +156,10 @@ groups:
               value: normalise
               brief: Makes relative times absolute.
               stability: development
+            - id: brief
+              value: brief
+              brief: Writes a ranked brief for each namespace.
+              stability: development
         brief: One consolidation pass of a dream run.
         stability: development
         annotations:

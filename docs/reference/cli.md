@@ -22,9 +22,9 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 |---|---|
 | [`annotate`](#ynm-annotate) | Add tags, links, pin, importance or review flags without changing content |
 | [`client`](#ynm-client) | Install or inspect ynm in an agent client (claude-code, copilot-cli, opencode, pi, ynh) |
-| [`context`](#ynm-context) | Print the session-start memory block: pinned first, then ranked, within a size or token budget |
+| [`context`](#ynm-context) | Print the session-start memory block: pinned first, then ranked, within a token budget |
 | [`doctor`](#ynm-doctor) | Check configuration, mounts, refspecs and hooks |
-| [`dream`](#ynm-dream) | Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts. |
+| [`dream`](#ynm-dream) | Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts. |
 | [`export`](#ynm-export) | Export raw records as JSONL (the log, including history) |
 | [`forget`](#ynm-forget) | Tombstone a memory (history is kept) |
 | [`hook`](#ynm-hook) | Answer an agent client's hook: read its hook JSON on stdin, print the reply JSON on stdout (session-start, prompt, stop) |
@@ -39,7 +39,7 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 | [`purge`](#ynm-purge) | Physically remove a memory's records (leaves an audited purge marker) |
 | [`recall`](#ynm-recall) | Search memory: indexed, ranked by relevance, recency and importance |
 | [`reindex`](#ynm-reindex) | Rebuild the search index from the log |
-| [`remember`](#ynm-remember) | Record a memory; a note names similar memories already stored in the same mount and namespace, so a repeated fact can be superseded instead |
+| [`remember`](#ynm-remember) | Record a memory; a note names similar memories already stored in the same namespace, so a repeated fact can be superseded instead |
 | [`review`](#ynm-review) | List memories flagged for review, or clear a flag after deciding |
 | [`serve`](#ynm-serve) | Start the MCP server (stdio by default, --http for the hosted service) |
 | [`session`](#ynm-session) | Start a session (prints the context block) or end one (expires working memory) |
@@ -61,7 +61,6 @@ ynm annotate [flags]
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `--memory-id <value>` | string | yes |  | Memory to annotate |
-| `--mount <value>` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 | `--tags <value>` | string (max 64), repeatable |  |  | Tags to add (repeat the flag or separate with commas) |
 | `--links <value>` | JSON array |  |  | Links to add |
 | `--importance <value>` | number 0..1 |  |  | New importance |
@@ -99,7 +98,7 @@ ynm client <action> [name] [flags]
 |---|---|---|---|---|
 | `--scope <value>` | `project` \| `user` |  | `project` | Install scope |
 | `--http <value>` | string |  |  | Use a hosted server at this URL instead of stdio |
-| `--token <value>` | string |  |  | Bearer token for --http |
+| `--token <value>` | string |  |  | Bearer token for --http (a loopback URL reads the local token by itself, with --scope user only) |
 | `--yes` | boolean |  | `false` | Run command changes: without it, install prints the command for you to run; with it, the command runs |
 | `--[no-]hooks` | boolean |  | `true` | Install the client's agent hooks (--no-hooks skips them) |
 
@@ -120,7 +119,7 @@ ynm client status
 
 ## ynm context
 
-Print the session-start memory block: pinned first, then ranked, within a size or token budget
+Print the session-start memory block: pinned first, then ranked, within a token budget
 
 ```text
 ynm context [flags]
@@ -128,13 +127,12 @@ ynm context [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--namespace <value>` | string (max 517) or array of string (max 517), repeatable |  |  | Load only these namespaces (repeatable), each as &lt;namespace> or &lt;namespace>=&lt;percent>% of the budget |
+| `--namespace <value>` | string or array of string, repeatable |  |  | Load only these namespaces (repeatable), each as &lt;namespace> or &lt;namespace>=&lt;percent>% of the budget |
 | `--level <value>` | `personal` \| `distributed`, repeatable |  |  | Restrict to these levels |
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference`, repeatable |  |  | Restrict to these memory types |
 | `--text <value>` | string (max 2000) |  |  | Optional focus text for the ranked part |
-| `--budget-tokens <value>` | integer 1..50000 |  |  | Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed |
+| `--budget-tokens <value>` | integer 1..50000 |  | `1500` | Approximate token budget |
 | `--mount <value>` | string |  |  | Only this mount |
-| `--size <value>` | `small` \| `medium` \| `large` |  |  | Block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
 
 Common flags: `--json`, `--cwd`.
 
@@ -144,7 +142,6 @@ Examples:
 
 ```bash
 ynm context
-ynm context --size small
 ynm context --text "release" --budget-tokens 800
 ynm context --namespace user/sam --namespace project/api=25%
 ```
@@ -167,7 +164,7 @@ ynm doctor
 
 ## ynm dream
 
-Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts.
+Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts.
 
 ```text
 ynm dream [flags]
@@ -175,8 +172,8 @@ ynm dream [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--passes <value>` | `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise`, repeatable |  | `["expire","promote","dedupe","contradict","reflect","normalise"]` | Passes to run |
-| `--namespace <value>` | string (max 512) |  |  | Restrict to a namespace prefix |
+| `--passes <value>` | `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise` \| `brief`, repeatable |  | `["expire","promote","dedupe","contradict","reflect","normalise","brief"]` | Passes to run |
+| `--namespace <value>` | string |  |  | Restrict to a namespace prefix |
 | `--[no-]dry-run` | boolean |  | `false` | Report the candidates each pass would consider, calling no model |
 | `--[no-]judge` | boolean |  | `false` | With dryRun, judge the candidates and report what would change (calls the model) |
 | `--max-pairs <value>` | integer >= 1 |  |  | Cap on judged pairs this run |
@@ -205,7 +202,7 @@ ynm export [flags]
 |---|---|---|---|---|
 | `--level <value>` | `personal` \| `distributed` |  |  | Only records at this level |
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Memory type |
-| `--namespace <value>` | string (max 512) |  |  | Namespace prefix |
+| `--namespace <value>` | string |  |  | Namespace prefix |
 | `--since <value>` | date-time |  |  | Updated at or after |
 | `--until <value>` | date-time |  |  | Updated at or before |
 | `--[no-]needs-review` | boolean |  |  | Only memories flagged for review |
@@ -231,7 +228,6 @@ ynm forget [flags]
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `--memory-id <value>` | string | yes |  | Memory to tombstone |
-| `--mount <value>` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 | `--reason <value>` | string (max 1000) |  |  | Why |
 | `--session <value>` | string |  |  | Session id for provenance |
 
@@ -260,7 +256,6 @@ ynm hook [event] [flags]
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `--namespace <value>` | string, repeatable |  |  | session-start only: load only these namespaces (repeatable), each as &lt;namespace> or &lt;namespace>=&lt;percent>% |
-| `--size <value>` | string |  |  | session-start only: block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
 | `--cwd <value>` | string |  |  | Run as if from this directory |
 
 Examples:
@@ -268,7 +263,6 @@ Examples:
 ```bash
 echo '{"session_id":"abc","cwd":"."}' | ynm hook session-start
 ynm hook session-start --namespace user/sam --namespace project/api=25% < /dev/null
-ynm hook session-start --size small < /dev/null
 echo '{"prompt":"remember I prefer tabs"}' | ynm hook prompt
 ynm hook stop < /dev/null
 ```
@@ -340,7 +334,7 @@ ynm list [flags]
 |---|---|---|---|---|
 | `--level <value>` | `personal` \| `distributed` |  |  | personal never leaves the user's store by default |
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Memory type |
-| `--namespace <value>` | string (max 512) |  |  | Namespace prefix |
+| `--namespace <value>` | string |  |  | Namespace prefix |
 | `--since <value>` | date-time |  |  | Updated at or after |
 | `--until <value>` | date-time |  |  | Updated at or before |
 | `--[no-]include-tombstoned` | boolean |  | `false` | Include forgotten (tombstoned) memories |
@@ -444,7 +438,6 @@ ynm pin <memoryId> [flags]
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `--unpin` | boolean |  | `false` | Remove the pin |
-| `--mount <value>` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 
 Common flags: `--json`, `--cwd`.
 
@@ -518,7 +511,7 @@ ynm recall [flags]
 | `--text <value>` | string (max 2000) |  |  | Free text; omit to filter and rank by recency and importance only |
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference`, repeatable |  |  | Restrict to these memory types |
 | `--level <value>` | `personal` \| `distributed`, repeatable |  |  | Restrict to these levels |
-| `--namespace <value>` | string (max 512) |  |  | Namespace prefix |
+| `--namespace <value>` | string |  |  | Namespace prefix |
 | `--subject <value>` | string |  |  | Exact subject key |
 | `--tags <value>` | string, repeatable |  |  | All of these tags must be present (repeat the flag or separate with commas) |
 | `--data-key <value>` | string |  |  | Only memories whose data has this key |
@@ -565,7 +558,7 @@ ynm reindex --mount project
 
 ## ynm remember
 
-Record a memory; a note names similar memories already stored in the same mount and namespace, so a repeated fact can be superseded instead
+Record a memory; a note names similar memories already stored in the same namespace, so a repeated fact can be superseded instead
 
 ```text
 ynm remember [flags]
@@ -618,7 +611,7 @@ ynm review <action> [memoryId] [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--mount <value>` | string |  |  | list: only this mount. clear: the mount that holds the memory; required for a hosted store |
+| `--mount <value>` | string |  |  | Only this mount |
 
 Common flags: `--json`, `--cwd`.
 
@@ -645,7 +638,7 @@ ynm serve [flags]
 | `--token <value>` | string |  |  | Static bearer token (dev); production uses YNM_JWKS_URL or YNM_OAUTH_INTROSPECTION_URL |
 | `--allow-origin <value>` | string |  |  | Comma-separated allowed origins |
 | `--allow-host <value>` | string |  |  | Comma-separated allowed Host headers (* behind a proxy) |
-| `--no-auth` | boolean |  | `false` | Serve with no authentication on a non-loopback --host (tests and demos only); refused otherwise |
+| `--no-auth` | boolean |  | `false` | Serve with no authentication on any host, loopback included, so no local token (tests and demos only) |
 | `--no-personal` | boolean |  | `false` | Mount no personal store (hosted servers) |
 | `--dream-every <value>` | string |  |  | Run consolidation on this interval (e.g. 15m) |
 | `--sync-every <value>` | string |  |  | Run sync on this interval (e.g. 5m) |
@@ -676,7 +669,7 @@ ynm session <action> [sessionId] [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--namespace <value>` | string (max 512) |  |  | Namespace prefix for the context block |
+| `--namespace <value>` | string |  |  | Namespace prefix for the context block |
 | `--budget-tokens <value>` | integer 1..50000 |  | `1500` | Context block budget |
 | `--ttl <value>` | string |  | `PT8H` | Default working-memory TTL |
 | `--[no-]expire` | boolean |  | `true` | On end, tombstone expired working memory |
@@ -735,7 +728,6 @@ ynm supersede [flags]
 | `--source <value>` | string |  |  | Source reference for provenance |
 | `--links <value>` | JSON array |  | `[]` | Typed links to other memories |
 | `--memory-id <value>` | string | yes |  | Memory to supersede |
-| `--mount <value>` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 
 Common flags: `--json`, `--cwd`.
 

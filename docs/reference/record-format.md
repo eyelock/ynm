@@ -47,7 +47,7 @@ Two tags are reserved; ynm acts on them when it sees them, and every other tag i
 | Tag | Effect |
 |---|---|
 | `promote` | On a `working` memory: the dream promote pass turns it into an `episodic` memory without a judge, and the copy drops the tag |
-| `occurrence` | Marks one occurrence of an event, where repetition is the signal. Dream's dedupe and contradict passes never pair it, so it is never merged or superseded; the reflect pass still counts it as an episode of its subject, and the reflection it writes drops the tag. The session-start context block leaves it out, pinned or not; recall and list return it as usual. Dream's expire pass tombstones it once it is older than `dream.occurrenceRetention` (90 days by default), unless the newest reflection on its subject links to it |
+| `occurrence` | Marks one occurrence of an event, where repetition is the signal. Dream's dedupe and contradict passes never pair it, so it is never merged or superseded; the reflect pass still counts it as an episode of its subject, and the reflection it writes drops the tag. The session-start context block leaves it out, pinned or not; recall and list return it as usual. Dream's expire pass tombstones it once it is older than `dream.occurrenceRetention` (90 days by default), unless the newest reflection on its subject links to it or a brief item rests on it |
 
 Unknown fields are rejected. `id` and `memoryId` are ULIDs: 26 characters, Crockford base 32,
 sortable by creation time. `recordedAt` is stamped by the writer in UTC. `ttl` is an ISO 8601
@@ -63,6 +63,22 @@ Validation rules beyond the types:
 
 A reader skips, and reports, any line that is not valid JSON or fails validation; a bad line is
 never fatal.
+
+## Brief data
+
+The `data` of a namespace's [brief](../explanation/dreaming.md#the-brief), named by
+`dataSchema: "ynm.brief/v1"`.
+
+<!-- gen:brief-fields -->
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].text` | string (max 500) | yes | The rule or current fact, in one or two sentences |
+| `items[].kind` | `rule` \| `fact` | yes | A rule says what to do or what keeps happening; a fact says what is true now |
+| `items[].rank` | integer >= 1 | yes | 1 is the most important |
+| `items[].sources` | array of string | yes | memoryIds the item was drawn from |
+| `items[].validTo` | date-time |  | When it stops being true, if every source says |
+<!-- /gen:brief-fields -->
 
 ## Ops
 

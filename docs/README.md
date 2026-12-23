@@ -40,6 +40,7 @@ job.
   distributed write.
 - Unbounded **namespaces** (`common`, `user/<id>`, `org/<org>/project/<name>`, `session/<id>`).
 - Recall is indexed (SQLite FTS) and ranked by relevance, recency per type, importance and pins.
-- Dreaming consolidates: expire, promote, dedupe, contradict, reflect, normalise. Decisions come
+- Dreaming consolidates: expire, promote, dedupe, contradict, reflect, normalise,
+  brief. Decisions come
   from a pluggable Judge (TypeSafe Jev when a key is present) and writing from a pluggable Writer.
 - One binary: `ynm serve` is the MCP server over stdio, `ynm serve --http` the hosted service.

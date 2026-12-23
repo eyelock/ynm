@@ -824,9 +824,11 @@ export class Ynm {
    */
   private async judgeOnWrite(
     input: RememberInput,
-    level: Level
+    level: Level,
+    personalStaysLocal = false
   ): Promise<{ importance?: number; judgment?: Record<string, unknown> }> {
-    const judge = this.models && judgeFor(this.models, this.dreamConfig, [level]);
+    const gate = personalStaysLocal ? undefined : this.dreamConfig;
+    const judge = this.models && judgeFor(this.models, gate, [level]);
     if (!judge?.calibrated || this.dreamConfig?.judgeOnWrite === false) return {};
     try {
       const j = await judge.judge(
@@ -871,7 +873,9 @@ export class Ynm {
 
   async remember(
     raw: RememberInput | Record<string, unknown>,
-    mountId?: string
+    mountId?: string,
+    /** `personalStaysLocal`: no hosted judge sees a personal write, whatever the config allows. */
+    { personalStaysLocal = false }: { personalStaysLocal?: boolean } = {}
   ): Promise<WriteResult> {
     const input = RememberInputSchema.parse(raw);
     // Personal by default; sharing is chosen. Where only sharing is possible, it must be asked for.
@@ -887,7 +891,7 @@ export class Ynm {
     const namespace = this.namespaceFor(level, input.namespace);
     const mount = this.routeFor(level, mountId);
     this.guard(level, Ynm.recordTexts(input));
-    const judged = await this.judgeOnWrite(input, level);
+    const judged = await this.judgeOnWrite(input, level, personalStaysLocal);
     const record = this.stamp({
       memoryId: "",
       op: "create",

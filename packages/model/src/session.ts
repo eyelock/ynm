@@ -44,6 +44,7 @@ export const CONSOLIDATE_PASSES = [
   "contradict",
   "reflect",
   "normalise",
+  "brief",
 ] as const;
 export const ConsolidateInputSchema = z
   .object({
