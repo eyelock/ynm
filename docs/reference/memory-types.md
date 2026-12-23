@@ -32,7 +32,8 @@ its nearest neighbours of the same type in the same mount. A memory of any type 
 | `reflective` | links `derives-from` each episode it summarises; written only when no verification question reaches `dream.thresholds.reflect.flagAt` | the reflect pass |
 
 Every other field (`subject`, `tags`, `importance`, `validFrom`, `validTo`, `data`) is available
-on every type. See the [record format](record-format.md).
+on every type. A memory of any type whose `validTo` has passed is left out of the context block,
+pinned or not, and is still recalled. See the [record format](record-format.md).
 
 ## Ranker constants
 

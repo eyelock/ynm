@@ -113,10 +113,15 @@ content, in the [record format](record-format.md).
     "createdAt": "2026-09-29T13:58:22.002Z",
     "updatedAt": "2026-09-29T13:58:22.002Z",
     "versions": 1,
-    "mount": "personal"
+    "mount": "personal",
+    "recency": 0.98
   }
 ]
 ```
+
+`recency` is the recency score recall would give the memory now, from 0 to 1: how much it has faded
+with age, by the [half-life of its type](memory-types.md). A type that does not fade is always 1. It
+is worked out when the command runs, not stored.
 
 `review list` prints the same shape, limited to memories with `needsReview`.
 

@@ -44,6 +44,11 @@ describe("ynm memory commands, human output", () => {
       new RegExp(`^${id}\\s+semantic\\s+personal\\s+\\S+\\s+\\* Indent`)
     );
 
+    // The JSON also says how much weight recall gives the memory for its age.
+    const [memory] = JSON.parse(ynm(dir, "list", "--json").stdout) as { recency: number }[];
+    expect(memory?.recency).toBeGreaterThan(0.99);
+    expect(memory?.recency).toBeLessThanOrEqual(1);
+
     const hits = ynm(dir, "recall", "--text", "tabs", "--explain");
     expect(hits.status, hits.stderr).toBe(0);
     expect(hits.stdout).toMatch(
@@ -90,6 +95,7 @@ describe("ynm memory commands, human output", () => {
     expect(q.stdout).toMatch(new RegExp(`^${id}\\s+semantic\\s+personal\\s+Indent with tabs`));
     const json = JSON.parse(ynm(dir, "review", "list", "--mount", "personal", "--json").stdout);
     expect(json).toHaveLength(1);
+    expect(json[0].recency).toBeGreaterThan(0.99);
 
     const missing = ynm(dir, "review", "clear");
     expect(missing.status).toBe(2);

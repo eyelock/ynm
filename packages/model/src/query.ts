@@ -4,6 +4,8 @@ import {
   LevelSchema,
   MemoryTypeSchema,
   NamespaceFilterSchema,
+  NamespaceSchema,
+  normaliseNamespacePrefix,
   UlidSchema,
 } from "./record.js";
 
@@ -39,10 +41,52 @@ export const RecallQuerySchema = z
   .strict();
 export type RecallQuery = z.infer<typeof RecallQuerySchema>;
 
+/** One namespace of a context block, and the percentage of the budget it is held to. */
+export interface NamespaceShare {
+  namespace: string;
+  share?: number;
+}
+
+/**
+ * Reads `<namespace>[=<percent>%]` values. None may repeat or sit inside another, so a memory
+ * belongs to one of them at most, and the shares add up to 100% or less.
+ */
+export function parseNamespaceShares(values: string[]): NamespaceShare[] {
+  const out = values.map((value): NamespaceShare => {
+    const [, name = "", percent] = /^([^=]*)(?:=(\d{1,3})%)?$/.exec(value) ?? [];
+    const namespace = normaliseNamespacePrefix(name);
+    const share = percent === undefined ? undefined : Number(percent);
+    if (!NamespaceSchema.safeParse(namespace).success || share === 0)
+      throw new Error(`bad namespace "${value}": use <namespace> or <namespace>=<1-100>%`);
+    return { namespace, share };
+  });
+  out.forEach((a, i) => {
+    if (out.some((b, j) => i !== j && `${a.namespace}/`.startsWith(`${b.namespace}/`)))
+      throw new Error(`namespace "${a.namespace}" is named twice or inside another one named`);
+  });
+  if (out.reduce((n, s) => n + (s.share ?? 0), 0) > 100)
+    throw new Error("namespace shares add up to more than 100%");
+  return out;
+}
+
+/** A single prefix as before, or a list of namespaces, each with an optional share. */
+export const ContextNamespacesSchema = z
+  .union([NamespaceFilterSchema, z.array(z.string()).min(1)])
+  .superRefine((value, ctx) => {
+    if (!Array.isArray(value) && !value.includes("=")) return;
+    try {
+      parseNamespaceShares([value].flat());
+    } catch (err) {
+      ctx.addIssue({ code: "custom", message: (err as Error).message });
+    }
+  });
+
 /** Pinned plus top memories packed to a token budget, rendered as markdown (ADR-005). */
 export const ContextQuerySchema = z
   .object({
-    namespace: NamespaceFilterSchema.optional().describe("Namespace prefix"),
+    namespace: ContextNamespacesSchema.optional().describe(
+      "Namespace prefix, or a list of them to load only those, each as <namespace> or <namespace>=<percent>% of the budget"
+    ),
     level: z.array(LevelSchema).optional().describe("Restrict to these levels"),
     type: z.array(MemoryTypeSchema).optional().describe("Restrict to these memory types"),
     text: z.string().max(2000).optional().describe("Optional focus text for the ranked part"),

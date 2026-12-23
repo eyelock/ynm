@@ -19,7 +19,7 @@ actually serves. A local server with a personal store sends:
 A hosted server (`--no-personal`) has only the distributed level, which is then the default
 when a tool call names none, and its last line reads:
 
-> - Level: distributed only: everything stored on this server is shared with everyone who uses it, and it can keep nothing private. memory_remember stores nothing unless level is distributed, so before the user's first memory here, tell them it will be shared and ask; if they want it private, it belongs in a local ynm. Leave namespace out and a shared memory is filed as theirs (user/<their person id> once signed in); name one such as common to file it with the team.
+> - Level: distributed only: everything stored on this server is shared with everyone who uses it, and it can keep nothing private. memory_remember stores nothing unless level is distributed, so before the user's first memory here, tell them it will be shared and ask; if they want it private, it belongs in a local ynm. Leave namespace out and a shared memory is filed as theirs (user/&lt;their person id> once signed in); name one such as common to file it with the team.
 
 For a client connected by URL alone, with no hooks, skill or instruction-file block, these
 instructions and the tool descriptions below are all the guidance it receives; see
@@ -55,7 +55,7 @@ CLI: `ynm remember`.
 |---|---|---|---|---|
 | `type` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` | yes |  | Memory type |
 | `level` | `personal` \| `distributed` |  |  | personal (private; the default) or distributed (shared with everyone on the store; only when the user chose to share). A store with no personal level stores nothing unless this is distributed |
-| `namespace` | string (max 512) |  |  | Where it lives; omit for your own: user/<you> (on a hosted store, your person id), else common |
+| `namespace` | string (max 512) |  |  | Where it lives; omit for your own: user/&lt;you> (on a hosted store, your person id), else common |
 | `content` | string (max 65536) | yes |  | Markdown; the memory itself |
 | `summary` | string (max 280) |  |  | One line summary; derived from content if omitted |
 | `subject` | string (max 200) |  |  | Entity or topic key |
@@ -105,7 +105,7 @@ CLI: `ynm context`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `namespace` | string |  |  | Namespace prefix |
+| `namespace` | string or array of string |  |  | Namespace prefix, or a list of them to load only those, each as &lt;namespace> or &lt;namespace>=&lt;percent>% of the budget |
 | `level` | array of `personal` \| `distributed` |  |  | Restrict to these levels |
 | `type` | array of `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Restrict to these memory types |
 | `text` | string (max 2000) |  |  | Optional focus text for the ranked part |
@@ -239,7 +239,7 @@ CLI: `ynm people`.
 | `memory://status` | `application/json` | Mounts, shard counts and index freshness |
 | `memory://context` | `text/markdown` | The session-start memory block (pinned first, then ranked) |
 | `memory://{mount}/{memoryId}` | `application/json` | One memory by mount and id, as JSON (template) |
-| `memory://{mount}/wiki/{+path}` | `text/markdown` | A page of the markdown projection: index.md, log.md, memories/<id>.md, entities/<slug>.md, topics/<slug>.md (template) |
+| `memory://{mount}/wiki/{+path}` | `text/markdown` | A page of the markdown projection: index.md, log.md, memories/&lt;id>.md, entities/&lt;slug>.md, topics/&lt;slug>.md (template) |
 
 ## Prompts
 

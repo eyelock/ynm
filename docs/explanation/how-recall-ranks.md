@@ -63,8 +63,9 @@ superseding or annotating a memory makes it recent again.
 ## Pinning
 
 A pinned memory gets the pinned part of the score, which nudges it up in recall. Its real effect
-is on the context block: `memory_context` takes every pinned memory first, then fills the rest
-of its token budget with the best-ranked ones. That is the always-in-context tier, for the few
+is on the context block: `memory_context` takes the pinned memories first, then fills the rest
+of its token budget with the best-ranked ones. A line that does not fit is passed over for the
+next that does, and a memory whose `validTo` has passed is never in the block. That is the always-in-context tier, for the few
 things an agent should never start without. A memory tagged `occurrence`, one event in a series,
 is left out of the block even when pinned; recall still finds it. Pin sparingly; everything pinned spends budget in
 every session.

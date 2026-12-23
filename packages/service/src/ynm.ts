@@ -1,4 +1,6 @@
 import {
+  type Allowances,
+  allowances,
   buildContext,
   type ContextBlock,
   type Hit,
@@ -15,6 +17,7 @@ import type {
   Login,
   MemoryRecord,
   MemoryType,
+  NamespaceShare,
   PeopleDoc,
   PurgeInput,
   RecallQuery,
@@ -36,6 +39,7 @@ import {
   PEOPLE_DOCUMENT,
   PersonIdSchema,
   PurgeInputSchema,
+  parseNamespaceShares,
   parsePeople,
   personOfActor,
   RecallQuerySchema,
@@ -575,6 +579,13 @@ export class Ynm {
   /** Pinned plus top memories packed to a token budget, as markdown (ADR-005). */
   async context(raw: ContextQuery | Record<string, unknown>): Promise<ContextBlock> {
     const q = ContextQuerySchema.parse(raw);
+    const named =
+      Array.isArray(q.namespace) || q.namespace?.includes("=")
+        ? parseNamespaceShares([q.namespace].flat())
+        : undefined;
+    const prefixes = named?.map((n) => n.namespace) ?? [q.namespace as string | undefined];
+    const held = named && allowances(named, q.budgetTokens);
+    const validAt = this.now().toISOString();
     const index = this.requireIndex();
     const pinned: IndexedMemory[] = [];
     const lists: Hit[][] = [];
@@ -583,23 +594,27 @@ export class Ynm {
       const ix = await index.ensureFresh(mount);
       // Occurrences never reach the block (buildContext drops them too); leaving them out of the
       // search keeps a long run of repeats from crowding out the candidates that can.
-      const base = {
-        namespace: q.namespace,
-        level: q.level,
-        type: q.type,
-        excludeTags: [OCCURRENCE_TAG],
-      };
-      const p = await ix.search({ ...base, pinnedOnly: true, limit: 200 });
-      for (const m of (await ix.get(p.map((h) => h.memoryId))).values()) pinned.push(m);
-      const hits = await ix.search({ ...base, text: q.text, limit: 100 });
-      lists.push(hits);
-      for (const [id, m] of await ix.get(hits.map((h) => h.memoryId))) byId.set(id, m);
+      // Each named namespace is searched on its own, so none crowds out another's candidates.
+      for (const namespace of prefixes) {
+        const base = {
+          namespace,
+          level: q.level,
+          type: q.type,
+          excludeTags: [OCCURRENCE_TAG],
+          validAt,
+        };
+        const p = await ix.search({ ...base, pinnedOnly: true, limit: 200 });
+        for (const m of (await ix.get(p.map((h) => h.memoryId))).values()) pinned.push(m);
+        const hits = await ix.search({ ...base, text: q.text, limit: 100 });
+        lists.push(hits);
+        for (const [id, m] of await ix.get(hits.map((h) => h.memoryId))) byId.set(id, m);
+      }
     }
     const ranked: Ranked[] = rank([lists.flat()], byId, { hasText: !!q.text, now: this.now() });
     pinned.sort((a, b) => b.importance - a.importance || (a.updatedAt < b.updatedAt ? 1 : -1));
-    const remote = await this.remoteContext(q);
+    const remote = await this.remoteContext(q, named, held);
     const used = remote.reduce((n, b) => n + b.tokens, 0);
-    const local = buildContext(pinned, ranked, byId, q.budgetTokens - used);
+    const local = buildContext(pinned, ranked, byId, q.budgetTokens - used, "Memory", held);
     if (!remote.length) return local;
     return {
       // An empty personal section has empty markdown, so it drops out here.
@@ -612,39 +627,73 @@ export class Ynm {
 
   /**
    * Each remote's own context section, within its share of the budget and a short timeout, so a
-   * slow or unreachable hosted store never holds up a session; it is noted and left out.
+   * slow or unreachable hosted store never holds up a session; it is noted and left out. A remote
+   * takes one namespace a call, so named namespaces are asked for one by one, each out of its own
+   * allowance, and their lines join under one heading.
    */
-  private async remoteContext(q: {
-    mount?: string;
-    level?: Level[];
-    namespace?: string;
-    text?: string;
-    budgetTokens: number;
-  }): Promise<ContextBlock[]> {
+  private async remoteContext(
+    q: {
+      mount?: string;
+      level?: Level[];
+      namespace?: string | string[];
+      text?: string;
+      budgetTokens: number;
+    },
+    named?: NamespaceShare[],
+    held?: Allowances
+  ): Promise<ContextBlock[]> {
     const remotes = this.remotesFor(q);
     if (!remotes.length) return [];
-    const share = Math.floor((q.budgetTokens * REMOTE_CONTEXT_SHARE) / remotes.length);
+    const portion = REMOTE_CONTEXT_SHARE / remotes.length;
+    const unshared = named?.filter((n) => n.share === undefined).length ?? 0;
+    const asks =
+      named && held
+        ? named.map(({ namespace, share }) => {
+            const bucket = held.bucket(namespace);
+            const room = (held.left[bucket] ?? 0) / (share === undefined ? unshared : 1);
+            return { namespace, bucket, budgetTokens: Math.floor(room * portion) };
+          })
+        : [
+            {
+              namespace: q.namespace as string | undefined,
+              bucket: 0,
+              budgetTokens: Math.floor(q.budgetTokens * portion),
+            },
+          ];
     const blocks = await Promise.all(
       remotes.map(async (r) => {
-        try {
-          const block = await r.context(
-            { namespace: q.namespace, text: q.text, budgetTokens: share },
-            REMOTE_CONTEXT_TIMEOUT_MS
-          );
-          this.remoteIssues.delete(r.id);
-          return block.included.length
-            ? {
-                ...block,
-                markdown: block.markdown.replace(/^## Memory\n/, `## Shared memory (${r.id})\n`),
+        let failed: Error | undefined;
+        const parts = await Promise.all(
+          asks
+            .filter((a) => !named || a.budgetTokens > 0)
+            .map(async ({ namespace, bucket, budgetTokens }) => {
+              try {
+                const block = await r.context(
+                  { namespace, text: q.text, budgetTokens },
+                  REMOTE_CONTEXT_TIMEOUT_MS
+                );
+                if (held) held.left[bucket] = (held.left[bucket] ?? 0) - block.tokens;
+                return block;
+              } catch (err) {
+                failed = err as Error;
+                return undefined;
               }
-            : undefined;
-        } catch (err) {
-          this.remoteIssues.set(r.id, (err as Error).message);
-          return undefined;
-        }
+            })
+        );
+        if (failed) this.remoteIssues.set(r.id, failed.message);
+        else this.remoteIssues.delete(r.id);
+        const found = parts.filter((b): b is ContextBlock => !!b?.included.length);
+        if (!found.length) return undefined;
+        const lines = found.map((b) => b.markdown.replace(/^## Memory\n/, "")).join("");
+        return {
+          markdown: `## Shared memory (${r.id})\n${lines}`,
+          included: found.flatMap((b) => b.included),
+          tokens: found.reduce((n, b) => n + b.tokens, 0),
+          truncated: found.some((b) => b.truncated),
+        };
       })
     );
-    return blocks.filter((b): b is ContextBlock => !!b);
+    return blocks.filter((b): b is NonNullable<typeof b> => !!b);
   }
 
   async reindex(mountId?: string): Promise<Record<string, number>> {

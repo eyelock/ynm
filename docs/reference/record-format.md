@@ -15,7 +15,7 @@ relations are generated from the record schema, so they always match the code.
 | `op` | `create` \| `supersede` \| `annotate` \| `tombstone` \| `purge-marker` \| `snapshot` | yes | What the record does to its memory (see the list below) |
 | `type` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` | yes | Memory type |
 | `level` | `personal` \| `distributed` | yes | personal never leaves the user's store by default |
-| `namespace` | string (max 512) | yes | Hierarchical namespace, e.g. common, user/david, org/eyelock/project/ynm, session/<id> |
+| `namespace` | string (max 512) | yes | Hierarchical namespace, e.g. common, user/david, org/eyelock/project/ynm, session/&lt;id> |
 | `subject` | string (max 200) |  | Entity or topic key, e.g. entity:git-notes |
 | `tags` | array of string (max 64) |  | Free-form tags |
 | `content` | string (max 65536) |  | Markdown; the memory itself |
@@ -24,14 +24,14 @@ relations are generated from the record schema, so they always match the code.
 | `dataSchema` | string (max 100) |  | Name of the expected shape of data |
 | `importance` | number 0..1 |  | 0..1; writer-supplied default 0.5 |
 | `confidence` | number 0..1 |  | 0..1 |
-| `pinned` | boolean |  | Always included in the context block, unless tagged occurrence |
+| `pinned` | boolean |  | Packed first into the context block, unless tagged occurrence or past its validTo |
 | `needsReview` | boolean |  | Flagged by a low-confidence model decision |
 | `recordedAt` | date-time | yes | Transaction time |
 | `validFrom` | date-time |  | Event time the memory became true |
 | `validTo` | date-time or null |  | Event time it stopped being true |
 | `ttl` | string |  | Working memory only |
 | `provenance` | object | yes | Where the record came from |
-| `provenance.actor` | string | yes | Who wrote it: user:<person id> for a signed-in person on a hosted store, token:static for anyone holding a hosted store's shared static token, client:<client id> for an identity provider's token that names a client but no subject, else e.g. user:david or agent:claude-code |
+| `provenance.actor` | string | yes | Who wrote it: user:&lt;person id> for a signed-in person on a hosted store, token:static for anyone holding a hosted store's shared static token, client:&lt;client id> for an identity provider's token that names a client but no subject, else e.g. user:david or agent:claude-code |
 | `provenance.client` | string |  | The OAuth client a signed-in person wrote through |
 | `provenance.session` | string |  | Session id |
 | `provenance.source` | string |  | Source reference: URL, file, ticket, tool call |
