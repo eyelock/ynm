@@ -148,6 +148,7 @@ Models and consolidation thresholds, under the `dream` key. See
 | `dream.maxPairsPerRun` | integer >= 1 | `2000` | Cap on judged pairs per dream run |
 | `dream.candidatesPerMemory` | integer 1..20 | `5` | Nearest neighbours considered per memory |
 | `dream.rerank` | boolean | `true` | Judge-backed rerank of the top candidates on recall |
+| `dream.hostedJudgePersonal` | boolean | `false` | Let a hosted judge (TypeSafe) see personal memories and recall queries over them. Off by default; setting `judge` does not turn it on. Ignored in a repository's .ynm/config.json |
 | `dream.rerankTopK` | integer 1..50 | `15` | Candidates the reranker judges |
 | `dream.typesafe` | object |  | TypeSafe judge settings |
 | `dream.typesafe.model` | string |  | Model id; default: the service's latest Jev |

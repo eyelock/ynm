@@ -26,6 +26,37 @@ is never allowed to act. To see what was resolved, look at `full.judge` and `ful
 Set `YNM_NO_CLAUDE_CLI=1` to stop ynm probing for the `claude` CLI, which pins you to the no-model
 behaviour unless a key is set.
 
+## What is sent, when and to whom
+
+TypeSafe is a **hosted judge**. It only ever sees distributed memory. A personal memory, and a
+recall query with a personal memory among its candidates, are not sent to it.
+
+| When | Sent | To the hosted judge | For personal memory instead |
+|---|---|---|---|
+| Write (`judgeOnWrite`) | type, summary and content (up to 4000 characters) | distributed memories only | not judged; it keeps the importance you gave |
+| Recall (`rerank`) | the query, with the summary and content (up to 2000 characters) of the top candidates | only when every candidate is distributed | ynm keeps its own order |
+| Dream: promote, dedupe, contradict | each memory or pair judged: summary, content (up to 2000 characters), type, namespace, subject, update time | when every side is distributed | the judge built on your writer, else the heuristic |
+| Dream: reflect | the reflection and the episodes it was written from | when the episodes are distributed | the judge built on your writer, else the heuristic |
+
+The replacement judges are uncalibrated, so for personal memory `dream` flags for review and does
+not merge or retire anything on a judgment.
+
+The **writer** is separate and does see personal memory: in `dream` it receives the text it merges
+or reflects on, and the text it judges when it stands in for the hosted judge. The `claude` CLI
+sends that to Anthropic, and an `openai-compatible` writer sends it to whatever `openai.baseUrl`
+names. For no model calls on personal memory, set `"writer": "none"`.
+
+To let the hosted judge see personal memory and queries over it, say so in `~/.ynm/config.json`
+(or `.ynm/config.local.json`):
+
+```json
+{ "dream": { "hostedJudgePersonal": true } }
+```
+
+Setting `judge` to `typesafe` is not that permission, and the setting is ignored in a repository's
+committed `.ynm/config.json`. `ynm dream --dry-run --json` shows the judge each level gets in
+`full.judges`.
+
 ## Put keys in `~/.ynm/env`
 
 Secrets belong in `<ynm home>/env` (`~/.ynm/env` by default), one `KEY=VALUE` per line, mode 600.

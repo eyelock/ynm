@@ -1,5 +1,7 @@
 import { OCCURRENCE_TAG } from "@ynm/model";
+import type { JsonValue, Judge, Judgment, Question } from "@ynm/models";
 import { z } from "zod";
+import { judgeFor } from "../judge-gate.js";
 import { durationMs } from "../lifecycle.js";
 import type { MemoryWithMount } from "../ynm.js";
 import {
@@ -27,6 +29,23 @@ function brief(m: MemoryWithMount) {
     subject: m.subject ?? null,
     updatedAt: m.updatedAt,
   };
+}
+
+/** Judges `state`, made of `memories`, with the judge the gate allows for their levels. */
+async function ask<Q extends Record<string, Question>>(
+  ctx: DreamContext,
+  memories: MemoryWithMount[],
+  state: JsonValue,
+  questions: Q
+): Promise<{ j: Judgment<Q>; judge: Judge }> {
+  const judge = judgeFor(
+    ctx,
+    ctx.config,
+    memories.map((m) => m.level)
+  );
+  const j = await judge.judge(state, questions);
+  if (judge !== ctx.judge) ctx.unbilled.inputTokens += j.usage?.inputTokens ?? 0;
+  return { j, judge };
 }
 
 /**
@@ -135,7 +154,7 @@ export async function promote(ctx: DreamContext): Promise<PassReport> {
         ctx.deferred.add(m.memoryId);
         continue;
       }
-      const j = await ctx.judge.judge({ memory: brief(m) }, PROMOTE_QUESTIONS);
+      const { j, judge } = await ask(ctx, [m], { memory: brief(m) }, PROMOTE_QUESTIONS);
       ctx.pairsJudged.n += 1;
       r.judged += 1;
       addUsage(r.usage, j.usage);
@@ -143,7 +162,7 @@ export async function promote(ctx: DreamContext): Promise<PassReport> {
       decision = band(p, ctx.config.thresholds.promote, j.calibrated);
       const kind = (j.answers.kind as { choice: string }).choice;
       if (kind === "semantic" || kind === "procedural" || kind === "reference") target = kind;
-      noteJudge(r, ctx, j);
+      noteJudge(r, judge, j);
       judgmentData = { judgments: [storedJudgment("promote", j, PROMOTE_QUESTIONS, at, decision)] };
     }
     if (decision === "act") {
@@ -267,11 +286,11 @@ export async function dedupe(ctx: DreamContext, pairsOut?: Pair[]): Promise<Pass
       ctx.deferred.add(owner);
       continue;
     }
-    const j = await ctx.judge.judge({ a: brief(a), b: brief(b) }, PAIR_QUESTIONS);
+    const { j, judge } = await ask(ctx, [a, b], { a: brief(a), b: brief(b) }, PAIR_QUESTIONS);
     ctx.pairsJudged.n += 1;
     r.judged += 1;
     addUsage(r.usage, j.usage);
-    noteJudge(r, ctx, j);
+    noteJudge(r, judge, j);
     const same = (j.answers.sameFact as { noul: number }).noul;
     const contradicts = (j.answers.contradicts as { noul: number }).noul;
     if (contradicts >= ctx.config.thresholds.contradict.review) pairsOut?.push({ a, b, owner });
@@ -371,11 +390,11 @@ export async function contradict(ctx: DreamContext, extra: Pair[] = []): Promise
       continue;
     }
     const questions = { contradicts: PAIR_QUESTIONS.contradicts, ...SUPERSEDE_QUESTION };
-    const j = await ctx.judge.judge({ a: brief(a), b: brief(b) }, questions);
+    const { j, judge } = await ask(ctx, [a, b], { a: brief(a), b: brief(b) }, questions);
     ctx.pairsJudged.n += 1;
     r.judged += 1;
     addUsage(r.usage, j.usage);
-    noteJudge(r, ctx, j);
+    noteJudge(r, judge, j);
     const c = (j.answers.contradicts as { noul: number }).noul;
     const decision = band(c, ctx.config.thresholds.contradict, j.calibrated);
     if (decision === "ignore") continue;
@@ -474,10 +493,15 @@ export async function reflect(ctx: DreamContext): Promise<PassReport> {
       continue;
     }
     const sources = sample.map((s) => `[${s.date}] ${s.summary}: ${s.content}`).join("\n");
-    const j = await ctx.judge.judge({ summary: written.content, sources }, VERIFY_QUESTIONS);
+    const { j, judge } = await ask(
+      ctx,
+      list,
+      { summary: written.content, sources },
+      VERIFY_QUESTIONS
+    );
     r.judged += 1;
     addUsage(r.usage, j.usage);
-    noteJudge(r, ctx, j);
+    noteJudge(r, judge, j);
     const flags = Object.entries(j.answers)
       .filter(([, a]) => (a as { noul: number }).noul >= ctx.config.thresholds.reflect.flagAt)
       .map(([k]) => k);

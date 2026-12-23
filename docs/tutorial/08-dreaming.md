@@ -194,12 +194,15 @@ environment. Skip it if you do not have one; nothing later depends on it.
 <!-- tutorial: skip unless TYPESAFE_API_KEY -->
 
 ```bash
-echo '{"dream":{"judge":"auto"}}' > /tmp/ynm-tutorial/home/config.json
+echo '{"dream":{"judge":"auto","hostedJudgePersonal":true}}' > /tmp/ynm-tutorial/home/config.json
 ynm dream --passes dedupe --passes contradict --max-pairs 10
 ```
 
 The first line lifts the pin from the prerequisites: with `judge: auto` and the key set, the
-calibrated judge is chosen.
+calibrated judge is chosen. `hostedJudgePersonal` lets it see the tutorial's personal memories,
+which a hosted judge does not see otherwise
+([what is sent](../how-to/configure-judge-and-writer.md#what-is-sent-when-and-to-whom)). Leave it
+out of your own config unless you mean that.
 
 Expected: with a calibrated judge the two passes are allowed to act. `dedupe` reports at least
 one memory changed: of the two API duplicates, the older is tombstoned as

@@ -14,6 +14,7 @@ import { addUsage, band } from "./types.js";
 class ScriptJudge implements Judge {
   readonly name = "script";
   readonly calibrated = true;
+  readonly hosted = false;
   constructor(private readonly script: (state: unknown, id: string) => number) {}
   limits() {
     return { stateTokens: 1e6, requestTokens: 1e6, maxChoices: 255 };

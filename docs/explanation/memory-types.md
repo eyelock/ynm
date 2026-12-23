@@ -165,7 +165,7 @@ https://grafana.internal/d/staging" --tags dashboard`.
 Type says what kind of thing a memory is. Two other fields say who can see it and how it is
 grouped:
 
-- **Level** is `personal` (your store, never leaves your machine) or `distributed` (the
+- **Level** is `personal` (your store, never synced or shared) or `distributed` (the
   project's distributed refs, synced with the remote). Personal is the default for everything; make a
   memory distributed only when it is a team fact and contains no secret. The redaction gate
   refuses distributed writes that look like keys or tokens.
