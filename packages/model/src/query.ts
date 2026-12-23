@@ -57,7 +57,11 @@ export function parseNamespaceShares(values: string[]): NamespaceShare[] {
     const [, name = "", percent] = /^([^=]*)(?:=(\d{1,3})%)?$/.exec(value) ?? [];
     const namespace = normaliseNamespacePrefix(name);
     const share = percent === undefined ? undefined : Number(percent);
-    if (!NamespaceSchema.safeParse(namespace).success || share === 0)
+    if (
+      namespace.length > MAX_NAMESPACE_LENGTH ||
+      !NamespaceSchema.safeParse(namespace).success ||
+      share === 0
+    )
       throw new Error(`bad namespace "${value}": use <namespace> or <namespace>=<1-100>%`);
     return { namespace, share };
   });

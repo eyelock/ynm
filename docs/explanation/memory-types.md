@@ -141,9 +141,10 @@ episodes contain, then asks the Judge a battery of questions (unsupported claim?
 wrong date?) and withholds the draft if any fires. A written reflection links `derives-from` its
 episodes; re-reflecting supersedes it. Half-life 90 days.
 
-**How you set it.** Configure a Writer and a Judge (see the dream configuration in
-`.ynm/config.json`) and run `ynm dream`, or let the hosted scheduler run it. You can write one
-by hand with `--type reflective`, but then it carries no verification.
+**How you set it.** Configure a Writer and a Judge in your own config, such as
+`~/.ynm/config.json` ([a committed file cannot choose the Writer](../reference/configuration.md#committed-files);
+see [Configure the judge and writer](../how-to/configure-judge-and-writer.md)), and run
+`ynm dream`, or let the hosted scheduler run it. You can write one by hand with `--type reflective`, but then it carries no verification.
 
 ## Reference
 

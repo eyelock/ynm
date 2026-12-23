@@ -48,4 +48,12 @@ describe("namespace filters", () => {
     // Each name is checked against every other, so an unlimited list is its own way to stall.
     quickly(() => ContextQuerySchema.safeParse({ namespace: names(20_000) }));
   });
+
+  it("holds a list entry's name to 512, with or without a share", () => {
+    const ok = (n: string) => ContextQuerySchema.safeParse({ namespace: [n] }).success;
+    for (const share of ["", "=100%"]) {
+      expect(ok("a".repeat(512) + share)).toBe(true);
+      expect(ok("a".repeat(513) + share)).toBe(false);
+    }
+  });
 });
