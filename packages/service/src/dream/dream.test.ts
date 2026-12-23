@@ -1,4 +1,4 @@
-import { DreamConfigSchema } from "@ynm/model";
+import { DreamConfigSchema, isBrief } from "@ynm/model";
 import type { Judge, Judgment, Question } from "@ynm/models";
 import { HeuristicJudge, NoneWriter, type Writer } from "@ynm/models";
 import { MemoryLog } from "@ynm/store";
@@ -984,7 +984,10 @@ describe("dream leaves occurrences to reflection", () => {
     expect(r.passes.dedupe?.changed).toEqual([older.memoryId]);
     expect((await ynm.find(older.memoryId))?.tombstoned).toBe(true);
     expect((await ynm.find(newer.memoryId))?.tombstoned).toBe(false);
-    const refl = await ynm.list({ type: "reflective", includeTombstoned: false });
+    // A namespace's brief is reflective too; it is not a reflection.
+    const refl = (await ynm.list({ type: "reflective", includeTombstoned: false })).filter(
+      (m) => !isBrief(m)
+    );
     expect(refl).toHaveLength(1);
     expect(refl[0]?.subject).toBe("sig/stuck/sensor:test/test:TestSince");
     expect(refl[0]?.links.map((l) => l.to).sort()).toEqual(

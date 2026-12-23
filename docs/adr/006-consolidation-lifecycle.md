@@ -123,4 +123,6 @@ None.
   personal source, nor the write of a personal brief, to a hosted judge, whatever
   `hostedJudgePersonal` says. A namespace other than `user/<id>` that holds shared memory is
   briefed from shared memory only. A shared brief is made from, written to and follows sources
-  within one shared store, so a namespace held by two stores has a brief in each.
+  within one shared store, so a namespace held by two stores has a brief in each. With no live
+  brief, everything is read again; several live briefs are carried into one before the rest are
+  retired.

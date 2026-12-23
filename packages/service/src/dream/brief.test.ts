@@ -465,6 +465,93 @@ describe("brief pass", () => {
     expect((await briefs())[0]?.current.content).toBe("No items.");
   });
 
+  it("reads a namespace again once its brief is forgotten", async () => {
+    const writer = new FakeWriter(ruleFromAll("kept"));
+    const { run, add, ynm, items, briefs } = make(writer);
+    const a = await add("a");
+    const b = await add("b");
+    await run();
+    const [first] = await briefs();
+    await ynm.forget({ memoryId: first?.memoryId as string });
+    await run({});
+    await run({});
+    expect(writer.asked.map((s) => s.memories.map((m) => m.content))).toEqual([
+      ["a", "b"],
+      ["a", "b"],
+    ]);
+    expect((await items())[0]?.sources).toEqual([a.memoryId, b.memoryId]);
+  });
+
+  it("writes an empty brief when a second reading gives no items, and reads only once", async () => {
+    const writer = new FakeWriter(ruleFromAll("kept"));
+    const { run, add, ynm, briefs } = make(writer);
+    await add("a");
+    await add("b");
+    await run();
+    const [first] = await briefs();
+    await ynm.forget({ memoryId: first?.memoryId as string });
+    writer.draft = () => [];
+    await run();
+    await run();
+    expect(writer.asked).toHaveLength(2);
+    expect((await briefs()).map((m) => m.current.content)).toEqual(["No items."]);
+  });
+
+  it.each([
+    ["with a writer", false],
+    ["without one", true],
+  ])("carries a second live brief's items over before retiring it, %s", async (_, none) => {
+    const writer = new FakeWriter(ruleFromAll("first clone's rule"));
+    const { run, add, ynm, items, briefs } = make(writer);
+    const a = await add("a");
+    const b = await add("b");
+    await run();
+    const [first] = await briefs();
+    // What a sync brings in: another clone's first brief of the same namespace.
+    const item = (text: string, rank: number, sources: string[]) => ({
+      text,
+      kind: "rule",
+      rank,
+      sources,
+    });
+    await ynm.remember({
+      type: "reflective",
+      level: "distributed",
+      namespace: "team",
+      subject: "brief:team",
+      content: "another brief",
+      data: {
+        items: [
+          item("second clone's rule", 1, [b.memoryId]),
+          item("first clone's rule", 2, [b.memoryId]),
+        ],
+      },
+      dataSchema: "ynm.brief/v1",
+    });
+    if (none) Object.assign(writer, { name: "none" });
+    await run();
+    expect(writer.asked).toHaveLength(1);
+    expect(await briefs()).toHaveLength(1);
+    expect((await briefs())[0]?.memoryId).not.toBe(first?.memoryId);
+    expect((await items()).map((i) => [i.text, [...i.sources].sort()])).toEqual([
+      ["second clone's rule", [b.memoryId]],
+      ["first clone's rule", [a.memoryId, b.memoryId].sort()],
+    ]);
+  });
+
+  it("takes no item from a personal brief into a shared one", async () => {
+    const writer = new FakeWriter(ruleFromAll("drawn from private notes"));
+    const { run, ynm, add, items, briefs } = make(writer);
+    const mine = await ynm.remember({ type: "episodic", namespace: "team", content: "private a" });
+    await ynm.remember({ type: "episodic", namespace: "team", content: "private b" });
+    await run();
+    await add("shared copy", { links: [{ rel: "derives-from", to: mine.memoryId }] });
+    writer.draft = (s) => s.items.map((i) => ({ keep: i.id }));
+    await run();
+    expect(await items()).toEqual([]);
+    expect((await briefs()).map((m) => m.level)).toEqual(["distributed"]);
+  });
+
   it.each(["writer", "judge"])(
     "keeps the last brief and leaves its sources unread when the %s fails",
     async (which) => {

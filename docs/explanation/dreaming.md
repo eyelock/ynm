@@ -76,6 +76,13 @@ type, and the Writer answers with the new list, best first. It keeps its own mar
 read, so the first brief of a namespace is drawn from everything in it, including memories that
 other passes finished with long ago.
 
+A mark says a memory was read, not that a brief still holds what came of it. When a namespace has
+no live brief, because it was forgotten, say, the pass reads all its memories again and writes a
+new one, with no items if nothing qualifies. Forgetting a brief therefore rebuilds it; it does not
+turn briefs off. Two clones can each make a first brief before they sync: the next dream carries
+the items of both into one, keeping the same text once, and tombstones the other. A shared brief
+takes no items from a personal one.
+
 - **Two sources make a rule.** A rule needs two memories that show the same thing. One is enough
   when it is pinned, its `importance` is at least `dream.brief.qualifyImportance` (0.9), or it
   has a tag listed in `dream.brief.qualifyTags`. A current fact needs one. The two are found
@@ -102,7 +109,7 @@ other passes finished with long ago.
   stands, and the memories stay unread and undreamed for the next run.
 
 The pass forgets no memory. The only thing it tombstones is a brief that another replaces, for
-example when a personal source makes a shared brief personal. Without a Writer it writes no
+example when a personal source makes a shared brief personal, or when two clones have synced. Without a Writer it writes no
 items. The other passes leave briefs alone, and occurrences a brief cites are kept past their
 retention window, like a reflection's evidence.
 

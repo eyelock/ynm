@@ -54,6 +54,31 @@ export function renderBrief(items: ReadonlyArray<{ text: string }>): string {
     : "No items.";
 }
 
+/**
+ * The items of several briefs as one list, by rank, the first brief ahead on a tie. The same text
+ * twice is one item, resting on both sets of sources.
+ */
+function carryOver(briefs: MemoryWithMount[]): Item[] {
+  const ranked = briefs
+    .flatMap((b) => BriefSchema.safeParse(b.current.data).data?.items ?? [])
+    .sort((a, b) => a.rank - b.rank);
+  const byText = new Map<string, Item>();
+  for (const { rank: _, ...item } of ranked) {
+    const same = byText.get(item.text);
+    if (!same) {
+      byText.set(item.text, item);
+      continue;
+    }
+    const ends = [same.validTo, item.validTo];
+    byText.set(item.text, {
+      ...same,
+      sources: [...new Set([...same.sources, ...item.sources])],
+      validTo: ends.every((e) => !!e) ? (ends as string[]).sort().at(-1) : undefined,
+    });
+  }
+  return [...byText.values()];
+}
+
 /** The best-ranked items that fit; from the first that does not, the rest give way. */
 function trim(items: Item[], maxChars: number): Item[] {
   let n = items.length;
@@ -190,24 +215,24 @@ async function briefNamespace(
   const config = ctx.config.brief;
   const now = ctx.now().getTime();
   const level: Level = store ? "distributed" : "personal";
-  // `list` is newest first. A personal brief that takes over from several stores' briefs starts
-  // from the items of the newest in each.
-  const own = briefs.find((m) => m.level === level);
-  const priors = own
-    ? [own]
-    : briefs.filter((m, n) => briefs.findIndex((o) => o.mount === m.mount) === n);
-  const current = priors[0];
+  // The live briefs this one starts from, all carried over before any is retired. A shared brief
+  // starts only from its store's: the text of a personal one stays personal.
+  const live = store ? briefs.filter((m) => m.level === level) : briefs;
+  // `list` is newest first.
+  const current = live.find((m) => m.level === level) ?? live[0];
+  // A memory's mark says it was read, not that a brief still holds what came of it: with no live
+  // brief, everything is read again.
   const unread = memories
-    .filter((m) => !isBrief(m) && m.briefed !== m.current.id && !ended(m.current.validTo, now))
+    .filter(
+      (m) =>
+        !isBrief(m) && (!current || m.briefed !== m.current.id) && !ended(m.current.validTo, now)
+    )
     .reverse();
-  const before: Item[] = priors.flatMap((p) =>
-    (BriefSchema.safeParse(p.current.data).data?.items ?? [])
-      .sort((a, b) => a.rank - b.rank)
-      .map(({ rank: _, ...item }) => item)
-  );
+  const before = current ? carryOver([current, ...live.filter((m) => m !== current)]) : [];
   let items = standing(before, byId, heirs, now);
-  const changedByTime = JSON.stringify(items) !== JSON.stringify(before);
-  if (!unread.length && !changedByTime) return;
+  // Two live briefs (first made on two clones, then synced) are made one without waiting.
+  const stale = live.length > 1 || JSON.stringify(items) !== JSON.stringify(before);
+  if (!unread.length && !stale) return;
   if (!ctx.judging) {
     r.candidates += 1;
     return;
@@ -216,11 +241,11 @@ async function briefNamespace(
   if (unread.length && ctx.writer.name === "none") {
     reading = [];
     // Reported when something is new to the run as a whole, not again on every quiet one.
-    if (!changedByTime && !unread.some((m) => ctx.fresh.has(m.memoryId))) return;
+    if (!stale && !unread.some((m) => ctx.fresh.has(m.memoryId))) return;
     r.skipped += 1;
     r.fallback = true;
     r.candidates += 1;
-    if (!changedByTime) return;
+    if (!stale) return;
   } else r.candidates += 1;
   const rejected: Array<{ sources: string[]; data: Record<string, unknown> }> = [];
   try {
@@ -388,7 +413,8 @@ async function writeBrief(
   briefs: MemoryWithMount[],
   read: MemoryWithMount[]
 ): Promise<void> {
-  if (!current && !items.length) return;
+  // Written even with no items once memories were read, so the next dream does not read them again.
+  if (!current && !read.length) return;
   const data: Brief = { items: items.map((i, n) => ({ ...i, rank: n + 1 })) };
   const fields = {
     content: renderBrief(items),
