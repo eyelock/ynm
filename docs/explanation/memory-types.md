@@ -95,7 +95,8 @@ refused, the same way the redaction gate refuses a token.
 
 **How you set it.** It is the default when a sentence states a fact: `--type semantic`. Add
 `--importance 0.8` for something that should outrank its peers, `--valid-from` and `--valid-to`
-when a fact has a known lifetime.
+when a fact has a known lifetime: once its `--valid-to` has passed, the memory is left out of the
+context block, pinned or not, but is still recalled.
 
 ## Procedural
 

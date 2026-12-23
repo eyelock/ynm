@@ -34,7 +34,7 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 | [`login`](#ynm-login) | Sign in to a hosted store mounted on this machine: opens the browser at its identity provider and keeps the sign-in for this mount |
 | [`logout`](#ynm-logout) | Sign out of a hosted store: forgets this machine's sign-in and client registration for the mount |
 | [`people`](#ynm-people) | Who writes to this store: list people and their nicknames, set or clear a nickname, or link a login from another identity provider to an existing person |
-| [`pin`](#ynm-pin) | Pin a memory so it is always in the context block (or unpin it) |
+| [`pin`](#ynm-pin) | Pin a memory so it goes into the context block first (or unpin it) |
 | [`promote`](#ynm-promote) | Copy a personal memory into a distributed mount as a new, linked memory |
 | [`purge`](#ynm-purge) | Physically remove a memory's records (leaves an audited purge marker) |
 | [`recall`](#ynm-recall) | Search memory: indexed, ranked by relevance, recency and importance |
@@ -127,7 +127,7 @@ ynm context [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--namespace <value>` | string |  |  | Namespace prefix |
+| `--namespace <value>` | string or array of string, repeatable |  |  | Load only these namespaces (repeatable), each as &lt;namespace> or &lt;namespace>=&lt;percent>% of the budget |
 | `--level <value>` | `personal` \| `distributed`, repeatable |  |  | Restrict to these levels |
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference`, repeatable |  |  | Restrict to these memory types |
 | `--text <value>` | string (max 2000) |  |  | Optional focus text for the ranked part |
@@ -143,6 +143,7 @@ Examples:
 ```bash
 ynm context
 ynm context --text "release" --budget-tokens 800
+ynm context --namespace user/sam --namespace project/api=25%
 ```
 
 ## ynm doctor
@@ -254,12 +255,14 @@ ynm hook [event] [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `--namespace <value>` | string, repeatable |  |  | session-start only: load only these namespaces (repeatable), each as &lt;namespace> or &lt;namespace>=&lt;percent>% |
 | `--cwd <value>` | string |  |  | Run as if from this directory |
 
 Examples:
 
 ```bash
 echo '{"session_id":"abc","cwd":"."}' | ynm hook session-start
+ynm hook session-start --namespace user/sam --namespace project/api=25% < /dev/null
 echo '{"prompt":"remember I prefer tabs"}' | ynm hook prompt
 ynm hook stop < /dev/null
 ```
@@ -422,7 +425,7 @@ ynm people link pabcdefghijklmnop --issuer https://login.example.com/ --subject 
 
 ## ynm pin
 
-Pin a memory so it is always in the context block (or unpin it)
+Pin a memory so it goes into the context block first (or unpin it)
 
 ```text
 ynm pin <memoryId> [flags]
@@ -565,7 +568,7 @@ ynm remember [flags]
 |---|---|---|---|---|
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` | yes |  | Memory type |
 | `--level <value>` | `personal` \| `distributed` |  |  | personal (private; the default) or distributed (shared with everyone on the store; only when the user chose to share). A store with no personal level stores nothing unless this is distributed |
-| `--namespace <value>` | string (max 512) |  |  | Where it lives; omit for your own: user/<you> (on a hosted store, your person id), else common |
+| `--namespace <value>` | string (max 512) |  |  | Where it lives; omit for your own: user/&lt;you> (on a hosted store, your person id), else common |
 | `--content <value>` | string (max 65536) | yes |  | Markdown; the memory itself |
 | `--summary <value>` | string (max 280) |  |  | One line summary; derived from content if omitted |
 | `--subject <value>` | string (max 200) |  |  | Entity or topic key |

@@ -219,6 +219,13 @@ export class SqliteIndex implements MemoryIndex {
       params.push(q.until);
     }
     if (q.pinnedOnly) clauses.push("m.pinned = 1");
+    if (q.validAt) {
+      // Read from the folded state, so an index built before this filter needs no migration.
+      // julianday compares instants, whatever offset each time was written with.
+      const validTo = "json_extract(m.state, '$.current.validTo')";
+      clauses.push(`(${validTo} IS NULL OR julianday(${validTo}) > julianday(?))`);
+      params.push(q.validAt);
+    }
     return clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
   }
 

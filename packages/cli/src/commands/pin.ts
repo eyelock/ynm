@@ -2,7 +2,8 @@ import { Args, Flags } from "@oclif/core";
 import { YnmCommand } from "../lib/base.js";
 
 export default class Pin extends YnmCommand {
-  static override description = "Pin a memory so it is always in the context block (or unpin it)";
+  static override description =
+    "Pin a memory so it goes into the context block first (or unpin it)";
   static override examples = [
     "<%= config.bin %> <%= command.id %> 01J...",
     "<%= config.bin %> <%= command.id %> 01J... --unpin",

@@ -101,6 +101,10 @@ as markdown. This is the always-in-context tier (Letta blocks, MEMORY.md).
 
 ## History
 
+- 2026-12-23: the context block leaves out a memory whose `validTo` has passed; a line that does
+  not fit no longer ends the block; and a list of namespaces, each with an optional share of the
+  budget, loads those and no others. A hosted store is asked for one namespace a call, and one
+  that runs an earlier ynm still returns ended memories.
 - 2026-10-04: the context block leaves out memories tagged `occurrence` (pinned or not), both in
   `buildContext` and in the searches that gather its candidates, so a long run of events cannot
   crowd out standing memory. A hosted store packs its section through the same code.
