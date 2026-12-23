@@ -154,7 +154,8 @@ Expected: the two staging memories.
 - (episodic) Staging deploy failed on Monday because the migration lock was held. [deploy, incident]
 ```
 
-`--budget-tokens` is an approximate cap. A line that does not fit is left out, and a later,\nshorter one that does is still packed. Squeeze it:
+`--budget-tokens` is an approximate cap. A line that does not fit is left out, and a later,
+shorter one that does is still packed. Squeeze it:
 
 ```bash
 ynm context --budget-tokens 40
