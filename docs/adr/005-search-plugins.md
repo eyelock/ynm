@@ -76,8 +76,15 @@ The `Query` schema is the single MCP/CLI recall input: `text`, `type[]`, `level[
 `rerank`. `explain: true` returns the score components so an agent can see why something ranked.
 
 Pinned context (`memory_context`): the fold's `pinned` memories (an `annotate` op with
-`pinned: true`) plus the top ranked by importance and recency, packed to a token budget, rendered
-as markdown. This is the always-in-context tier (Letta blocks, MEMORY.md).
+`pinned: true`) plus the top ranked by importance and recency, rendered as markdown. This is the
+always-in-context tier (Letta blocks, MEMORY.md). With no namespace and no size, the block is
+packed to a token budget (1,500 by default), one line per memory. A block with named namespaces or
+a size (`small` 3,000, `medium` 6,000 or `large` 10,000 characters; named namespaces default to
+`large` unless a token budget is given) is filled in a fixed order: pinned memories, then the newest
+memories with each tag `context.tags` lists, then the rest. Each item is the whole content, or the
+summary its writer gave; one that does not fit is left out, and the last line says how many were and
+names `ynm recall`. A hosted store's section is asked for by token budget, one namespace a call, so
+it has one line per memory and is not ordered by tag.
 
 ## Alternatives considered
 
@@ -101,6 +108,10 @@ as markdown. This is the always-in-context tier (Letta blocks, MEMORY.md).
 
 ## History
 
+- 2026-12-23: the context block has three sizes in characters, chosen by `--size`, else
+  `AGENT_MEMORY_SIZE`, else `context.size`, else `large` when namespaces are named. A block with a
+  size or named namespaces has a fixed order (pinned, each `context.tags` tag's newest, the rest),
+  prints each item in full, and ends by saying how many memories were left out.
 - 2026-12-23: the context block leaves out a memory whose `validTo` has passed; a line that does
   not fit no longer ends the block; and a list of namespaces, each with an optional share of the
   budget, loads those and no others. A hosted store is asked for one namespace a call, and one
