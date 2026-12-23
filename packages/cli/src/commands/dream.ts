@@ -34,7 +34,14 @@ export default class Dream extends YnmCommand {
                 }`
               : `${name}: ${p.changed.length}/${p.candidates} ${report.dryRun ? "would change" : "changed"}`
           ),
-          ...(report.full?.fresh === 0 ? ["nothing new since the last run; only expiry ran"] : []),
+          ...(report.full?.fresh === 0
+            ? [
+                // The brief pass keeps its own marks, so it can have work when nothing is fresh.
+                report.passes.brief
+                  ? "nothing new to judge since the last run; the brief pass still had work"
+                  : "nothing new since the last run; only expiry ran",
+              ]
+            : []),
         ].join("\n") || "no passes ran"
     );
   }

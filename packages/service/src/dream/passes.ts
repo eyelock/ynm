@@ -166,7 +166,7 @@ export async function retain(ctx: DreamContext): Promise<PassReport> {
       await ctx.ynm.forget({ memoryId: m.memoryId, reason: `occurrence retention (${window})` });
     r.changed.push(m.memoryId);
   }
-  if (kept) r.notes.push(`kept ${kept} past retention as evidence for a reflection`);
+  if (kept) r.notes.push(`kept ${kept} past retention as evidence for a reflection or a brief`);
   return r;
 }
 

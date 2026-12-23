@@ -14,11 +14,11 @@ and reference.
 | Type | Holds | Recency half-life | Expires | Written automatically by | Consolidation |
 |---|---|---|---|---|---|
 | `working` | scratch state for one session | 1 day | yes, TTL | agents mid-task | expire; promote into another type |
-| `episodic` | what happened, when | 14 days | no | the promote pass (default target) | dedupe, contradict; feeds reflect |
-| `semantic` | facts, decisions, preferences | 180 days | no | the promote pass | dedupe, contradict, normalise |
-| `procedural` | how to do something | none | no | the promote pass | dedupe |
-| `reflective` | what a series of episodes adds up to | 90 days | no | the reflect pass only | superseded when re-reflected |
-| `reference` | where to find something | none | no | agents | dedupe |
+| `episodic` | what happened, when | 14 days | no | the promote pass (default target) | dedupe, contradict; feeds reflect; read by brief |
+| `semantic` | facts, decisions, preferences | 180 days | no | the promote pass | dedupe, contradict, normalise; read by brief |
+| `procedural` | how to do something | none | no | the promote pass | dedupe; read by brief |
+| `reflective` | what a series of episodes adds up to | 90 days | no | the reflect and brief passes | superseded when re-reflected or re-briefed |
+| `reference` | where to find something | none | no | agents | dedupe; read by brief |
 
 "Recency half-life" is how the ranker treats age: a memory of that type loses half its recency
 weight after that many days. `none` means age is ignored, so a two-year-old procedure ranks as
@@ -135,7 +135,9 @@ instead of only recording events.
 **When to write and read it.** You normally do not write it. It is produced by dreaming and read
 like any other memory; it ranks well because it is recent and summarises several sources.
 
-**What ynm does.** The `reflect` pass is the only producer. For each subject with at least
+**What ynm does.** Two passes produce it. The `brief` pass keeps one
+[brief](dreaming.md#the-brief) for each namespace, a ranked list of rules and current facts whose
+items name their sources instead of linking to them. The `reflect` pass writes reflections: for each subject with at least
 three episodes it asks the Writer for a summary that reports only facts, dates and outcomes the
 episodes contain, then asks the Judge a battery of questions (unsupported claim? lost fact?
 wrong date?) and withholds the draft if any fires. A written reflection links `derives-from` its

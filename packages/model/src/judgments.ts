@@ -103,7 +103,7 @@ export const DreamConfigSchema = z
     occurrenceRetention: IsoDurationSchema.nullable()
       .default("P90D")
       .describe(
-        "How long the expire pass keeps memories tagged `occurrence`, as an ISO 8601 duration since their last change; `null` keeps them forever. Occurrences the newest reflection on their subject links to are always kept"
+        "How long the expire pass keeps memories tagged `occurrence`, as an ISO 8601 duration since their last change; `null` keeps them forever. Occurrences the newest reflection on their subject links to, or a brief item rests on, are always kept"
       ),
     maxPairsPerRun: z
       .number()

@@ -149,7 +149,7 @@ Models and consolidation thresholds, under the `dream` key. See
 | `dream.brief.qualifyImportance` | number 0..1 | `0.9` | A memory at or above this importance can make a rule by itself |
 | `dream.brief.qualifyTags` | array of string (max 64) | `[]` | A memory with one of these tags can make a rule by itself |
 | `dream.brief.flagAt` | number 0..1 | `0.7` | A check question at or above this leaves the item out |
-| `dream.occurrenceRetention` | string or null | `P90D` | How long the expire pass keeps memories tagged `occurrence`, as an ISO 8601 duration since their last change; `null` keeps them forever. Occurrences the newest reflection on their subject links to are always kept |
+| `dream.occurrenceRetention` | string or null | `P90D` | How long the expire pass keeps memories tagged `occurrence`, as an ISO 8601 duration since their last change; `null` keeps them forever. Occurrences the newest reflection on their subject links to, or a brief item rests on, are always kept |
 | `dream.maxPairsPerRun` | integer >= 1 | `2000` | Cap on judged pairs per dream run |
 | `dream.candidatesPerMemory` | integer 1..20 | `5` | Nearest neighbours considered per memory |
 | `dream.rerank` | boolean | `true` | Judge-backed rerank of the top candidates on recall |

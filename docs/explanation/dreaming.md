@@ -145,7 +145,8 @@ them: an occurrence not changed for longer than `dream.occurrenceRetention` (90 
 is tombstoned with the reason `occurrence retention`. This applies to any memory carrying the
 tag, whatever its type; other memories are never retired by age.
 
-The evidence for a reflection is always kept. An occurrence that the newest reflection on its
+The evidence for a reflection or a brief is always kept. An occurrence that a brief item rests on
+stays, and one that the newest reflection on its
 subject links to stays, however old, so every reflection can be traced back to the episodes it
 was written from. A reflection links the newest twelve episodes it was written from, so when a
 subject keeps recurring, each new reflection moves on to newer evidence and the oldest
@@ -178,8 +179,10 @@ different judge is now configured. Tags, links, review flags and dream's own ann
 count as changes.
 
 - **Nothing fresh, nothing judged.** If no memory is fresh, the run expires due working memory,
-  retires old occurrences and stops: no searches, no model calls. A scheduled dream on a quiet store costs nothing but
-  the run itself. A working memory tagged `promote` is still promoted, since that needs no model.
+  retires old occurrences, and the judging passes do not run. The [brief pass](#the-brief) keeps
+  its own marks: it calls the Writer and the Judge only when it has memories unread, as on the first
+  dream of a store dreamed before there were briefs. A scheduled dream on a quiet store, whose
+  briefs have read everything, costs nothing but the run itself. A working memory tagged `promote` is still promoted, since that needs no model.
 - **Pairs are judged once.** Dedupe and contradict only judge a pair with at least one fresh
   side, so two memories already compared are not compared again. Adding one memory to a large
   store costs that memory's pairs, not the whole store's.

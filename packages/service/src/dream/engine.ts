@@ -40,9 +40,10 @@ export interface DreamOptions {
  * Runs the requested passes in order; every pass appends records only (ADR-006).
  *
  * A run judges only fresh memories: new, changed since a run with this judge last finished with
- * them (a `dreamed` mark on the memory), or never judged by it. With none fresh, only the expire
- * pass (TTL expiry, then occurrence retention, reported as `retention`) runs and no model is
- * called; a working memory tagged `promote` is still promoted. A pair
+ * them (a `dreamed` mark on the memory), or never judged by it. With none fresh, the expire
+ * pass (TTL expiry, then occurrence retention, reported as `retention`) runs without a model, and
+ * the brief pass, which calls one only if it has memories unread; a working memory tagged
+ * `promote` is still promoted. A pair
  * is judged when at least one side is fresh, so two memories already compared are never compared
  * again; a memory with a judgment deferred by the pair cap stays fresh. A dry run calls no model:
  * the model-backed passes only count their candidates, unless `judge` asks for the verdicts. Only a full run (every

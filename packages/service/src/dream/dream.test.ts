@@ -1104,7 +1104,7 @@ describe("dream retires old occurrences", () => {
       [later.memoryId, stale.memoryId, other.memoryId].sort()
     );
     expect(r.passes.retention?.notes).toEqual([
-      "kept 3 past retention as evidence for a reflection",
+      "kept 3 past retention as evidence for a reflection or a brief",
     ]);
     for (const m of evidence) expect(await tombstoned(s.ynm, m.memoryId)).toBe(false);
   });
