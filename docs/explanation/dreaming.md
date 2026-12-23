@@ -45,6 +45,11 @@ A dream runs these in order over one namespace, or over everything:
 6. **Normalise.** Relative dates ("yesterday", "3 days ago") are rewritten as absolute ones,
    counted from when the memory was recorded. No model.
 
+A dream keeps a memory's start and end dates (`validFrom`, `validTo`): a promoted copy and a
+normalised version carry them over. A merge of two duplicates keeps the widest span either one
+states, from the earlier start to the later end. If either has no start, the merged memory has
+none, and the same for the end, so a merge never ends a fact that one of the two still holds open.
+
 Candidate pairs come from the index and are capped per run, so a dream over a large store costs
 a bounded number of judgments.
 
