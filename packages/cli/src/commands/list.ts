@@ -2,6 +2,7 @@ import { Flags } from "@oclif/core";
 import { RecordFilterSchema } from "@ynm/model";
 import { YnmCommand } from "../lib/base.js";
 import { flagsFromSchema, inputFromFlags } from "../lib/flags.js";
+import { withRecency } from "../lib/recency.js";
 
 export default class List extends YnmCommand {
   static override description = "List memories (folded, newest first) across mounts";
@@ -24,7 +25,7 @@ export default class List extends YnmCommand {
     const authors = await Promise.all(
       memories.map((m) => ynm.authorOf(m.current.provenance.actor))
     );
-    this.emit(json, memories, () =>
+    this.emit(json, withRecency(memories), () =>
       memories.length
         ? memories
             .map(
