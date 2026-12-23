@@ -84,7 +84,7 @@ CLI: `ynm recall`.
 | `text` | string (max 2000) |  |  | Free text; omit to filter and rank by recency and importance only |
 | `type` | array of `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Restrict to these memory types |
 | `level` | array of `personal` \| `distributed` |  |  | Restrict to these levels |
-| `namespace` | string |  |  | Namespace prefix |
+| `namespace` | string (max 512) |  |  | Namespace prefix |
 | `subject` | string |  |  | Exact subject key |
 | `tags` | array of string |  |  | All of these tags must be present |
 | `dataKey` | string |  |  | Only memories whose data has this key |
@@ -105,7 +105,7 @@ CLI: `ynm context`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `namespace` | string or array of string |  |  | Namespace prefix, or a list of them to load only those, each as &lt;namespace> or &lt;namespace>=&lt;percent>% of the budget |
+| `namespace` | string (max 517) or array of string (max 517) |  |  | Namespace prefix, or a list of them to load only those, each as &lt;namespace> or &lt;namespace>=&lt;percent>% of the budget |
 | `level` | array of `personal` \| `distributed` |  |  | Restrict to these levels |
 | `type` | array of `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Restrict to these memory types |
 | `text` | string (max 2000) |  |  | Optional focus text for the ranked part |
@@ -180,7 +180,7 @@ CLI: `ynm session`.
 |---|---|---|---|---|
 | `action` | `start` \| `end` | yes |  | start or end a session |
 | `sessionId` | string |  |  | Session id (required for end) |
-| `namespace` | string |  |  | Namespace prefix for the context block |
+| `namespace` | string (max 512) |  |  | Namespace prefix for the context block |
 | `budgetTokens` | integer 1..50000 |  | `1500` | Context block budget |
 | `ttl` | string |  | `PT8H` | Default working-memory TTL |
 | `expire` | boolean |  | `true` | On end: tombstone expired working memory |
@@ -194,7 +194,7 @@ CLI: `ynm dream`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `passes` | array of `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise` |  | `["expire","promote","dedupe","contradict","reflect","normalise"]` | Passes to run |
-| `namespace` | string |  |  | Restrict to a namespace prefix |
+| `namespace` | string (max 512) |  |  | Restrict to a namespace prefix |
 | `dryRun` | boolean |  | `false` | Report the candidates each pass would consider, calling no model |
 | `judge` | boolean |  | `false` | With dryRun, judge the candidates and report what would change (calls the model) |
 | `maxPairs` | integer >= 1 |  |  | Cap on judged pairs this run |

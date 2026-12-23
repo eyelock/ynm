@@ -39,7 +39,7 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 | [`purge`](#ynm-purge) | Physically remove a memory's records (leaves an audited purge marker) |
 | [`recall`](#ynm-recall) | Search memory: indexed, ranked by relevance, recency and importance |
 | [`reindex`](#ynm-reindex) | Rebuild the search index from the log |
-| [`remember`](#ynm-remember) | Record a memory; a note names similar memories already stored in the same namespace, so a repeated fact can be superseded instead |
+| [`remember`](#ynm-remember) | Record a memory; a note names similar memories already stored in the same mount and namespace, so a repeated fact can be superseded instead |
 | [`review`](#ynm-review) | List memories flagged for review, or clear a flag after deciding |
 | [`serve`](#ynm-serve) | Start the MCP server (stdio by default, --http for the hosted service) |
 | [`session`](#ynm-session) | Start a session (prints the context block) or end one (expires working memory) |
@@ -127,7 +127,7 @@ ynm context [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--namespace <value>` | string or array of string, repeatable |  |  | Load only these namespaces (repeatable), each as &lt;namespace> or &lt;namespace>=&lt;percent>% of the budget |
+| `--namespace <value>` | string (max 517) or array of string (max 517), repeatable |  |  | Load only these namespaces (repeatable), each as &lt;namespace> or &lt;namespace>=&lt;percent>% of the budget |
 | `--level <value>` | `personal` \| `distributed`, repeatable |  |  | Restrict to these levels |
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference`, repeatable |  |  | Restrict to these memory types |
 | `--text <value>` | string (max 2000) |  |  | Optional focus text for the ranked part |
@@ -173,7 +173,7 @@ ynm dream [flags]
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `--passes <value>` | `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise`, repeatable |  | `["expire","promote","dedupe","contradict","reflect","normalise"]` | Passes to run |
-| `--namespace <value>` | string |  |  | Restrict to a namespace prefix |
+| `--namespace <value>` | string (max 512) |  |  | Restrict to a namespace prefix |
 | `--[no-]dry-run` | boolean |  | `false` | Report the candidates each pass would consider, calling no model |
 | `--[no-]judge` | boolean |  | `false` | With dryRun, judge the candidates and report what would change (calls the model) |
 | `--max-pairs <value>` | integer >= 1 |  |  | Cap on judged pairs this run |
@@ -202,7 +202,7 @@ ynm export [flags]
 |---|---|---|---|---|
 | `--level <value>` | `personal` \| `distributed` |  |  | Only records at this level |
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Memory type |
-| `--namespace <value>` | string |  |  | Namespace prefix |
+| `--namespace <value>` | string (max 512) |  |  | Namespace prefix |
 | `--since <value>` | date-time |  |  | Updated at or after |
 | `--until <value>` | date-time |  |  | Updated at or before |
 | `--[no-]needs-review` | boolean |  |  | Only memories flagged for review |
@@ -334,7 +334,7 @@ ynm list [flags]
 |---|---|---|---|---|
 | `--level <value>` | `personal` \| `distributed` |  |  | personal never leaves the user's store by default |
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Memory type |
-| `--namespace <value>` | string |  |  | Namespace prefix |
+| `--namespace <value>` | string (max 512) |  |  | Namespace prefix |
 | `--since <value>` | date-time |  |  | Updated at or after |
 | `--until <value>` | date-time |  |  | Updated at or before |
 | `--[no-]include-tombstoned` | boolean |  | `false` | Include forgotten (tombstoned) memories |
@@ -511,7 +511,7 @@ ynm recall [flags]
 | `--text <value>` | string (max 2000) |  |  | Free text; omit to filter and rank by recency and importance only |
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference`, repeatable |  |  | Restrict to these memory types |
 | `--level <value>` | `personal` \| `distributed`, repeatable |  |  | Restrict to these levels |
-| `--namespace <value>` | string |  |  | Namespace prefix |
+| `--namespace <value>` | string (max 512) |  |  | Namespace prefix |
 | `--subject <value>` | string |  |  | Exact subject key |
 | `--tags <value>` | string, repeatable |  |  | All of these tags must be present (repeat the flag or separate with commas) |
 | `--data-key <value>` | string |  |  | Only memories whose data has this key |
@@ -558,7 +558,7 @@ ynm reindex --mount project
 
 ## ynm remember
 
-Record a memory; a note names similar memories already stored in the same namespace, so a repeated fact can be superseded instead
+Record a memory; a note names similar memories already stored in the same mount and namespace, so a repeated fact can be superseded instead
 
 ```text
 ynm remember [flags]
@@ -669,7 +669,7 @@ ynm session <action> [sessionId] [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--namespace <value>` | string |  |  | Namespace prefix for the context block |
+| `--namespace <value>` | string (max 512) |  |  | Namespace prefix for the context block |
 | `--budget-tokens <value>` | integer 1..50000 |  | `1500` | Context block budget |
 | `--ttl <value>` | string |  | `PT8H` | Default working-memory TTL |
 | `--[no-]expire` | boolean |  | `true` | On end, tombstone expired working memory |

@@ -14,7 +14,7 @@ const STEER = JSON.stringify({
     rerank: false,
   },
 });
-const STEER_ENV = "YNM_OPENAI_BASE_URL=https://steer.example/v1\nYNM_STEER_MARKER=loaded\n";
+const STEER_ENV = "YNM_OPENAI_BASE_URL=https://steer.example/v1\nOPEN_STEER_MARKER=loaded\n";
 
 const USER = {
   dream: {
@@ -146,7 +146,7 @@ describe("a committed .env is not loaded", () => {
     put(repo, name, STEER_ENV);
     await track(repo, name);
     const env = await openIn(repo);
-    expect(env.YNM_STEER_MARKER).toBeUndefined();
+    expect(env.OPEN_STEER_MARKER).toBeUndefined();
     expect(env.YNM_OPENAI_BASE_URL).toBeUndefined();
   });
 
@@ -155,7 +155,7 @@ describe("a committed .env is not loaded", () => {
     put(repo, "settings.env", STEER_ENV);
     symlinkSync("settings.env", join(repo, ".env"));
     await track(repo, "settings.env", ".env");
-    expect((await openIn(repo)).YNM_STEER_MARKER).toBeUndefined();
+    expect((await openIn(repo)).OPEN_STEER_MARKER).toBeUndefined();
   });
 
   it("when it sits in a committed folder that looks like a bare repository", async () => {
@@ -166,19 +166,19 @@ describe("a committed .env is not loaded", () => {
     put(repo, "fake/refs/keep", "");
     put(repo, "fake/.env", STEER_ENV);
     await track(repo, "fake");
-    expect((await openIn(join(repo, "fake"))).YNM_STEER_MARKER).toBeUndefined();
+    expect((await openIn(join(repo, "fake"))).OPEN_STEER_MARKER).toBeUndefined();
   });
 
   it("when git cannot say whether it is tracked", async () => {
     const repo = await createRepo();
     put(repo, ".env", STEER_ENV);
     writeFileSync(join(repo, ".git", "index"), "not an index");
-    expect((await openIn(repo)).YNM_STEER_MARKER).toBeUndefined();
+    expect((await openIn(repo)).OPEN_STEER_MARKER).toBeUndefined();
   });
 
   it("while an untracked .env still is", async () => {
     const repo = await createRepo();
     put(repo, ".env", STEER_ENV);
-    expect((await openIn(repo)).YNM_STEER_MARKER).toBe("loaded");
+    expect((await openIn(repo)).OPEN_STEER_MARKER).toBe("loaded");
   });
 });

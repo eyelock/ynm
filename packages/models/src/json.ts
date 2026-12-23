@@ -1,7 +1,17 @@
+/** What the first code fence holds, its `json` tag left off; undefined when none closes. */
+function fencedBlock(text: string): string | undefined {
+  // By position: one expression for the whole block backtracks over a fence that never closes.
+  const open = text.indexOf("```");
+  if (open < 0) return;
+  let start = open + 3;
+  if (text.slice(start, start + 4).toLowerCase() === "json") start += 4;
+  const close = text.indexOf("```", start);
+  return close < 0 ? undefined : text.slice(start, close);
+}
+
 /** Extracts the first JSON object or array from model text, tolerating code fences and prose. */
 export function extractJson(text: string): unknown {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
-  const candidate = fenced?.[1] ?? text;
+  const candidate = fencedBlock(text) ?? text;
   const start = candidate.search(/[{[]/);
   if (start < 0) throw new Error("no JSON in output");
   const opener = candidate[start];

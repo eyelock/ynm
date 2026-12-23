@@ -3,6 +3,7 @@ import {
   ConsolidateInputSchema,
   ContextQuerySchema,
   ForgetInputSchema,
+  NamespaceFilterSchema,
   PeopleInputSchema,
   PromoteInputSchema,
   RecallQuerySchema,
@@ -40,7 +41,7 @@ const MemorySessionInputSchema = zod
   .object({
     action: zod.enum(["start", "end"]).describe("start or end a session"),
     sessionId: zod.string().optional().describe("Session id (required for end)"),
-    namespace: zod.string().optional().describe("Namespace prefix for the context block"),
+    namespace: NamespaceFilterSchema.optional().describe("Namespace prefix for the context block"),
     budgetTokens: zod
       .number()
       .int()

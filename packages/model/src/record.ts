@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { trimTrailing } from "./trim.js";
 import { ULID_PATTERN } from "./ulid.js";
 
 export const MODEL_SCHEMA_VERSION = 1 as const;
@@ -48,10 +49,12 @@ export type Relation = z.infer<typeof RelationSchema>;
 
 /** Namespaces are unbounded `/`-separated paths; segments are [a-z0-9._-] (ADR-001). */
 export const NAMESPACE_PATTERN = /^[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)*$/;
+/** The longest a namespace, or a filter on one, may be. */
+export const MAX_NAMESPACE_LENGTH = 512;
 export const NamespaceSchema = z
   .string()
   .min(1)
-  .max(512)
+  .max(MAX_NAMESPACE_LENGTH)
   .regex(
     NAMESPACE_PATTERN,
     "namespace segments start with [a-z0-9] and contain [a-z0-9._-], separated by /"
@@ -66,14 +69,17 @@ export const NamespaceSchema = z
 
 /** Strips trailing slashes from a namespace prefix; "/" or "" leaves an empty prefix (no filter). */
 export function normaliseNamespacePrefix(prefix: string): string {
-  return prefix.replace(/\/+$/, "");
+  return trimTrailing(prefix, "/");
 }
 
 /**
  * A namespace prefix used to filter (list, recall, context, export, session, consolidate). Unlike
  * NamespaceSchema it is lenient, and a trailing slash is dropped so "factory/" matches "factory".
  */
-export const NamespaceFilterSchema = z.string().transform(normaliseNamespacePrefix);
+export const NamespaceFilterSchema = z
+  .string()
+  .max(MAX_NAMESPACE_LENGTH)
+  .transform(normaliseNamespacePrefix);
 
 /** Well-known namespaces (ADR-001). */
 export const COMMON_NAMESPACE = "common";
