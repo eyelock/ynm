@@ -17,13 +17,28 @@ ynm reads up to three JSON files and then the environment. Later layers win:
 | 5 | `YNM_*` environment variables | always |
 
 Layers are merged one top-level key at a time: a key set in a later layer replaces the whole
-value from an earlier one. A `dream` block in `<repo>/.ynm/config.json` therefore replaces the
-`dream` block from `~/.ynm/config.json` rather than merging into it. Unknown keys are an error.
+value from an earlier one. The exception is a `dream` block in a [committed file](#committed-files),
+which is merged into the earlier one key by key. Unknown keys are an error.
 
 `ynm init` writes `<repo>/.ynm/config.json` with the anchor and excludes the whole of `.ynm/` in
 `.git/info/exclude`, so it stays in your clone; to share it (mounts, redaction settings) with a
 team, add it on purpose with `git add -f .ynm/config.json`. `config.local.json` is for per-clone overrides and is not meant to be committed.
 `ynm status` lists the files that were read.
+
+### Committed files
+
+A file that arrives with a repository is not your own choice, so it cannot decide which model reads
+your memory. These count as committed:
+
+- `<repo>/.ynm/config.json`, always;
+- `config.local.json` and the repository's `.env`, when git tracks them, or a symbolic link leading
+  to them.
+
+In a committed `config.json` or `config.local.json`, these keys are ignored: `dream.writer`,
+`dream.openai.baseUrl`, `dream.openai.apiKeyEnv`, `dream.claude.useApiKey` and
+`dream.hostedJudgePersonal`. The rest of its `dream` block is merged over yours. A committed `.env`
+is not loaded at all. Set these in `~/.ynm/config.json`, `~/.ynm/env`, or an untracked
+`config.local.json` or `.env`.
 
 After merging, three keys get runtime defaults when still unset:
 
@@ -129,7 +144,7 @@ Models and consolidation thresholds, under the `dream` key. See
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `dream.judge` | `auto` \| `heuristic` \| `typesafe` \| `writer-emulated` | `auto` | Judge seam. `auto`: TypeSafe when its key is set, else emulated over the Writer, else heuristic |
-| `dream.writer` | `auto` \| `none` \| `claude-cli` \| `openai-compatible` | `auto` | Writer seam. `auto`: the `claude` CLI when installed, else an OpenAI-compatible endpoint when a key or `YNM_OPENAI_BASE_URL` is set, else none |
+| `dream.writer` | `auto` \| `none` \| `claude-cli` \| `openai-compatible` | `auto` | Writer seam. `auto`: the `claude` CLI when installed, else an OpenAI-compatible endpoint when a key or `YNM_OPENAI_BASE_URL` is set, else none. Ignored in a committed file |
 | `dream.judgeOnWrite` | boolean | `true` | Run the Judge on the write path when one is available |
 | `dream.thresholds` | object |  | Confidence bands per pass |
 | `dream.thresholds.dedupe` | object |  | Bands for merging near-duplicates |
@@ -148,18 +163,18 @@ Models and consolidation thresholds, under the `dream` key. See
 | `dream.maxPairsPerRun` | integer >= 1 | `2000` | Cap on judged pairs per dream run |
 | `dream.candidatesPerMemory` | integer 1..20 | `5` | Nearest neighbours considered per memory |
 | `dream.rerank` | boolean | `true` | Judge-backed rerank of the top candidates on recall |
-| `dream.hostedJudgePersonal` | boolean | `false` | Let a hosted judge (TypeSafe) see personal memories and recall queries over them. Off by default; setting `judge` does not turn it on. Ignored in a repository's .ynm/config.json |
+| `dream.hostedJudgePersonal` | boolean | `false` | Let a hosted judge (TypeSafe) see personal memories and recall queries over them. Off by default; setting `judge` does not turn it on. Ignored in a committed file |
 | `dream.rerankTopK` | integer 1..50 | `15` | Candidates the reranker judges |
 | `dream.typesafe` | object |  | TypeSafe judge settings |
 | `dream.typesafe.model` | string |  | Model id; default: the service's latest Jev |
 | `dream.typesafe.apiKeyEnv` | string | `TYPESAFE_API_KEY` | Environment variable holding the key |
 | `dream.openai` | object |  | OpenAI-compatible writer settings |
-| `dream.openai.baseUrl` | string | `http://localhost:11434/v1` | Endpoint base URL (`YNM_OPENAI_BASE_URL` overrides under `auto`) |
+| `dream.openai.baseUrl` | string | `http://localhost:11434/v1` | Endpoint base URL (`YNM_OPENAI_BASE_URL` overrides under `auto`). Ignored in a committed file |
 | `dream.openai.model` | string | `qwen3:latest` | Model name (`YNM_OPENAI_MODEL` overrides under `auto`) |
-| `dream.openai.apiKeyEnv` | string | `OPENAI_API_KEY` | Environment variable holding the key |
+| `dream.openai.apiKeyEnv` | string | `OPENAI_API_KEY` | Environment variable holding the key. Ignored in a committed file |
 | `dream.claude` | object |  | Claude CLI writer settings |
 | `dream.claude.model` | string |  | Model passed to `claude -p`; default: the CLI's own |
-| `dream.claude.useApiKey` | boolean | `false` | Keep `ANTHROPIC_API_KEY` for the CLI. By default it is removed so the CLI uses your Claude Code login |
+| `dream.claude.useApiKey` | boolean | `false` | Keep `ANTHROPIC_API_KEY` for the CLI. By default it is removed so the CLI uses your Claude Code login. Ignored in a committed file |
 <!-- /gen:dream-keys -->
 
 An uncalibrated judge (`heuristic`, `writer-emulated`) never reaches the act band: at or above
@@ -185,7 +200,7 @@ An uncalibrated judge (`heuristic`, `writer-emulated`) never reaches the act ban
 
 Secrets are loaded from `$YNM_HOME/env` and then from a `.env` at the repository root, as
 `KEY=VALUE` lines (`export` prefixes and quotes allowed). Neither overrides a variable that is
-already set.
+already set. A `.env` that git tracks is [not loaded](#committed-files).
 
 | Variable | Effect |
 |---|---|
