@@ -71,6 +71,7 @@ function typeText(raw) {
   const s = unwrap(raw);
   let t;
   if (s.enum) t = s.enum.map((v) => code(v)).join(" | ");
+  else if (s.anyOf) t = s.anyOf.map(typeText).join(" or ");
   else if (s.const !== undefined) t = code(JSON.stringify(s.const));
   else if (s.type === "array") {
     const item = unwrap(s.items);

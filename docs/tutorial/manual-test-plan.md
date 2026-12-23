@@ -61,11 +61,12 @@ Steps marked with a condition need a key or an optional tool and may be skipped.
 | 3.10 | [The context block](03-recall-and-context.md#the-context-block) | `ynm context` |  |
 | 3.11 | [The context block (2)](03-recall-and-context.md#the-context-block) | `ynm context --text "staging" --budget-tokens 60` |  |
 | 3.12 | [The context block (3)](03-recall-and-context.md#the-context-block) | `ynm context --budget-tokens 40` |  |
-| 3.13 | [Pin a memory](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF"` |  |
-| 3.14 | [Pin a memory (2)](03-recall-and-context.md#pin-a-memory) | `ynm recall --pinned-only` |  |
-| 3.15 | [Pin a memory (3)](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF" --unpin` |  |
-| 3.16 | [Annotate without changing content](03-recall-and-context.md#annotate-without-changing-content) | `ynm annotate --memory-id "$REF" --importance 0.9 --tags favourite` |  |
-| 3.17 | [Cleanup](03-recall-and-context.md#cleanup) | `cd /tmp` |  |
+| 3.13 | [The context block (4)](03-recall-and-context.md#the-context-block) | `ynm context --namespace user/sam --namespace project/api=25%` |  |
+| 3.14 | [Pin a memory](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF"` |  |
+| 3.15 | [Pin a memory (2)](03-recall-and-context.md#pin-a-memory) | `ynm recall --pinned-only` |  |
+| 3.16 | [Pin a memory (3)](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF" --unpin` |  |
+| 3.17 | [Annotate without changing content](03-recall-and-context.md#annotate-without-changing-content) | `ynm annotate --memory-id "$REF" --importance 0.9 --tags favourite` |  |
+| 3.18 | [Cleanup](03-recall-and-context.md#cleanup) | `cd /tmp` |  |
 
 ## [Editing History](04-editing-history.md)
 

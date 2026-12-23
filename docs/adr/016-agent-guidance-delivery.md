@@ -40,7 +40,8 @@ upgrade with the binary.
 - `session-start` starts an ynm session keyed by the client's `session_id` (normalised the way
   `memory_session start` does) and returns the context block, default budget, as
   `hookSpecificOutput.additionalContext`, prefixed by one line: use `memory_recall` for more, use
-  `memory_remember` to keep facts, not note files.
+  `memory_remember` to keep facts, not note files. `--namespace`, repeatable, limits the block
+  to the namespaces named.
 - `prompt` returns a one-sentence nudge toward `memory_remember` (and `memory_supersede`) when
   the prompt shows a remember intent: one of `remember`, `don't forget`, `from now on`,
   `always`, `never`, `call me`, `my preference`, `note that` at the start of a clause or after

@@ -127,7 +127,7 @@ ynm context [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--namespace <value>` | string |  |  | Namespace prefix |
+| `--namespace <value>` | string or array of string, repeatable |  |  | Load only these namespaces (repeatable), each as <namespace> or <namespace>=<percent>% of the budget |
 | `--level <value>` | `personal` \| `distributed`, repeatable |  |  | Restrict to these levels |
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference`, repeatable |  |  | Restrict to these memory types |
 | `--text <value>` | string (max 2000) |  |  | Optional focus text for the ranked part |
@@ -143,6 +143,7 @@ Examples:
 ```bash
 ynm context
 ynm context --text "release" --budget-tokens 800
+ynm context --namespace user/sam --namespace project/api=25%
 ```
 
 ## ynm doctor
@@ -254,12 +255,14 @@ ynm hook [event] [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `--namespace <value>` | string, repeatable |  |  | session-start only: load only these namespaces (repeatable), each as <namespace> or <namespace>=<percent>% |
 | `--cwd <value>` | string |  |  | Run as if from this directory |
 
 Examples:
 
 ```bash
 echo '{"session_id":"abc","cwd":"."}' | ynm hook session-start
+ynm hook session-start --namespace user/sam --namespace project/api=25% < /dev/null
 echo '{"prompt":"remember I prefer tabs"}' | ynm hook prompt
 ynm hook stop < /dev/null
 ```

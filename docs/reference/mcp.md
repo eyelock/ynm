@@ -105,7 +105,7 @@ CLI: `ynm context`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `namespace` | string |  |  | Namespace prefix |
+| `namespace` | string or array of string |  |  | Namespace prefix, or a list of them to load only those, each as <namespace> or <namespace>=<percent>% of the budget |
 | `level` | array of `personal` \| `distributed` |  |  | Restrict to these levels |
 | `type` | array of `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Restrict to these memory types |
 | `text` | string (max 2000) |  |  | Optional focus text for the ranked part |

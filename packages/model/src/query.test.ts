@@ -1,4 +1,4 @@
-import { ContextQuerySchema, RecallQuerySchema } from "./query.js";
+import { ContextQuerySchema, parseNamespaceShares, RecallQuerySchema } from "./query.js";
 import { RecordFilterSchema, RememberInputSchema } from "./record.js";
 import { SessionStartInputSchema } from "./session.js";
 
@@ -42,5 +42,35 @@ describe("query schemas (ADR-005)", () => {
   });
   it("context defaults to a 1500 token budget", () => {
     expect(ContextQuerySchema.parse({}).budgetTokens).toBe(1500);
+  });
+});
+
+describe("context namespaces", () => {
+  it("reads each namespace with its share", () => {
+    expect(parseNamespaceShares(["user/a/", "team/x=25%", "common=75%"])).toEqual([
+      { namespace: "user/a", share: undefined },
+      { namespace: "team/x", share: 25 },
+      { namespace: "common", share: 75 },
+    ]);
+  });
+
+  it("refuses what would load more than was named", () => {
+    for (const namespace of [
+      [""],
+      ["a,b"],
+      ["a=0%"],
+      ["a=25"],
+      ["a=60%", "b=41%"],
+      ["a", "a"],
+      ["a/b", "a"],
+      "a=101%",
+    ])
+      expect(ContextQuerySchema.safeParse({ namespace }).success).toBe(false);
+    expect(ContextQuerySchema.safeParse({ namespace: [] }).success).toBe(false);
+  });
+
+  it("keeps a single prefix as it was", () => {
+    expect(ContextQuerySchema.parse({ namespace: "factory/" }).namespace).toBe("factory");
+    expect(ContextQuerySchema.parse({ namespace: "" }).namespace).toBe("");
   });
 });

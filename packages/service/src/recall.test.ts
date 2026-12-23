@@ -375,3 +375,34 @@ describe("editing by id reads only the shards the index names (ynm #171)", () =>
     expect(await y.find("01NOSUCHMEMORY")).toBeNull();
   });
 });
+
+describe("context for named namespaces", () => {
+  const seed = async (y: Ynm, namespace: string, content: string, over = {}) =>
+    (await y.remember({ type: "semantic", namespace, content, ...over })).memoryId;
+
+  it("loads only the named namespaces, so another's pinned memory stays out", async () => {
+    const y = make();
+    const mine = await seed(y, "user/u", "mine");
+    const team = await seed(y, "team/x", "shared with the team");
+    const other = await seed(y, "user/other", "someone else's");
+    await y.pin(other);
+    expect((await y.context({ namespace: ["user/u", "team/x=20%"] })).included.sort()).toEqual(
+      [mine, team].sort()
+    );
+    expect((await y.context({})).included).toContain(other);
+  });
+
+  it("never loads a memory past its end date, with or without namespaces", async () => {
+    const y = make();
+    const ended = await seed(y, "user/u", "the old address", {
+      validTo: "2026-09-01T00:00:00.000Z",
+    });
+    await y.pin(ended);
+    const open = await seed(y, "user/u", "the new address", {
+      validTo: "2027-01-01T00:00:00.000Z",
+    });
+    for (const q of [{}, { namespace: "user" }, { namespace: ["user/u"] }, { text: "address" }])
+      expect((await y.context(q)).included).toEqual([open]);
+    expect((await y.recall({ text: "address" })).map((h) => h.memoryId)).toContain(ended);
+  });
+});
