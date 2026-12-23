@@ -144,6 +144,11 @@ Models and consolidation thresholds, under the `dream` key. See
 | `dream.thresholds.reflect` | object |  | Settings for the reflect pass |
 | `dream.thresholds.reflect.minEpisodes` | integer >= 2 | `3` | Episodes a subject needs before it is reflected on |
 | `dream.thresholds.reflect.flagAt` | number 0..1 | `0.7` | A verification question at or above this withholds the draft |
+| `dream.brief` | object |  | Settings for the brief pass |
+| `dream.brief.maxChars` | integer 500..20000 | `4000` | Size limit of a namespace's brief; a lower-ranked item gives way |
+| `dream.brief.qualifyImportance` | number 0..1 | `0.9` | A memory at or above this importance can make a rule by itself |
+| `dream.brief.qualifyTags` | array of string (max 64) | `[]` | A memory with one of these tags can make a rule by itself |
+| `dream.brief.flagAt` | number 0..1 | `0.7` | A check question at or above this leaves the item out |
 | `dream.occurrenceRetention` | string or null | `P90D` | How long the expire pass keeps memories tagged `occurrence`, as an ISO 8601 duration since their last change; `null` keeps them forever. Occurrences the newest reflection on their subject links to are always kept |
 | `dream.maxPairsPerRun` | integer >= 1 | `2000` | Cap on judged pairs per dream run |
 | `dream.candidatesPerMemory` | integer 1..20 | `5` | Nearest neighbours considered per memory |

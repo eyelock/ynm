@@ -24,7 +24,7 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 | [`client`](#ynm-client) | Install or inspect ynm in an agent client (claude-code, copilot-cli, opencode, pi, ynh) |
 | [`context`](#ynm-context) | Print the session-start memory block: pinned first, then ranked, within a token budget |
 | [`doctor`](#ynm-doctor) | Check configuration, mounts, refspecs and hooks |
-| [`dream`](#ynm-dream) | Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts. |
+| [`dream`](#ynm-dream) | Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts. |
 | [`export`](#ynm-export) | Export raw records as JSONL (the log, including history) |
 | [`forget`](#ynm-forget) | Tombstone a memory (history is kept) |
 | [`hook`](#ynm-hook) | Answer an agent client's hook: read its hook JSON on stdin, print the reply JSON on stdout (session-start, prompt, stop) |
@@ -164,7 +164,7 @@ ynm doctor
 
 ## ynm dream
 
-Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts.
+Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts.
 
 ```text
 ynm dream [flags]
@@ -172,7 +172,7 @@ ynm dream [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--passes <value>` | `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise`, repeatable |  | `["expire","promote","dedupe","contradict","reflect","normalise"]` | Passes to run |
+| `--passes <value>` | `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise` \| `brief`, repeatable |  | `["expire","promote","dedupe","contradict","reflect","normalise","brief"]` | Passes to run |
 | `--namespace <value>` | string |  |  | Restrict to a namespace prefix |
 | `--[no-]dry-run` | boolean |  | `false` | Report the candidates each pass would consider, calling no model |
 | `--[no-]judge` | boolean |  | `false` | With dryRun, judge the candidates and report what would change (calls the model) |

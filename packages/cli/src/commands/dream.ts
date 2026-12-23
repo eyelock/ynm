@@ -4,11 +4,11 @@ import { YnmCommand } from "../lib/base.js";
 import { flagsFromSchema, inputFromFlags } from "../lib/flags.js";
 
 /** Passes that ask the model; a dry run without --judge only counts their candidates. */
-const MODEL_PASSES = new Set(["promote", "dedupe", "contradict", "reflect"]);
+const MODEL_PASSES = new Set(["promote", "dedupe", "contradict", "reflect", "brief"]);
 
 export default class Dream extends YnmCommand {
   static override description =
-    "Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts.";
+    "Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts.";
   static override examples = [
     "<%= config.bin %> <%= command.id %>",
     "<%= config.bin %> <%= command.id %> --dry-run --json",

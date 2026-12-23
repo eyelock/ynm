@@ -88,6 +88,20 @@ export const VERIFY_QUESTIONS = {
   },
 } as const satisfies Record<string, Question>;
 
+/** The check of one brief item against its sources. */
+export const BRIEF_QUESTIONS = {
+  unsupported: {
+    type: "noul",
+    instructions:
+      "Does the `summary` make any claim that the `sources` do not support? A rule that generalises what the sources show is supported.",
+    criteria: {
+      true: "At least one claim is absent from or contradicted by the sources.",
+      false: "Every claim is grounded in the sources.",
+    },
+  },
+  wrongDate: VERIFY_QUESTIONS.wrongDate,
+} as const satisfies Record<string, Question>;
+
 export const WRITE_QUESTIONS = {
   importance: {
     type: "score",

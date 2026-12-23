@@ -71,6 +71,35 @@ export const DreamConfigSchema = z
       })
       .prefault({})
       .describe("Confidence bands per pass"),
+    brief: z
+      .object({
+        maxChars: z
+          .number()
+          .int()
+          .min(500)
+          .max(20_000)
+          .default(4000)
+          .describe("Size limit of a namespace's brief; a lower-ranked item gives way"),
+        qualifyImportance: z
+          .number()
+          .min(0)
+          .max(1)
+          .default(0.9)
+          .describe("A memory at or above this importance can make a rule by itself"),
+        qualifyTags: z
+          .array(z.string().min(1).max(64))
+          .default([])
+          .describe("A memory with one of these tags can make a rule by itself"),
+        flagAt: z
+          .number()
+          .min(0)
+          .max(1)
+          .default(0.7)
+          .describe("A check question at or above this leaves the item out"),
+      })
+      .strict()
+      .prefault({})
+      .describe("Settings for the brief pass"),
     occurrenceRetention: IsoDurationSchema.nullable()
       .default("P90D")
       .describe(

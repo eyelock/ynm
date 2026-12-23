@@ -38,12 +38,14 @@ recall query with a personal memory among its candidates, are not sent to it.
 | Recall (`rerank`) | the query, with the summary and content (up to 2000 characters) of the top candidates | only when every candidate is distributed | ynm keeps its own order |
 | Dream: promote, dedupe, contradict | each memory or pair judged: summary, content (up to 2000 characters), type, namespace, subject, update time | when every side is distributed | the judge built on your writer, else the heuristic |
 | Dream: reflect | the reflection and the episodes it was written from | when the episodes are distributed | the judge built on your writer, else the heuristic |
+| Dream: brief | each new or changed item and the memories it cites (up to 800 characters each) | when nothing the Writer was given is personal | the judge built on your writer, even with `hostedJudgePersonal` on |
 
 The replacement judges are uncalibrated, so for personal memory `dream` flags for review and does
-not merge or retire anything on a judgment.
+not merge or retire anything on a judgment. The brief's check is different: an uncalibrated judge can
+still leave an item out.
 
-The **writer** is separate and does see personal memory: in `dream` it receives the text it merges
-or reflects on, and the text it judges when it stands in for the hosted judge. The `claude` CLI
+The **writer** is separate and does see personal memory: in `dream` it receives the text it merges,
+reflects on or briefs, and the text it judges when it stands in for the hosted judge. The `claude` CLI
 sends that to Anthropic, and an `openai-compatible` writer sends it to whatever `openai.baseUrl`
 names. For no model calls on personal memory, set `"writer": "none"`.
 

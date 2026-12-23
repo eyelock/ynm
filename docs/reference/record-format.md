@@ -64,6 +64,22 @@ Validation rules beyond the types:
 A reader skips, and reports, any line that is not valid JSON or fails validation; a bad line is
 never fatal.
 
+## Brief data
+
+The `data` of a namespace's [brief](../explanation/dreaming.md#the-brief), named by
+`dataSchema: "ynm.brief/v1"`.
+
+<!-- gen:brief-fields -->
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `items` | array of object | yes |  |
+| `items[].text` | string (max 500) | yes | The rule or current fact, in one or two sentences |
+| `items[].kind` | `rule` \| `fact` | yes | A rule says what to do or what keeps happening; a fact says what is true now |
+| `items[].rank` | integer >= 1 | yes | 1 is the most important |
+| `items[].sources` | array of string | yes | memoryIds the item was drawn from |
+| `items[].validTo` | date-time |  | When it stops being true, if every source says |
+<!-- /gen:brief-fields -->
+
 ## Ops
 
 <!-- gen:ops -->

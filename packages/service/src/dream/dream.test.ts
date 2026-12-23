@@ -467,8 +467,8 @@ function uncalibrated(inner: Judge): Judge {
 
 const fixedWriter = (value: { summary: string; content: string }): Writer => ({
   name: "fake",
-  write: async <T>() => ({
-    value: value as T,
+  write: async <T>(req: { schemaName?: string }) => ({
+    value: (req.schemaName === "brief" ? { items: [] } : value) as T,
     model: "fake",
     usage: { inputTokens: 5, outputTokens: 5 },
   }),

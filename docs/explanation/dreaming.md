@@ -2,7 +2,8 @@
 
 Writing a memory is fast and dumb on purpose: ynm stores what the agent gives it. Tidying up
 happens later, in a separate step called dreaming, which merges duplicates, notices
-contradictions, turns episodes into lessons and throws away scratch state. This page explains the
+contradictions, turns episodes into lessons, keeps a short brief of each namespace and throws
+away scratch state. This page explains the
 passes, how a model's confidence decides what happens, and why the models that judge are kept
 apart from the models that write.
 
@@ -21,7 +22,7 @@ Dreaming only ever appends records: a `supersede`, an `annotate`, a `tombstone`.
 or deletes a line, so it is safe to run on any clone, its results merge with everyone else's,
 and every change it makes can be traced and undone.
 
-## The six passes
+## The seven passes
 
 A dream runs these in order over one namespace, or over everything:
 
@@ -46,6 +47,8 @@ A dream runs these in order over one namespace, or over everything:
    reflection on that subject. Occurrences count as episodes like any other.
 6. **Normalise.** Relative dates ("yesterday", "3 days ago") are rewritten as absolute ones,
    counted from when the memory was recorded. No model.
+7. **Brief.** The Writer keeps one short, ranked list of rules and current facts for each
+   namespace, from the memories it has not read yet. See [The brief](#the-brief).
 
 A dream keeps a memory's start and end dates (`validFrom`, `validTo`): a promoted copy and a
 normalised version carry them over. A merge of two duplicates keeps the widest span either one
@@ -54,6 +57,49 @@ none, and the same for the end, so a merge never ends a fact that one of the two
 
 Candidate pairs come from the index and are capped per run, so a dream over a large store costs
 a bounded number of judgments.
+
+## The brief
+
+A brief is what a new session needs from a namespace, condensed ahead of time: a ranked list of
+rules and current facts. It is one `reflective` memory per namespace, with the subject
+`brief:<namespace>`. Each dream that has something to add supersedes it. Its `data` holds the
+items (`dataSchema` `ynm.brief/v1`, [the brief's shape](../reference/record-format.md#brief-data)),
+and its content is the same list as text. Session namespaces get none.
+
+```bash
+ynm dream --passes brief
+ynm list --type reflective --json
+```
+
+The pass gives the Writer the brief as it stands and the memories it has not read, of every
+type, and the Writer answers with the new list, best first. It keeps its own mark of what it has
+read, so the first brief of a namespace is drawn from everything in it, including memories that
+other passes finished with long ago.
+
+- **Two sources make a rule.** A rule needs two memories that show the same thing. One is enough
+  when it is pinned, its `importance` is at least `dream.brief.qualifyImportance` (0.9), or it
+  has a tag listed in `dream.brief.qualifyTags`. A current fact needs one. The two are found
+  among the memories the Writer is shown together with the sources of the items it rewrites; a
+  memory that made no item is not read again.
+- **Every draft is checked.** Each new or changed item is checked against its sources for claims
+  they do not support and wrong dates. An item that fails is left out, its sources are flagged
+  for review, and any item it would have replaced stays.
+- **Personal stays personal.** A brief with any personal source is personal. A namespace other
+  than someone's own `user/<id>` that holds shared memory is a shared one, and its brief is made
+  from shared memory only. When anything personal is involved, the check never goes to a hosted
+  judge, even with `dream.hostedJudgePersonal` on: the Writer's model does it.
+- **It has a size.** The text stays within `dream.brief.maxChars` (4000 characters). A new item
+  in a full brief merges with a lower-ranked one, or takes its place.
+- **It follows its sources.** An item whose sources all state an end (`validTo`) ends with the
+  last of them, and is dropped after it. A source merged or promoted into another memory is
+  followed there. An item whose sources were all forgotten is dropped at the next dream.
+- **A failure changes nothing.** If the Writer, the check or the write fails, the last brief
+  stands, and the memories stay unread and undreamed for the next run.
+
+The pass forgets no memory. The only thing it tombstones is a brief that another replaces, for
+example when a personal source makes a shared brief personal. Without a Writer it writes no
+items. The other passes leave briefs alone, and occurrences a brief cites are kept past their
+retention window, like a reflection's evidence.
 
 ## Occurrences
 
@@ -133,7 +179,8 @@ The mark is an ordinary `annotate` record, so it syncs like any other and every 
 instance of a hosted store agrees on what has been dreamed. It does not change `updatedAt`, so
 it neither extends a working memory's TTL nor moves a memory up a newest-first list. Only a full
 run marks: a run limited with `--passes` or `--namespace` judges only fresh memories but leaves
-them fresh, because it has not run every pass over them.
+them fresh, because it has not run every pass over them. The [brief](#the-brief) keeps a mark of
+its own, set by any run that writes it.
 
 ## Bands: act, review, ignore
 
@@ -181,7 +228,7 @@ judge checking it first. Reflection is the clearest case: the Writer drafts, the
 against the sources, and doubt withholds the draft.
 
 Each pass says what it does when a model is missing. Without a Writer, dedupe links instead of
-merging text and reflect is skipped. Without a calibrated Judge, nothing is acted on that needs
+merging text, reflect is skipped and the brief gets no new items. Without a calibrated Judge, nothing is acted on that needs
 one, and the report says the pass fell back.
 
 ## Judgments are kept
