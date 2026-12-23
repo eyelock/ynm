@@ -179,6 +179,26 @@ describe("brief pass", () => {
     expect(report.passes.brief?.candidates).toBe(0);
   });
 
+  it("writes no new version, and reports no change, when the writer keeps every item", async () => {
+    const writer = new FakeWriter(ruleFromAll("Run the gate before tagging."));
+    const { run, add, briefs } = make(writer);
+    await add("one");
+    await add("two");
+    await run();
+    const [first] = await briefs();
+
+    writer.draft = (s) => s.items.map((i) => ({ keep: i.id }));
+    await add("three");
+    for (const dryRun of [true, false]) {
+      const report = await run({ passes: ["brief"], dryRun, judge: dryRun });
+      expect(report.passes.brief?.changed).toEqual([]);
+    }
+    expect((await briefs())[0]?.current.id).toBe(first?.current.id);
+    // Read all the same, so the next run does not read it again.
+    await run();
+    expect(writer.asked).toHaveLength(3);
+  });
+
   it("needs two sources for a rule, unless one is pinned, important or tagged", async () => {
     const writer = new FakeWriter((s) =>
       s.memories.map((m) => ({ text: `rule of ${m.content}`, kind: "rule", sources: [m.id] }))

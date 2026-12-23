@@ -266,6 +266,7 @@ async function briefNamespace(
       if (orphaned.has(m.memoryId) && m.briefed)
         await ctx.ynm.annotate({ memoryId: m.memoryId, data: { briefed: "" } });
   const rejected: Array<{ sources: string[]; data: Record<string, unknown> }> = [];
+  let changes = false;
   try {
     for (let at = 0; at < reading.length; at += BRIEF_BATCH) {
       items = await revise(ctx, r, items, reading.slice(at, at + BRIEF_BATCH), {
@@ -276,7 +277,8 @@ async function briefNamespace(
       });
     }
     items = trim(items, config.maxChars);
-    if (!ctx.dryRun)
+    changes = briefChanges(level, items, current, briefs, reading);
+    if (changes && !ctx.dryRun)
       await writeBrief(ctx, namespace, { level, store }, items, current, briefs, reading);
   } catch (e) {
     r.notes.push(
@@ -297,7 +299,7 @@ async function briefNamespace(
   r.notes.push(
     `brief ${namespace}${store ? ` in ${store}` : ""}: ${items.length} items, ${items.filter((i) => !texts.has(i.text)).length} added, ${before.filter((i) => !kept.has(i.text)).length} dropped`
   );
-  if (!r.changed.includes(namespace)) r.changed.push(namespace);
+  if (changes && !r.changed.includes(namespace)) r.changed.push(namespace);
   r.flagged.push(...new Set(rejected.flatMap((x) => x.sources)));
   if (ctx.dryRun) return;
   for (const { sources, data } of rejected)
@@ -427,6 +429,25 @@ async function revise(
   return trim(out, config.maxChars);
 }
 
+const briefData = (items: Item[]): Brief => ({
+  items: items.map((i, n) => ({ ...i, rank: n + 1 })),
+});
+
+/** Whether writing `items` would add, supersede or retire a brief. */
+function briefChanges(
+  level: Level,
+  items: Item[],
+  current: MemoryWithMount | undefined,
+  briefs: MemoryWithMount[],
+  read: MemoryWithMount[]
+): boolean {
+  if (!current) return read.length > 0;
+  if (current.level !== level || briefs.some((b) => b.memoryId !== current.memoryId)) return true;
+  // Both sides go through the schema, so they list their keys in the same order.
+  const text = (data: unknown) => JSON.stringify(BriefSchema.safeParse(data).data);
+  return text(current.current.data) !== text(briefData(items));
+}
+
 async function writeBrief(
   ctx: DreamContext,
   namespace: string,
@@ -438,7 +459,7 @@ async function writeBrief(
 ): Promise<void> {
   // Written even with no items once memories were read, so the next dream does not read them again.
   if (!current && !read.length) return;
-  const data: Brief = { items: items.map((i, n) => ({ ...i, rank: n + 1 })) };
+  const data = briefData(items);
   const fields = {
     content: renderBrief(items),
     summary: `Brief of ${namespace}`.slice(0, 280),
@@ -449,7 +470,7 @@ async function writeBrief(
   let written: string;
   if (current && current.level === level) {
     written = current.memoryId;
-    if (JSON.stringify(BriefSchema.safeParse(current.current.data).data) !== JSON.stringify(data))
+    if (briefChanges(level, items, current, [], read))
       await ctx.ynm.supersede({ memoryId: written, ...fields });
   } else {
     // A personal brief goes where the newest personal memory it was made from lives.
