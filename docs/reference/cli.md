@@ -61,6 +61,7 @@ ynm annotate [flags]
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `--memory-id <value>` | string | yes |  | Memory to annotate |
+| `--mount <value>` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 | `--tags <value>` | string (max 64), repeatable |  |  | Tags to add (repeat the flag or separate with commas) |
 | `--links <value>` | JSON array |  |  | Links to add |
 | `--importance <value>` | number 0..1 |  |  | New importance |
@@ -228,6 +229,7 @@ ynm forget [flags]
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `--memory-id <value>` | string | yes |  | Memory to tombstone |
+| `--mount <value>` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 | `--reason <value>` | string (max 1000) |  |  | Why |
 | `--session <value>` | string |  |  | Session id for provenance |
 
@@ -728,6 +730,7 @@ ynm supersede [flags]
 | `--source <value>` | string |  |  | Source reference for provenance |
 | `--links <value>` | JSON array |  | `[]` | Typed links to other memories |
 | `--memory-id <value>` | string | yes |  | Memory to supersede |
+| `--mount <value>` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 
 Common flags: `--json`, `--cwd`.
 

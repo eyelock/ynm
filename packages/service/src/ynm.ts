@@ -66,7 +66,7 @@ import type { FreshnessReport, IndexManager } from "./indexing.js";
 import { judgeFor } from "./judge-gate.js";
 import type { Mount } from "./mounts.js";
 import { findRedactions, RedactionError } from "./redaction.js";
-import { type RemoteStore, RemoteToolError } from "./remote/store.js";
+import type { RemoteStore } from "./remote/store.js";
 
 export interface YnmOptions {
   mounts: Mount[];
@@ -854,24 +854,38 @@ export class Ynm {
   }
 
   /**
-   * An edit (supersede, annotate, forget) of a memory no local mount holds goes to the remotes,
-   * in order, until one has it.
+   * The hosted store an edit (supersede, annotate, forget) goes to, or undefined for a memory a
+   * local mount holds. Only the store the caller named is sent anything: an id this machine does
+   * not hold may be a personal memory from elsewhere or a typing slip, so it is never tried on
+   * the hosted stores in turn.
    */
-  private async editRemote(
-    memoryId: string,
-    tool: string,
-    args: Record<string, unknown>
-  ): Promise<WriteResult> {
-    this.guard("distributed", [JSON.stringify(args)]);
-    for (const remote of this.remotes) {
-      try {
-        return await this.onRemote(remote, tool, args);
-      } catch (err) {
-        if (err instanceof RemoteToolError && /unknown memory/.test(err.message)) continue;
-        throw err;
-      }
+  private async editTarget(memoryId: string, mount?: string): Promise<RemoteStore | undefined> {
+    this.requireMount(mount);
+    const local = await this.find(memoryId);
+    if (local) {
+      if (mount && mount !== local.mount)
+        throw new Error(`memory ${memoryId} is in mount ${local.mount}, not ${mount}`);
+      return;
     }
-    throw new Error(`unknown memory ${memoryId}`);
+    const remote = this.remotes.find((r) => r.id === mount);
+    if (remote) return remote;
+    const hosted = this.remotes.map((r) => r.id).join(", ");
+    throw new Error(
+      mount || !hosted
+        ? `unknown memory ${memoryId}`
+        : `unknown memory ${memoryId} in the local mounts; to edit one in a hosted store, name its mount (${hosted})`
+    );
+  }
+
+  /** An edit on a hosted store. `mount` is this machine's name for it, so it is not sent. */
+  private async editRemote(
+    remote: RemoteStore,
+    tool: string,
+    input: Record<string, unknown> & { mount?: string }
+  ): Promise<WriteResult> {
+    const { mount: _, ...args } = input;
+    this.guard("distributed", [JSON.stringify(args)]);
+    return this.onRemote(remote, tool, args);
   }
 
   /** The distributed mount that keeps the people document, when its provider can. */
@@ -1029,8 +1043,8 @@ export class Ynm {
 
   async supersede(raw: SupersedeInput | Record<string, unknown>): Promise<WriteResult> {
     const input = SupersedeInputSchema.parse(raw);
-    if (this.remotes.length && !(await this.find(input.memoryId)))
-      return this.editRemote(input.memoryId, "memory_supersede", input);
+    const remote = await this.editTarget(input.memoryId, input.mount);
+    if (remote) return this.editRemote(remote, "memory_supersede", input);
     const prior = await this.existing(input.memoryId);
     const mount = this.mount(prior.mount);
     this.guard(prior.level, Ynm.recordTexts({ ...input, subject: input.subject ?? undefined }));
@@ -1058,8 +1072,8 @@ export class Ynm {
 
   async annotate(raw: AnnotateInput | Record<string, unknown>): Promise<WriteResult> {
     const input = AnnotateInputSchema.parse(raw);
-    if (this.remotes.length && !(await this.find(input.memoryId)))
-      return this.editRemote(input.memoryId, "memory_annotate", input);
+    const remote = await this.editTarget(input.memoryId, input.mount);
+    if (remote) return this.editRemote(remote, "memory_annotate", input);
     const prior = await this.existing(input.memoryId);
     const record = this.stamp({
       memoryId: prior.memoryId,
@@ -1082,8 +1096,8 @@ export class Ynm {
 
   async forget(raw: ForgetInput | Record<string, unknown>): Promise<WriteResult> {
     const input = ForgetInputSchema.parse(raw);
-    if (this.remotes.length && !(await this.find(input.memoryId)))
-      return this.editRemote(input.memoryId, "memory_forget", input);
+    const remote = await this.editTarget(input.memoryId, input.mount);
+    if (remote) return this.editRemote(remote, "memory_forget", input);
     const prior = await this.existing(input.memoryId);
     const record = this.stamp({
       memoryId: prior.memoryId,

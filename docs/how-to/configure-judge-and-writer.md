@@ -85,7 +85,7 @@ set) or an untracked `.ynm/config.local.json` (your clone). Only set what you ch
 ```
 
 Pin `model` to a version for reproducible numbers. `apiKeyEnv` (default `TYPESAFE_API_KEY`) names
-the variable to read.
+the variable to read. A committed file cannot set `judge` or `apiKeyEnv`.
 
 ### The claude CLI as the writer
 

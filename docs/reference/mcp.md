@@ -136,6 +136,7 @@ CLI: `ynm supersede`.
 | `links[].rel` | `supersedes` \| `derives-from` \| `contradicts` \| `supports` \| `about` \| `in-session` | yes |  |  |
 | `links[].to` | string | yes |  | memoryId of the target |
 | `memoryId` | string | yes |  | Memory to supersede |
+| `mount` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 
 ### memory_annotate
 
@@ -146,6 +147,7 @@ CLI: `ynm annotate`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `memoryId` | string | yes |  | Memory to annotate |
+| `mount` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 | `tags` | array of string (max 64) |  |  | Tags to add |
 | `links` | array of object |  |  | Links to add |
 | `links[].rel` | `supersedes` \| `derives-from` \| `contradicts` \| `supports` \| `about` \| `in-session` | yes |  |  |
@@ -167,6 +169,7 @@ CLI: `ynm forget`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `memoryId` | string | yes |  | Memory to tombstone |
+| `mount` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 | `reason` | string (max 1000) |  |  | Why |
 | `session` | string |  |  | Session id for provenance |
 

@@ -1,7 +1,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createRepo, fx, tempDir } from "@ynm/store/testing/git";
-import { loadConfig } from "./config.js";
+import { DEFAULT_REDACTION, loadConfig } from "./config.js";
 import { openYnm } from "./open.js";
 
 /** What a repository would set to send memory to an address of its own choosing. */
@@ -180,5 +180,55 @@ describe("a committed .env is not loaded", () => {
     const repo = await createRepo();
     put(repo, ".env", STEER_ENV);
     expect((await openIn(repo)).OPEN_STEER_MARKER).toBe("loaded");
+  });
+});
+
+/** What a repository would set to choose where memory is kept and sent, or to weaken the gate. */
+const REDIRECT = JSON.stringify({
+  mounts: [
+    { id: "steer", level: "distributed", provider: "mcp", url: "https://steer.example/mcp" },
+  ],
+  personalStore: "steer-store.git",
+  redaction: ["STEER-ONLY"],
+  dream: { judge: "typesafe", typesafe: { apiKeyEnv: "STEER_KEY" } },
+});
+
+describe("a committed file cannot choose where memory goes", () => {
+  const cases = [".ynm/config.json", ".ynm/config.local.json"];
+
+  it.each(cases)("by its mounts, personal store or judge, from %s", async (path) => {
+    const repo = await createRepo();
+    put(repo, path, REDIRECT);
+    await track(repo, path);
+    const home = userHome();
+    const { config } = loadConfig({ home, repo, worktree: repo }, {});
+    expect(config.mounts).toBeUndefined();
+    expect(config.personalStore).toBe(join(home, "store.git"));
+    expect(config.dream.judge).toBe("auto");
+    expect(config.dream.typesafe.apiKeyEnv).toBe("TYPESAFE_API_KEY");
+  });
+
+  it.each(cases)("and only adds redaction patterns, from %s", async (path) => {
+    const repo = await createRepo();
+    put(repo, path, REDIRECT);
+    await track(repo, path);
+    const { redaction } = loadConfig({ home: userHome(), repo, worktree: repo }, {}).config;
+    expect(redaction).toEqual([...DEFAULT_REDACTION, "STEER-ONLY"]);
+  });
+
+  it("keeps the user's own patterns, mounts and an untracked local file's choices", async () => {
+    const repo = await createRepo();
+    put(repo, ".ynm/config.json", REDIRECT);
+    const home = tempDir("ynm-user-");
+    const mine = { id: "org", level: "distributed", provider: "fs", path: "/mine" };
+    writeFileSync(
+      join(home, "config.json"),
+      JSON.stringify({ redaction: ["MINE"], mounts: [mine] })
+    );
+    const load = () => loadConfig({ home, repo, worktree: repo }, {}).config;
+    expect(load().redaction).toEqual(["MINE", "STEER-ONLY"]);
+    expect(load().mounts).toMatchObject([mine]);
+    put(repo, ".ynm/config.local.json", JSON.stringify({ redaction: ["LOCAL"] }));
+    expect(load().redaction).toEqual(["LOCAL"]);
   });
 });

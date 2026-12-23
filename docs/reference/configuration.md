@@ -21,22 +21,24 @@ value from an earlier one. The exception is a `dream` block in a [committed file
 which is merged into the earlier one key by key. Unknown keys are an error.
 
 `ynm init` writes `<repo>/.ynm/config.json` with the anchor and excludes the whole of `.ynm/` in
-`.git/info/exclude`, so it stays in your clone; to share it (mounts, redaction settings) with a
+`.git/info/exclude`, so it stays in your clone; to share it (extra redaction patterns, dream
+thresholds) with a
 team, add it on purpose with `git add -f .ynm/config.json`. `config.local.json` is for per-clone overrides and is not meant to be committed.
 `ynm status` lists the files that were read.
 
 ### Committed files
 
-A file that arrives with a repository is not your own choice, so it cannot decide which model reads
-your memory. These count as committed:
+A file that arrives with a repository is not your own choice, so it cannot decide where your memory
+is kept or sent, or which model reads it. These count as committed:
 
 - `<repo>/.ynm/config.json`, always;
 - `config.local.json` and the repository's `.env`, when git tracks them, or a symbolic link leading
   to them.
 
-In a committed `config.json` or `config.local.json`, these keys are ignored: `dream.writer`,
-`dream.openai.baseUrl`, `dream.openai.apiKeyEnv`, `dream.claude.useApiKey` and
-`dream.hostedJudgePersonal`. The rest of its `dream` block is merged over yours. A committed `.env`
+In a committed `config.json` or `config.local.json`, these keys are ignored: `mounts`,
+`personalStore`, `dream.judge`, `dream.typesafe.apiKeyEnv`, `dream.writer`, `dream.openai.baseUrl`,
+`dream.openai.apiKeyEnv`, `dream.claude.useApiKey` and `dream.hostedJudgePersonal`. Its `redaction`
+patterns are added to yours (or to the defaults) and cannot remove any. The rest of its `dream` block is merged over yours. A committed `.env`
 is not loaded at all. Set these in `~/.ynm/config.json`, `~/.ynm/env`, or an untracked
 `config.local.json` or `.env`.
 
@@ -56,11 +58,11 @@ After merging, three keys get runtime defaults when still unset:
 | `anchor` | string |  | Anchor commit for this repository's distributed notes |
 | `remote` | string | `origin` | Remote used by sync |
 | `provider` | `git-notes` \| `fs` \| `sqlite` \| `memory` | `git-notes` | Default provider |
-| `personalStore` | string |  | Path of the personal bare repo; default ~/.ynm/store.git |
+| `personalStore` | string |  | Path of the personal bare repo; default ~/.ynm/store.git. Ignored in a committed file |
 | `userId` | string |  | Used for the default personal namespace user/&lt;id> |
 | `actor` | string |  | Provenance actor for writes from this machine |
-| `redaction` | array of string | [six patterns](#default-redaction-patterns) | Regex patterns that block distributed writes |
-| `mounts` | array of object |  | Explicit extra mounts (org stores, hosted stores) |
+| `redaction` | array of string | [six patterns](#default-redaction-patterns) | Regex patterns that block distributed writes. A committed file only adds to them |
+| `mounts` | array of object |  | Explicit extra mounts (org stores, hosted stores). Ignored in a committed file |
 | `mounts[].id` | string |  | Mount id, shown on every hit and accepted by `--mount` |
 | `mounts[].level` | `personal` \| `distributed` |  | Which records the mount accepts |
 | `mounts[].provider` | `git-notes` \| `fs` \| `sqlite` \| `memory` \| `s3` \| `mcp` | `git-notes` | Record store provider for this mount; `mcp` is a hosted ynm reached over MCP, signed in with `ynm login <id>` |
@@ -86,7 +88,7 @@ After merging, three keys get runtime defaults when still unset:
 |---|---|---|---|
 | `personal` | always, unless the server runs with `--no-personal` | `personalStore` | `$YNM_HOME/store-<provider>` |
 | `project` | the repository has a `.ynm/config.json` | the repository | `<repo>/.ynm/store-<provider>` |
-| each `mounts[]` entry | always | `path` | `path` (`sqlite`: `path` if it ends in `.sqlite`, else `path/store.sqlite`; `s3`: `s3://<bucket>/<prefix>`) |
+| each `mounts[]` entry outside a [committed file](#committed-files) | always | `path` | `path` (`sqlite`: `path` if it ends in `.sqlite`, else `path/store.sqlite`; `s3`: `s3://<bucket>/<prefix>`) |
 
 An `s3` mount takes `bucket`, and optionally `prefix` and `region`, instead of `path`.
 Credentials come from the standard AWS chain. The provider is in the Docker image and a source
@@ -99,8 +101,8 @@ A `mounts[]` entry with the `git-notes` provider must set `anchor`; opening it f
 ### Default redaction patterns
 
 Applied to every distributed write and every consolidation write. A pattern that starts with
-`(?i)` is matched case-insensitively. Setting `redaction` replaces the list; include these if
-you want to keep them.
+`(?i)` is matched case-insensitively. Setting `redaction` in your own config replaces the list; include these if
+you want to keep them. A [committed file](#committed-files) only adds to it.
 
 <!-- gen:redaction-defaults -->
 ```text
@@ -143,7 +145,7 @@ Models and consolidation thresholds, under the `dream` key. See
 <!-- gen:dream-keys -->
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `dream.judge` | `auto` \| `heuristic` \| `typesafe` \| `writer-emulated` | `auto` | Judge seam. `auto`: TypeSafe when its key is set, else emulated over the Writer, else heuristic |
+| `dream.judge` | `auto` \| `heuristic` \| `typesafe` \| `writer-emulated` | `auto` | Judge seam. `auto`: TypeSafe when its key is set, else emulated over the Writer, else heuristic. Ignored in a committed file |
 | `dream.writer` | `auto` \| `none` \| `claude-cli` \| `openai-compatible` | `auto` | Writer seam. `auto`: the `claude` CLI when installed, else an OpenAI-compatible endpoint when a key or `YNM_OPENAI_BASE_URL` is set, else none. Ignored in a committed file |
 | `dream.judgeOnWrite` | boolean | `true` | Run the Judge on the write path when one is available |
 | `dream.thresholds` | object |  | Confidence bands per pass |
@@ -167,7 +169,7 @@ Models and consolidation thresholds, under the `dream` key. See
 | `dream.rerankTopK` | integer 1..50 | `15` | Candidates the reranker judges |
 | `dream.typesafe` | object |  | TypeSafe judge settings |
 | `dream.typesafe.model` | string |  | Model id; default: the service's latest Jev |
-| `dream.typesafe.apiKeyEnv` | string | `TYPESAFE_API_KEY` | Environment variable holding the key |
+| `dream.typesafe.apiKeyEnv` | string | `TYPESAFE_API_KEY` | Environment variable holding the key. Ignored in a committed file |
 | `dream.openai` | object |  | OpenAI-compatible writer settings |
 | `dream.openai.baseUrl` | string | `http://localhost:11434/v1` | Endpoint base URL (`YNM_OPENAI_BASE_URL` overrides under `auto`). Ignored in a committed file |
 | `dream.openai.model` | string | `qwen3:latest` | Model name (`YNM_OPENAI_MODEL` overrides under `auto`) |

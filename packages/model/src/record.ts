@@ -255,6 +255,15 @@ export const RememberInputSchema = RememberFieldsSchema.overwrite((r) =>
 );
 export type RememberInput = z.infer<typeof RememberInputSchema>;
 
+/** Where an edit goes; required for a memory only a hosted store holds. */
+const EditMountSchema = z
+  .string()
+  .min(1)
+  .optional()
+  .describe(
+    "Mount that holds the memory, as recall shows it; required for a memory in a hosted store"
+  );
+
 export const SupersedeInputSchema = RememberFieldsSchema.pick({
   content: true,
   summary: true,
@@ -270,13 +279,14 @@ export const SupersedeInputSchema = RememberFieldsSchema.pick({
   source: true,
   links: true,
 })
-  .extend({ memoryId: UlidSchema.describe("Memory to supersede") })
+  .extend({ memoryId: UlidSchema.describe("Memory to supersede"), mount: EditMountSchema })
   .strict();
 export type SupersedeInput = z.infer<typeof SupersedeInputSchema>;
 
 export const AnnotateInputSchema = z
   .object({
     memoryId: UlidSchema.describe("Memory to annotate"),
+    mount: EditMountSchema,
     tags: z.array(z.string().min(1).max(64)).optional().describe("Tags to add"),
     links: z.array(LinkSchema).optional().describe("Links to add"),
     importance: UnitSchema.optional().describe("New importance"),
@@ -293,6 +303,7 @@ export type AnnotateInput = z.infer<typeof AnnotateInputSchema>;
 export const ForgetInputSchema = z
   .object({
     memoryId: UlidSchema.describe("Memory to tombstone"),
+    mount: EditMountSchema,
     reason: z.string().max(1000).optional().describe("Why"),
     session: z.string().optional().describe("Session id for provenance"),
   })

@@ -28,7 +28,7 @@ export const DreamConfigSchema = z
       .enum(["auto", "heuristic", "typesafe", "writer-emulated"])
       .default("auto")
       .describe(
-        "Judge seam. `auto`: TypeSafe when its key is set, else emulated over the Writer, else heuristic"
+        "Judge seam. `auto`: TypeSafe when its key is set, else emulated over the Writer, else heuristic. Ignored in a committed file"
       ),
     writer: z
       .enum(["auto", "none", "claude-cli", "openai-compatible"])
@@ -112,7 +112,7 @@ export const DreamConfigSchema = z
         apiKeyEnv: z
           .string()
           .default("TYPESAFE_API_KEY")
-          .describe("Environment variable holding the key"),
+          .describe("Environment variable holding the key. Ignored in a committed file"),
       })
       .prefault({})
       .describe("TypeSafe judge settings"),

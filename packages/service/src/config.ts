@@ -105,17 +105,19 @@ export const YnmConfigSchema = z
     personalStore: z
       .string()
       .optional()
-      .describe("Path of the personal bare repo; default ~/.ynm/store.git"),
+      .describe(
+        "Path of the personal bare repo; default ~/.ynm/store.git. Ignored in a committed file"
+      ),
     userId: z.string().optional().describe("Used for the default personal namespace user/<id>"),
     actor: z.string().optional().describe("Provenance actor for writes from this machine"),
     redaction: z
       .array(z.string())
       .default(DEFAULT_REDACTION)
-      .describe("Regex patterns that block distributed writes"),
+      .describe("Regex patterns that block distributed writes. A committed file only adds to them"),
     mounts: z
       .array(MountConfigSchema)
       .optional()
-      .describe("Explicit extra mounts (org stores, hosted stores)"),
+      .describe("Explicit extra mounts (org stores, hosted stores). Ignored in a committed file"),
     hooks: z.boolean().default(true).describe("Install git hooks on init"),
     index: z.enum(["sqlite-fts", "memory"]).default("sqlite-fts").describe("Index implementation"),
     dream: DreamConfigSchema.prefault({}).describe("Judge, Writer and consolidation thresholds"),
@@ -147,11 +149,16 @@ function readJson(file: string): Record<string, unknown> | null {
   return parsed as Record<string, unknown>;
 }
 
+/** Keys a committed file may not set: they choose where memory is kept and sent. */
+const USER_ONLY_KEYS = ["mounts", "personalStore"] as const;
+
 /**
  * The `dream` keys a committed file may not set: they choose who reads the memory a dream sends
- * (the writer, its address and key, and whether a hosted judge sees personal memory).
+ * (the judge, the writer, their address and key, and whether a hosted judge sees personal memory).
  */
 const USER_ONLY_DREAM_KEYS = [
+  ["judge"],
+  ["typesafe", "apiKeyEnv"],
   ["writer"],
   ["openai", "baseUrl"],
   ["openai", "apiKeyEnv"],
@@ -176,23 +183,30 @@ function overlay(
 }
 
 /**
- * A committed file's layer, made safe to merge: its user-only `dream` keys are dropped, and the
- * rest of its `dream` block goes on top of the earlier one instead of replacing it, which would
- * undo the user's own choice of writer by leaving it out.
+ * A committed file's layer, made safe to merge: its user-only keys are dropped, its redaction
+ * patterns are added to the earlier ones instead of replacing them, and the rest of its `dream`
+ * block goes on top of the earlier one, so leaving a key out does not undo the user's choice.
  */
 function fromCommittedFile(
   layer: Record<string, unknown>,
   earlier: Record<string, unknown>
 ): Record<string, unknown> {
-  const dream = layer.dream;
+  const safe = { ...layer };
+  for (const key of USER_ONLY_KEYS) delete safe[key];
+  // Anything but a list is left for the schema to refuse.
+  if (Array.isArray(safe.redaction)) {
+    const kept = Array.isArray(earlier.redaction) ? earlier.redaction : DEFAULT_REDACTION;
+    safe.redaction = [...new Set([...kept, ...safe.redaction])];
+  }
+  const dream = safe.dream;
   // Anything else is not a dream block: leave it for the schema to refuse.
-  if (!isObject(dream)) return layer;
+  if (!isObject(dream)) return safe;
   for (const path of USER_ONLY_DREAM_KEYS) {
     const [first, second] = path;
     if (second === undefined) delete dream[first];
     else if (isObject(dream[first])) delete (dream[first] as Record<string, unknown>)[second];
   }
-  return { ...layer, dream: overlay(isObject(earlier.dream) ? earlier.dream : {}, dream) };
+  return { ...safe, dream: overlay(isObject(earlier.dream) ? earlier.dream : {}, dream) };
 }
 
 export function ynmHome(env: NodeJS.ProcessEnv = process.env): string {
