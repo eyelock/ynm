@@ -1,4 +1,4 @@
-import type { ConsolidateInput, DreamConfig } from "@ynm/model";
+import type { ConsolidateInput, DreamConfig, Level } from "@ynm/model";
 import { ConsolidateInputSchema } from "@ynm/model";
 import type { Judge, Writer } from "@ynm/models";
 import {
@@ -16,6 +16,7 @@ import {
   METRIC_YNM_DREAM_PASS_DURATION,
   withSpan,
 } from "@ynm/telemetry";
+import { judgeFor } from "../judge-gate.js";
 import type { MemoryWithMount, Ynm } from "../ynm.js";
 import { contradict, dedupe, expire, normalise, promote, reflect, retain } from "./passes.js";
 import {
@@ -94,7 +95,10 @@ function passSpan(name: string, fn: () => Promise<PassReport>): Promise<PassRepo
 
 async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promise<DreamReport> {
   const before = await ynm.list({ namespace: input.namespace, includeTombstoned: false });
-  const versionOf = (m: MemoryWithMount) => dreamVersion(m, opts.judge.name);
+  const judgeOf = (level: Level) => judgeFor(opts, opts.config, [level]);
+  const described = ({ name, calibrated }: Judge) => ({ name, calibrated });
+  // By the judge that sees the memory, so one that changes for its level sees it afresh.
+  const versionOf = (m: MemoryWithMount) => dreamVersion(m, judgeOf(m.level).name);
   const fresh = new Map(
     before.filter((m) => m.dreamed !== versionOf(m)).map((m) => [m.memoryId, versionOf(m)])
   );
@@ -111,6 +115,7 @@ async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promi
     namespace: input.namespace,
     maxPairs: input.maxPairs ?? opts.config.maxPairsPerRun,
     pairsJudged: { n: 0 },
+    unbilled: { inputTokens: 0 },
     fresh: new Set(fresh.keys()),
     deferred: new Set(),
     order: workingOrder(before),
@@ -118,7 +123,11 @@ async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promi
   const report: DreamReport = {
     dryRun: input.dryRun,
     judged: ctx.judging,
-    judge: { name: opts.judge.name, calibrated: opts.judge.calibrated },
+    judge: described(opts.judge),
+    judges: {
+      personal: described(judgeOf("personal")),
+      distributed: described(judgeOf("distributed")),
+    },
     writer: opts.writer.name,
     passes: {},
     fresh: fresh.size,
@@ -164,7 +173,9 @@ async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promi
   if (!input.dryRun && full)
     report.dreamed = await markDreamed(ynm, input.namespace, fresh, ctx.deferred, versionOf);
   report.estimatedCostUsd =
-    ctx.judging && opts.judge.calibrated ? report.usage.inputTokens * JEV_USD_PER_INPUT_TOKEN : 0;
+    ctx.judging && opts.judge.calibrated
+      ? (report.usage.inputTokens - ctx.unbilled.inputTokens) * JEV_USD_PER_INPUT_TOKEN
+      : 0;
   return report;
 }
 

@@ -19,6 +19,7 @@ const key = (a: string, b: string) => [a, b].sort().join(":");
 class OracleJudge implements Judge {
   readonly name = "oracle";
   readonly calibrated = false;
+  readonly hosted = false;
   constructor(
     private readonly idOf: Map<string, string>,
     private readonly duplicates: Set<string>

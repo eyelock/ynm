@@ -42,6 +42,11 @@ export interface JudgeLimits {
 export interface Judge {
   readonly name: string;
   readonly calibrated: boolean;
+  /**
+   * True when what it is given leaves for a hosted judging service. Personal memory is kept from
+   * such a judge unless the user allows it.
+   */
+  readonly hosted: boolean;
   judge<Q extends Record<string, Question>>(state: JsonValue, questions: Q): Promise<Judgment<Q>>;
   limits(): JudgeLimits;
 }

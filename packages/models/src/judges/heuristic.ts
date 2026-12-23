@@ -53,6 +53,7 @@ function field(state: JsonValue, key: string): unknown {
 export class HeuristicJudge implements Judge {
   readonly name = "heuristic";
   readonly calibrated = false;
+  readonly hosted = false;
 
   limits(): JudgeLimits {
     return { stateTokens: 1_000_000, requestTokens: 1_000_000, maxChoices: 255 };

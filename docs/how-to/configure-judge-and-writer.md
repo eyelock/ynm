@@ -20,11 +20,43 @@ With `judge` and `writer` both `auto`, ynm picks the first that is available:
    generation falls back to a non-generative path.
 
 An uncalibrated judge, the heuristic and the writer-emulated one, can flag memories for review but
-is never allowed to act. To see what was resolved, look at `full.judge` and `full.writer` in
-`ynm dream --dry-run --json`, which makes no model call.
+is never allowed to act. To see what was resolved, look at `full.judge`, `full.judges` and
+`full.writer` in `ynm dream --dry-run --json`, which makes no model call. `full.judge` is the
+configured judge; `full.judges` names the one that personal and distributed memories each go to.
 
 Set `YNM_NO_CLAUDE_CLI=1` to stop ynm probing for the `claude` CLI, which pins you to the no-model
 behaviour unless a key is set.
+
+## What is sent, when and to whom
+
+TypeSafe is a **hosted judge**. It only ever sees distributed memory. A personal memory, and a
+recall query with a personal memory among its candidates, are not sent to it.
+
+| When | Sent | To the hosted judge | For personal memory instead |
+|---|---|---|---|
+| Write (`judgeOnWrite`) | type, summary and content (up to 4000 characters) | distributed memories only | not judged: no secret check, and it keeps the importance you gave |
+| Recall (`rerank`) | the query, with the summary and content (up to 2000 characters) of the top candidates | only when every candidate is distributed | ynm keeps its own order |
+| Dream: promote, dedupe, contradict | each memory or pair judged: summary, content (up to 2000 characters), type, namespace, subject, update time | when every side is distributed | the judge built on your writer, else the heuristic |
+| Dream: reflect | the reflection and the episodes it was written from | when the episodes are distributed | the judge built on your writer, else the heuristic |
+
+The replacement judges are uncalibrated, so for personal memory `dream` flags for review and does
+not merge or retire anything on a judgment.
+
+The **writer** is separate and does see personal memory: in `dream` it receives the text it merges
+or reflects on, and the text it judges when it stands in for the hosted judge. The `claude` CLI
+sends that to Anthropic, and an `openai-compatible` writer sends it to whatever `openai.baseUrl`
+names. For no model calls on personal memory, set `"writer": "none"`.
+
+To let the hosted judge see personal memory and queries over it, say so in `~/.ynm/config.json`
+(or `.ynm/config.local.json`):
+
+```json
+{ "dream": { "hostedJudgePersonal": true } }
+```
+
+Setting `judge` to `typesafe` is not that permission, and the setting is ignored in a repository's
+committed `.ynm/config.json`. `ynm dream --dry-run --json` shows the judge each level gets in
+`full.judges`.
 
 ## Put keys in `~/.ynm/env`
 
@@ -102,8 +134,11 @@ and 0.6 for `dedupe` and `contradict`, 0.7 and 0.5 for `promote`:
 ```
 
 `maxPairsPerRun` caps judged pairs (default 2000) and `ynm dream --max-pairs <n>` caps one run.
-`judgeOnWrite` (default true) runs the judge when a memory is written; `rerank` (default true) uses
-the judge to reorder the top `rerankTopK` recall hits.
+`judgeOnWrite` (default true) runs a calibrated judge when a memory is written, to score its
+importance and refuse a secret; `rerank` (default true) uses the judge to reorder the top
+`rerankTopK` recall hits. With a hosted judge, neither happens where personal memory is involved:
+a personal write is not judged, and recall is not reranked when any candidate is personal, unless
+`dream.hostedJudgePersonal` is on ([what is sent](#what-is-sent-when-and-to-whom)).
 
 ## Cost
 

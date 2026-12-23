@@ -59,7 +59,8 @@ export async function seeded(opts: GenerateOptions, judge: Judge, writer: Writer
     t += 1000;
     return new Date(t);
   };
-  const config = DreamConfigSchema.parse({ judgeOnWrite: false });
+  // The corpus is synthetic, so a hosted judge may see it though its level is personal.
+  const config = DreamConfigSchema.parse({ judgeOnWrite: false, hostedJudgePersonal: true });
   const ynm = new Ynm({
     mounts: [{ id: "personal", level: "personal", location: "mem", log }],
     actor: "eval",

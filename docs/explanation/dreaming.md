@@ -13,7 +13,9 @@ call, its cost and its latency, in the path of every tool call an agent makes, a
 guesses an agent that usually knows what it meant to remember. ynm's write path never generates
 text. It does two cheap things: it tells the agent when similar memories already exist, so the
 agent can supersede instead of duplicating, and, when a calibrated Judge is available, it scores
-importance and refuses content that looks sensitive. Everything else waits for a dream.
+the importance of a distributed memory and refuses one that looks sensitive. A hosted judge does
+this for a personal memory only if `dream.hostedJudgePersonal` is on. Everything else waits for a
+dream.
 
 Dreaming only ever appends records: a `supersede`, an `annotate`, a `tombstone`. It never edits
 or deletes a line, so it is safe to run on any clone, its results merge with everyone else's,
