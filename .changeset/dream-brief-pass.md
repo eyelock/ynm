@@ -1,5 +1,5 @@
 ---
-"@ynm/cli": minor
+"@ynm/cli": patch
 ---
 
 `ynm dream` has a seventh pass, `brief`: one ranked brief of rules and current facts for each
