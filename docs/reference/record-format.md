@@ -24,7 +24,7 @@ relations are generated from the record schema, so they always match the code.
 | `dataSchema` | string (max 100) |  | Name of the expected shape of data |
 | `importance` | number 0..1 |  | 0..1; writer-supplied default 0.5 |
 | `confidence` | number 0..1 |  | 0..1 |
-| `pinned` | boolean |  | Always included in the context block, unless tagged occurrence |
+| `pinned` | boolean |  | Packed first into the context block, unless tagged occurrence or past its validTo |
 | `needsReview` | boolean |  | Flagged by a low-confidence model decision |
 | `recordedAt` | date-time | yes | Transaction time |
 | `validFrom` | date-time |  | Event time the memory became true |
