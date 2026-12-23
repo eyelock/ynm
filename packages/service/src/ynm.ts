@@ -63,6 +63,7 @@ import {
 } from "@ynm/store";
 import { RERANK_QUESTION, WRITE_QUESTIONS } from "./dream/questions.js";
 import type { FreshnessReport, IndexManager } from "./indexing.js";
+import { judgeFor } from "./judge-gate.js";
 import type { Mount } from "./mounts.js";
 import { findRedactions, RedactionError } from "./redaction.js";
 import { type RemoteStore, RemoteToolError } from "./remote/store.js";
@@ -494,7 +495,8 @@ export class Ynm {
         try {
           const hits = await r.call<RecallHit[]>("memory_recall", query);
           this.remoteIssues.delete(r.id);
-          return (hits ?? []).map((h) => ({ ...h, mount: r.id }));
+          // A hosted store holds only distributed memory; an older one leaves the level out.
+          return (hits ?? []).map((h) => ({ ...h, mount: r.id, level: "distributed" as const }));
         } catch (err) {
           this.remoteIssues.set(r.id, (err as Error).message);
           return [];
@@ -509,8 +511,14 @@ export class Ynm {
    * answers the query; skipped without a calibrated judge or when disabled.
    */
   private async rerank(q: RecallQuery, ranked: RecallHit[]): Promise<RecallHit[]> {
-    const judge = this.models?.judge;
     const cfg = this.dreamConfig;
+    const judge =
+      this.models &&
+      judgeFor(
+        this.models,
+        cfg,
+        ranked.map((h) => h.level)
+      );
     if (!q.text || !judge?.calibrated || !cfg?.rerank || q.rerank === false)
       return ranked.slice(0, q.limit);
     const top = ranked.slice(0, Math.max(q.limit, cfg.rerankTopK));
@@ -725,9 +733,10 @@ export class Ynm {
    * (only if the caller left the default) and refuse content it flags as sensitive.
    */
   private async judgeOnWrite(
-    input: RememberInput
+    input: RememberInput,
+    level: Level
   ): Promise<{ importance?: number; judgment?: Record<string, unknown> }> {
-    const judge = this.models?.judge;
+    const judge = this.models && judgeFor(this.models, this.dreamConfig, [level]);
     if (!judge?.calibrated || this.dreamConfig?.judgeOnWrite === false) return {};
     try {
       const j = await judge.judge(
@@ -788,7 +797,7 @@ export class Ynm {
     const namespace = this.namespaceFor(level, input.namespace);
     const mount = this.routeFor(level, mountId);
     this.guard(level, Ynm.recordTexts(input));
-    const judged = await this.judgeOnWrite(input);
+    const judged = await this.judgeOnWrite(input, level);
     const record = this.stamp({
       memoryId: "",
       op: "create",

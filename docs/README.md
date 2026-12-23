@@ -15,8 +15,10 @@ memory at session start and steer "remember this" into ynm. Clients found only o
 such as Copilot CLI, get a one-line suggestion, and a ynh harness gets ynm with
 `ynm client install ynh`. From then on the agent has
 `memory_recall` and `memory_remember`, and you have the same thing as `ynm recall` and
-`ynm remember`. Personal memory never leaves your machine; distributed memory travels with
-`git push`.
+`ynm remember`. Personal memory is never shared, and a hosted judge never sees it unless you allow
+it; a writer you have, such as the `claude` CLI, does read it in `ynm dream`
+([what is sent](how-to/configure-judge-and-writer.md#what-is-sent-when-and-to-whom)). Distributed
+memory travels with `git push`.
 
 ## What is here
 

@@ -79,7 +79,11 @@ probability, blended 0.7 with the judge and 0.3 with the prior score, and the li
 It catches the memory that uses none of the query's words but answers it anyway.
 
 The reranker is skipped without a calibrated judge, for queries without text, when `dream.rerank`
-is off, or when a query passes `rerank: false`. If a judgment fails, that candidate keeps its
+is off, or when a query passes `rerank: false`. A hosted judge (TypeSafe) also skips it when any
+candidate is a personal memory, since the query would go with it. If you keep personal memories,
+that is often the case, and the order stays the weighted one unless
+`dream.hostedJudgePersonal` is on
+([what is sent](../how-to/configure-judge-and-writer.md#what-is-sent-when-and-to-whom)). If a judgment fails, that candidate keeps its
 prior score. Rerank judgments are not stored; they are about one query, not about the memory.
 
 ## What never ranks

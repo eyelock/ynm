@@ -1,6 +1,6 @@
 # Use personal memory with a hosted store
 
-Goal: keep your own memory private on your machine while also reading, and deliberately sharing
+Goal: keep your own memory private while also reading, and deliberately sharing
 into, a team's hosted store. Memory is personal by default; sharing is something you choose, one
 memory at a time.
 
@@ -32,7 +32,9 @@ to one ynm, which reaches the hosted store for you over MCP, signed in as you.
 ## What happens
 
 - **"Remember this" stays personal.** A memory that names no level goes to your personal store
-  and never leaves your machine.
+  and is never shared. A hosted judge does not see it either, unless you allow that; see
+  [what is sent](configure-judge-and-writer.md#what-is-sent-when-and-to-whom) for what your model
+  calls receive.
 - **Sharing is a request.** A memory with `level: distributed` goes to the hosted store when there
   is no project store to take it (name the mount, `team`, to choose it over a project store).
   There it is attributed to you and audited, like any write to the hosted store. To share

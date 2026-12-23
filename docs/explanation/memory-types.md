@@ -89,9 +89,11 @@ it before answering questions about the project, the user or past decisions. Pre
 **What ynm does.** Semantic memory fades slowly (half-life 180 days). It is the type most of the
 consolidation work is about: `dedupe` merges paraphrases of the same fact, `contradict` flags
 two memories that state different values for the same thing and, with a calibrated Judge,
-tombstones the older one; `normalise` makes dates absolute. With a Judge configured, every write
-is scored for importance and a memory that looks like a secret or sensitive personal data is
-refused, the same way the redaction gate refuses a token.
+tombstones the older one; `normalise` makes dates absolute. With a calibrated Judge configured, a
+distributed memory you `remember` into a local store is scored for importance, and one that looks
+like a secret or sensitive personal data is refused, the same way the redaction gate refuses a
+token. A hosted judge (TypeSafe) does not see a personal write, so by default it is neither scored
+nor checked for secrets; `dream.hostedJudgePersonal` turns both on.
 
 **How you set it.** It is the default when a sentence states a fact: `--type semantic`. Add
 `--importance 0.8` for something that should outrank its peers, `--valid-from` and `--valid-to`
@@ -166,7 +168,7 @@ https://grafana.internal/d/staging" --tags dashboard`.
 Type says what kind of thing a memory is. Two other fields say who can see it and how it is
 grouped:
 
-- **Level** is `personal` (your store, never leaves your machine) or `distributed` (the
+- **Level** is `personal` (your store, never synced or shared) or `distributed` (the
   project's distributed refs, synced with the remote). Personal is the default for everything; make a
   memory distributed only when it is a team fact and contains no secret. The redaction gate
   refuses distributed writes that look like keys or tokens.

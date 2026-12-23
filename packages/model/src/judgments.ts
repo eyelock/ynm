@@ -93,6 +93,12 @@ export const DreamConfigSchema = z
       .boolean()
       .default(true)
       .describe("Judge-backed rerank of the top candidates on recall"),
+    hostedJudgePersonal: z
+      .boolean()
+      .default(false)
+      .describe(
+        "Let a hosted judge (TypeSafe) see personal memories and recall queries over them. Off by default; setting `judge` does not turn it on. Ignored in a repository's .ynm/config.json"
+      ),
     rerankTopK: z
       .number()
       .int()
