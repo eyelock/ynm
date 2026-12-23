@@ -62,7 +62,7 @@ a bounded number of judgments.
 
 A brief is what a new session needs from a namespace, condensed ahead of time: a ranked list of
 rules and current facts. It is one `reflective` memory per namespace, with the subject
-`brief:<namespace>`. Each dream that has something to add supersedes it. Its `data` holds the
+`brief:<namespace>`. A dream that changes it supersedes it. Its `data` holds the
 items (`dataSchema` `ynm.brief/v1`, [the brief's shape](../reference/record-format.md#brief-data)),
 and its content is the same list as text. Session namespaces get none.
 
