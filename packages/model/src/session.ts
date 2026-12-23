@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ContextNamespacesSchema } from "./query.js";
 import { DEFAULT_WORKING_TTL, IsoDurationSchema, NamespaceFilterSchema } from "./record.js";
 
 export const SessionStartInputSchema = z
@@ -9,7 +10,9 @@ export const SessionStartInputSchema = z
       .max(100)
       .optional()
       .describe("Client session id; generated if omitted"),
-    namespace: NamespaceFilterSchema.optional().describe("Namespace prefix for the context block"),
+    namespace: ContextNamespacesSchema.optional().describe(
+      "Namespaces for the context block, as in a context query"
+    ),
     budgetTokens: z
       .number()
       .int()

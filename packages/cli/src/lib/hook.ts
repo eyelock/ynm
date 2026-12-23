@@ -84,7 +84,13 @@ export function launchSync(cwd: string): void {
     .unref();
 }
 
-async function answer(event: string, input: HookInput, cwdFlag?: string): Promise<HookOutput> {
+interface HookFlags {
+  cwd?: string;
+  /** Session start only: load these namespaces and no others. */
+  namespace?: string[];
+}
+
+async function answer(event: string, input: HookInput, flags: HookFlags): Promise<HookOutput> {
   if (!(HOOK_EVENTS as readonly string[]).includes(event)) {
     process.stderr.write(`ynm hook: unknown event "${event}" (have: ${HOOK_EVENTS.join(", ")})\n`);
     return {};
@@ -92,7 +98,7 @@ async function answer(event: string, input: HookInput, cwdFlag?: string): Promis
   const e = event as HookEvent;
   if (e === "prompt") return promptHook(input);
   if (e === "stop" && (!input.session_id || stopThrottled(input.session_id))) return {};
-  const cwd = cwdFlag ?? (typeof input.cwd === "string" && input.cwd ? input.cwd : undefined);
+  const cwd = flags.cwd ?? (typeof input.cwd === "string" && input.cwd ? input.cwd : undefined);
   // Loaded only when the store is needed, so the prompt hook and a throttled stop start fast.
   const { autoSyncOnStop, openYnm, sessionStartHook, stopHook } = await import("@ynm/service");
   // Hooks run on the client's clock: skip the Claude CLI probe, which only picks a dream writer.
@@ -100,7 +106,7 @@ async function answer(event: string, input: HookInput, cwdFlag?: string): Promis
     cwd,
     env: { ...process.env, YNM_NO_CLAUDE_CLI: "1" },
   });
-  if (e === "session-start") return sessionStartHook(ynm, input);
+  if (e === "session-start") return sessionStartHook(ynm, input, flags.namespace);
   const out = await stopHook(ynm, input);
   if (worktree.isGitRepo)
     await autoSyncOnStop(ynm, {
@@ -117,11 +123,11 @@ async function answer(event: string, input: HookInput, cwdFlag?: string): Promis
  * Answers one client hook (ADR-016). Never fails the session: any error becomes `{}` on stdout,
  * with the message on stderr, and stdout carries nothing but the one JSON line.
  */
-export async function runHook(event: string | undefined, cwdFlag?: string): Promise<void> {
+export async function runHook(event: string | undefined, flags: HookFlags = {}): Promise<void> {
   let out: HookOutput = {};
   try {
     const input = parseHookInput(await readStdin());
-    if (event) out = await answer(event, input, cwdFlag);
+    if (event) out = await answer(event, input, flags);
     else process.stderr.write(`ynm hook: missing event (have: ${HOOK_EVENTS.join(", ")})\n`);
   } catch (err) {
     process.stderr.write(`ynm hook: ${(err as Error).message}\n`);
@@ -131,21 +137,24 @@ export async function runHook(event: string | undefined, cwdFlag?: string): Prom
 }
 
 /**
- * The launcher's fast path for `ynm hook ...`: parses `<event> [--cwd <dir>]` by hand so a hook
- * skips oclif's startup. Returns false (oclif handles it) for help or anything unexpected.
+ * The launcher's fast path for `ynm hook ...`: parses `<event> [--cwd <dir>] [--namespace <ns>]...`
+ * by hand so a hook skips oclif's startup. Returns false (oclif handles it) for help or anything unexpected.
  */
 export async function runHookFast(argv: string[]): Promise<boolean> {
   if (argv[0] !== "hook") return false;
   const rest = argv.slice(1);
   let event: string | undefined;
   let cwd: string | undefined;
+  const namespace: string[] = [];
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i] as string;
     if (a === "--cwd" && i + 1 < rest.length) cwd = rest[++i];
     else if (a.startsWith("--cwd=")) cwd = a.slice("--cwd=".length);
+    else if (a === "--namespace" && i + 1 < rest.length) namespace.push(rest[++i] as string);
+    else if (a.startsWith("--namespace=")) namespace.push(a.slice("--namespace=".length));
     else if (a.startsWith("-") || event) return false;
     else event = a;
   }
-  await runHook(event, cwd);
+  await runHook(event, { cwd, namespace });
   return true;
 }

@@ -20,5 +20,7 @@ export function matches(m: IndexedMemory, q: IndexQuery): boolean {
   if (q.since && m.updatedAt < q.since) return false;
   if (q.until && m.updatedAt > q.until) return false;
   if (q.pinnedOnly && !m.pinned) return false;
+  const validTo = q.validAt ? m.state?.current.validTo : undefined;
+  if (validTo && Date.parse(validTo) <= Date.parse(q.validAt as string)) return false;
   return true;
 }

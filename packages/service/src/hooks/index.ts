@@ -6,8 +6,13 @@ import { type HookInput, type HookOutput, hookContext, SESSION_START_PREFIX } fr
 export * from "./intent.js";
 
 /** Session start: the context block with the default budget, prefixed with how to use it. */
-export async function sessionStartHook(ynm: Ynm, input: HookInput): Promise<HookOutput> {
+export async function sessionStartHook(
+  ynm: Ynm,
+  input: HookInput,
+  namespaces?: string[]
+): Promise<HookOutput> {
   const s = await new Lifecycle(ynm).start({
+    namespace: namespaces?.length ? namespaces : undefined,
     sessionId: input.session_id ? normalizeSessionId(input.session_id) : undefined,
   });
   // An empty store still gets the one line: it is what points the agent at ynm.

@@ -42,7 +42,7 @@ After merging, three keys get runtime defaults when still unset:
 | `remote` | string | `origin` | Remote used by sync |
 | `provider` | `git-notes` \| `fs` \| `sqlite` \| `memory` | `git-notes` | Default provider |
 | `personalStore` | string |  | Path of the personal bare repo; default ~/.ynm/store.git |
-| `userId` | string |  | Used for the default personal namespace user/<id> |
+| `userId` | string |  | Used for the default personal namespace user/&lt;id> |
 | `actor` | string |  | Provenance actor for writes from this machine |
 | `redaction` | array of string | [six patterns](#default-redaction-patterns) | Regex patterns that block distributed writes |
 | `mounts` | array of object |  | Explicit extra mounts (org stores, hosted stores) |

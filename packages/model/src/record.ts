@@ -160,7 +160,9 @@ export const MemoryRecordSchema = z
     pinned: z
       .boolean()
       .optional()
-      .describe("Always included in the context block, unless tagged occurrence"),
+      .describe(
+        "Packed first into the context block, unless tagged occurrence or past its validTo"
+      ),
     needsReview: z.boolean().optional().describe("Flagged by a low-confidence model decision"),
     recordedAt: IsoDateTimeSchema.describe("Transaction time"),
     validFrom: IsoDateTimeSchema.optional().describe("Event time the memory became true"),
