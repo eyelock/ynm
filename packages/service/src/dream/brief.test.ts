@@ -271,7 +271,7 @@ describe("brief pass", () => {
     });
     await ynm.forget({ memoryId: a.memoryId });
     const c = await add("c");
-    writer.draft = () => [{ text: "newer", kind: "rule", sources: ["m1"], replaces: ["i1"] }];
+    writer.draft = (s) => [{ text: "newer", kind: "rule", sources: s.memories.map((m) => m.id) }];
     await run({ passes: ["brief"], namespace: "team" });
     expect(judge.sent.join("\n")).not.toContain("private procedure");
     expect((await briefs()).map((m) => m.level)).toEqual(["distributed"]);
@@ -388,10 +388,11 @@ describe("brief pass", () => {
       // An heir in the other store is not followed.
       await put("theirs merged", "other", { links: [{ rel: "derives-from", to: a.memoryId }] });
       await ynm.forget({ memoryId: a.memoryId });
+      await put("ours three", "project");
       await run();
       const ours = (await briefs(namespace)).find((m) => m.mount === "project");
-      expect(BriefSchema.parse(ours?.current.data).items[0]?.sources).toHaveLength(1);
-      expect(ours?.current.content).not.toContain("theirs");
+      expect(BriefSchema.parse(ours?.current.data).items[0]?.sources).toHaveLength(2);
+      expect(ours?.current.content).toBe("1. ours two ours three");
     }
   );
 
@@ -453,17 +454,64 @@ describe("brief pass", () => {
 
   it("drops an item whose sources were all forgotten", async () => {
     const writer = new FakeWriter(ruleFromAll("secretive"));
-    const { run, add, ynm, items, briefs } = make(writer);
+    const { run, add, ynm, briefs } = make(writer);
     const a = await add("a");
     const b = await add("b");
     await run();
     await ynm.forget({ memoryId: a.memoryId });
-    await run();
-    expect((await items())[0]?.sources).toEqual([b.memoryId]);
     await ynm.forget({ memoryId: b.memoryId });
     await run();
     expect((await briefs())[0]?.current.content).toBe("No items.");
+    expect(writer.asked).toHaveLength(1);
   });
+
+  it.each([
+    ["rule", []],
+    ["fact", ["gate first"]],
+  ])(
+    "checks a %s again on what is left when one of its sources is forgotten",
+    async (kind, left) => {
+      const writer = new FakeWriter((s) => [
+        ...s.items.map((i) => ({ keep: i.id })),
+        {
+          text: s.memories.map((m) => m.content).join(" and "),
+          kind,
+          sources: s.memories.map((m) => m.id),
+        },
+      ]);
+      const { run, add, ynm, items } = make(writer);
+      const a = await add("codename ORCHID");
+      await add("gate first");
+      await run();
+      await ynm.forget({ memoryId: a.memoryId });
+      await run({});
+      await run({});
+      expect(writer.asked[1]?.memories.map((m) => m.content)).toEqual(["gate first"]);
+      expect((await items()).map((i) => i.text)).toEqual(left);
+    }
+  );
+
+  it.each(["writer fails", "there is no writer"])(
+    "drops an item that lost a source when the %s, and reads the rest later",
+    async (how) => {
+      const writer = new FakeWriter(ruleFromAll("codename and gate"));
+      const { run, add, ynm, items } = make(writer);
+      const a = await add("a");
+      const b = await add("b");
+      await run();
+      await ynm.forget({ memoryId: a.memoryId });
+      if (how === "writer fails") writer.fail = true;
+      else Object.assign(writer, { name: "none" });
+      await run();
+      expect(await items()).toEqual([]);
+      expect((await ynm.find(b.memoryId))?.briefed).toBeFalsy();
+      writer.fail = false;
+      Object.assign(writer, { name: "fake" });
+      writer.draft = () => [];
+      await run();
+      expect(writer.asked.at(-1)?.memories.map((m) => m.content)).toEqual(["b"]);
+    }
+  );
 
   it("reads a namespace again once its brief is forgotten", async () => {
     const writer = new FakeWriter(ruleFromAll("kept"));

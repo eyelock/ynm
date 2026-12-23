@@ -98,17 +98,20 @@ function endOf(sources: string[], byId: Map<string, MemoryWithMount>): string | 
 }
 
 /**
- * The items still standing: not past their end, and with a source left. A source merged or
- * promoted away is followed to the memory that absorbed it; one that was forgotten is dropped,
- * and an item with none left goes with it. `byId` and `heirs` hold only what the brief may be made
- * from, so a shared store's brief never follows a source out of that store.
+ * The items still standing: not past their end, and with every source still there. A source merged
+ * or promoted away is followed to the memory that absorbed it. An item that lost a source, forgotten
+ * say, is dropped whole, since its text may hold what that source said; the sources it has left are
+ * `orphaned`, to be read again. `byId` and `heirs` hold only what the brief may be made from, so a
+ * shared store's brief never follows a source out of that store.
  */
 function standing(
   items: Item[],
   byId: Map<string, MemoryWithMount>,
   heirs: Map<string, string[]>,
   now: number
-): Item[] {
+): { items: Item[]; orphaned: Set<string>; lost: number } {
+  const orphaned = new Set<string>();
+  let lost = 0;
   const live = (id: string, seen = new Set<string>()): string | undefined => {
     if (byId.has(id)) return id;
     if (seen.has(id)) return undefined;
@@ -119,10 +122,16 @@ function standing(
     }
     return undefined;
   };
-  return items.flatMap((i) => {
-    const sources = [...new Set(i.sources.flatMap((id) => live(id) ?? []))];
-    return sources.length && !ended(i.validTo, now) ? [{ ...i, sources }] : [];
+  const kept = items.flatMap((i) => {
+    if (ended(i.validTo, now)) return [];
+    const found = i.sources.map((id) => live(id));
+    const sources = [...new Set(found.flatMap((id) => id ?? []))];
+    if (found.every((id) => !!id)) return [{ ...i, sources }];
+    lost += 1;
+    for (const id of sources) orphaned.add(id);
+    return [];
   });
+  return { items: kept, orphaned, lost };
 }
 
 /**
@@ -131,7 +140,7 @@ function standing(
  * memory is briefed one store at a time, each brief made from and kept in its own store (`plan`);
  * only a personal brief is made from more than one. Every new or changed item is checked against
  * its sources. A namespace whose writer, judge or write fails keeps its last
- * brief, and its memories stay unread. The pass forgets no memory; the only thing it retires is a
+ * brief, less any item that lost a source, and its memories stay unread. The pass forgets no memory; the only thing it retires is a
  * brief that another brief has replaced.
  */
 export async function brief(ctx: DreamContext): Promise<PassReport> {
@@ -220,16 +229,20 @@ async function briefNamespace(
   const live = store ? briefs.filter((m) => m.level === level) : briefs;
   // `list` is newest first.
   const current = live.find((m) => m.level === level) ?? live[0];
+  const before = current ? carryOver([current, ...live.filter((m) => m !== current)]) : [];
+  const stood = standing(before, byId, heirs, now);
+  const { orphaned, lost } = stood;
+  let items = stood.items;
   // A memory's mark says it was read, not that a brief still holds what came of it: with no live
-  // brief, everything is read again.
+  // brief, everything is read again, and so is what is left of a dropped item.
   const unread = memories
     .filter(
       (m) =>
-        !isBrief(m) && (!current || m.briefed !== m.current.id) && !ended(m.current.validTo, now)
+        !isBrief(m) &&
+        (!current || orphaned.has(m.memoryId) || m.briefed !== m.current.id) &&
+        !ended(m.current.validTo, now)
     )
     .reverse();
-  const before = current ? carryOver([current, ...live.filter((m) => m !== current)]) : [];
-  let items = standing(before, byId, heirs, now);
   // Two live briefs (first made on two clones, then synced) are made one without waiting.
   const stale = live.length > 1 || JSON.stringify(items) !== JSON.stringify(before);
   if (!unread.length && !stale) return;
@@ -247,6 +260,11 @@ async function briefNamespace(
     r.candidates += 1;
     if (!stale) return;
   } else r.candidates += 1;
+  // The marks go before the item does, so a run that stops here cannot leave them unread for good.
+  if (!ctx.dryRun)
+    for (const m of memories)
+      if (orphaned.has(m.memoryId) && m.briefed)
+        await ctx.ynm.annotate({ memoryId: m.memoryId, data: { briefed: "" } });
   const rejected: Array<{ sources: string[]; data: Record<string, unknown> }> = [];
   try {
     for (let at = 0; at < reading.length; at += BRIEF_BATCH) {
@@ -267,6 +285,11 @@ async function briefNamespace(
     r.skipped += 1;
     r.fallback = true;
     for (const m of unread) ctx.deferred.add(m.memoryId);
+    // What was forgotten does not stay in the brief until the next run that works.
+    if (lost && !ctx.dryRun) {
+      await writeBrief(ctx, namespace, { level, store }, stood.items, current, briefs, []);
+      if (!r.changed.includes(namespace)) r.changed.push(namespace);
+    }
     return;
   }
   const texts = new Set(before.map((i) => i.text));

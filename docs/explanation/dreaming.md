@@ -103,10 +103,14 @@ takes no items from a personal one.
   in a full brief merges with a lower-ranked one, or takes its place.
 - **It follows its sources.** An item whose sources all state an end (`validTo`) ends with the
   last of them, and is dropped after it. A source merged or promoted into another memory is
-  followed there; a shared brief follows it only within its own store. An item whose
-  sources were all forgotten is dropped at the next dream.
-- **A failure changes nothing.** If the Writer, the check or the write fails, the last brief
-  stands, and the memories stay unread and undreamed for the next run.
+  followed there; a shared brief follows it only within its own store.
+- **What is forgotten leaves it.** An item that lost any source is dropped whole at the next
+  dream, since its text may hold what that memory said. Its other sources are read again, so a
+  new item can be drawn from them, under the same two-source rule and check. This happens even
+  without a Writer, or when the Writer fails.
+- **A failure changes nothing else.** If the Writer, the check or the write fails, the last brief
+  stands, less any item that lost a source, and the memories stay unread and undreamed for the
+  next run.
 
 The pass forgets no memory. The only thing it tombstones is a brief that another replaces, for
 example when a personal source makes a shared brief personal, or when two clones have synced. Without a Writer it writes no
