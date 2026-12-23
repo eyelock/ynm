@@ -1,22 +1,24 @@
-import { normalizeSessionId } from "@ynm/model";
+import { type ContextSize, normalizeSessionId } from "@ynm/model";
 import { Lifecycle } from "../lifecycle.js";
 import type { Ynm } from "../ynm.js";
 import { type HookInput, type HookOutput, hookContext, SESSION_START_PREFIX } from "./intent.js";
 
 export * from "./intent.js";
 
-/** Session start: the context block with the default budget, prefixed with how to use it. */
+/** Session start: the context block at the chosen size, prefixed with how to use it. */
 export async function sessionStartHook(
   ynm: Ynm,
   input: HookInput,
-  namespaces?: string[]
+  namespaces?: string[],
+  size?: ContextSize
 ): Promise<HookOutput> {
   const s = await new Lifecycle(ynm).start({
     namespace: namespaces?.length ? namespaces : undefined,
+    size,
     sessionId: input.session_id ? normalizeSessionId(input.session_id) : undefined,
   });
   // An empty store still gets the one line: it is what points the agent at ynm.
-  const body = s.context.included.length ? s.context.markdown.trim() : "";
+  const body = s.context.included.length || s.context.leftOut ? s.context.markdown.trim() : "";
   return hookContext(
     "session-start",
     body ? `${SESSION_START_PREFIX}\n\n${body}` : SESSION_START_PREFIX

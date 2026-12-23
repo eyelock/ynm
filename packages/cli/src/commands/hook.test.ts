@@ -48,6 +48,57 @@ describe("ynm hook", () => {
     expect(hso.additionalContext).toContain("called Dee");
   });
 
+  it("session-start and context take a size from the flag, the environment, then config", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ynm-hook-size-"));
+    // Config under .ynm/ is read only inside a repository.
+    expect(spawnSync("git", ["init", "-q", dir]).status).toBe(0);
+    for (let i = 0; i < 28; i++)
+      expect(
+        ynm(
+          dir,
+          "remember",
+          "--type",
+          "semantic",
+          "--namespace",
+          "project/sized",
+          "--content",
+          `${String(i).padStart(2, "0")} ${"x".repeat(420)}`
+        ).status
+      ).toBe(0);
+    const ns = ["--namespace", "project/sized"];
+    const input = hookJson({ cwd: dir });
+    const block = (env: NodeJS.ProcessEnv, ...args: string[]) => {
+      const r = ynmWith(dir, { input, env }, "hook", "session-start", ...ns, ...args);
+      expect(r.status).toBe(0);
+      const text = (JSON.parse(r.stdout) as { hookSpecificOutput: { additionalContext: string } })
+        .hookSpecificOutput.additionalContext;
+      expect(text).toContain("left out; `ynm recall");
+      return { length: text.slice(text.indexOf("## Memory")).length, stderr: r.stderr };
+    };
+    const near = (length: number, size: number) => {
+      expect(length).toBeLessThanOrEqual(size);
+      expect(length).toBeGreaterThan(size - 500);
+    };
+    near(block({}).length, 10_000);
+    mkdirSync(join(dir, ".ynm"), { recursive: true });
+    writeFileSync(join(dir, ".ynm", "config.local.json"), '{"context":{"size":"small"}}');
+    near(block({}).length, 3000);
+    near(block({ AGENT_MEMORY_SIZE: "medium" }).length, 6000);
+    near(block({ AGENT_MEMORY_SIZE: "medium" }, "--size", "small").length, 3000);
+    near(block({ AGENT_MEMORY_SIZE: "medium" }, "--size=large").length, 10_000);
+    const bad = block({ AGENT_MEMORY_SIZE: "medium" }, "--size", "huge");
+    near(bad.length, 6000);
+    expect(bad.stderr).toContain('--size "huge"');
+
+    const context = ynmWith(dir, { env: { AGENT_MEMORY_SIZE: "medium" } }, "context", ...ns);
+    near(context.stdout.trimEnd().length + 1, 6000);
+    near(ynm(dir, "context", ...ns, "--size", "large").stdout.trimEnd().length + 1, 10_000);
+    // An explicit token budget stands against a size from config or the environment.
+    const tokens = ynm(dir, "context", ...ns, "--budget-tokens", "200");
+    expect(tokens.stdout.length).toBeLessThanOrEqual(801);
+    expect(ynm(dir, "context", "--size", "small", "--budget-tokens", "200").status).toBe(2);
+  });
+
   it("session-start and context take --namespace more than once", () => {
     const dir = mkdtempSync(join(tmpdir(), "ynm-hook-ns-"));
     for (const [namespace, content] of [

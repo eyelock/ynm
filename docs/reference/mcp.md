@@ -99,7 +99,7 @@ CLI: `ynm recall`.
 
 ### memory_context
 
-The user's memory for this session: pinned memories first, then the most relevant, packed to a token budget. Read it at the start of a task and before answering about the user's preferences, the project or past decisions.
+The user's memory for this session: pinned memories first, then the most relevant, packed to a size or token budget. Read it at the start of a task and before answering about the user's preferences, the project or past decisions.
 
 CLI: `ynm context`.
 
@@ -109,7 +109,8 @@ CLI: `ynm context`.
 | `level` | array of `personal` \| `distributed` |  |  | Restrict to these levels |
 | `type` | array of `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Restrict to these memory types |
 | `text` | string (max 2000) |  |  | Optional focus text for the ranked part |
-| `budgetTokens` | integer 1..50000 |  | `1500` | Approximate token budget |
+| `size` | `small` \| `medium` \| `large` |  |  | Block size in characters: small 3000, medium 6000, large 10000. Large when namespaces are listed and neither this nor budgetTokens is given |
+| `budgetTokens` | integer 1..50000 |  |  | Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed |
 | `mount` | string |  |  | Only this mount |
 
 ### memory_supersede

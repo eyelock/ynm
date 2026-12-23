@@ -105,7 +105,7 @@ export const TOOL_SPECS = [
     name: "memory_context",
     command: "context",
     description:
-      "The user's memory for this session: pinned memories first, then the most relevant, packed to a token budget. Read it at the start of a task and before answering about the user's preferences, the project or past decisions.",
+      "The user's memory for this session: pinned memories first, then the most relevant, packed to a size or token budget. Read it at the start of a task and before answering about the user's preferences, the project or past decisions.",
     input: ContextQuerySchema,
     readOnly: true,
     async run(ynm, input) {

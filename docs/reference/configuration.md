@@ -58,6 +58,11 @@ After merging, three keys get runtime defaults when still unset:
 | `mounts[].region` | string |  | `s3` only: AWS region of the bucket; default from the AWS environment |
 | `hooks` | boolean | `true` | Install git hooks on init |
 | `index` | `sqlite-fts` \| `memory` | `sqlite-fts` | Index implementation |
+| `context` | object |  | The session-start context block |
+| `context.size` | string |  | Context block size: small, medium or large; overridden by --size and AGENT_MEMORY_SIZE |
+| `context.tags` | array of object | `[]` | Tags listed first, in this order |
+| `context.tags[].tag` | string |  | A tag whose newest memories go in after the pinned ones |
+| `context.tags[].limit` | integer >= 1 |  | How many of them to show |
 <!-- /gen:config-keys -->
 
 `anchor` is a full commit id (40 hex characters, or 64 for SHA-256 repositories).
@@ -180,6 +185,7 @@ An uncalibrated judge (`heuristic`, `writer-emulated`) never reaches the act ban
 | `YNM_ACTOR` | Overrides `actor` |
 | `YNM_INDEX` | Overrides `index` |
 | `YNM_MOUNTS` | Replaces `mounts` with this JSON array, for a server configured by environment alone (a container or a Lambda function) |
+| `AGENT_MEMORY_SIZE` | Context block size for `ynm context` and the session-start hook: `small`, `medium` or `large`. Overrides `context.size`; `--size` overrides it. Not `YNM_`-prefixed, so any memory tool can read it |
 
 ### Secrets and models
 
