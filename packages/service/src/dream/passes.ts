@@ -1,4 +1,4 @@
-import { OCCURRENCE_TAG } from "@ynm/model";
+import { BriefSchema, isBrief, OCCURRENCE_TAG } from "@ynm/model";
 import type { JsonValue, Judge, Judgment, Question } from "@ynm/models";
 import { z } from "zod";
 import { judgeFor } from "../judge-gate.js";
@@ -133,13 +133,23 @@ export async function retain(ctx: DreamContext): Promise<PassReport> {
   // The newest reflection per subject, from any namespace: it is written where its first
   // episode lives, which a namespace-scoped run need not include.
   const newest = new Map<string, MemoryWithMount>();
+  // A brief keeps the sources its items name, as a reflection keeps its evidence.
+  const briefed = new Set<string>();
   for (const m of live) {
+    if (isBrief(m)) {
+      for (const i of BriefSchema.safeParse(m.current.data).data?.items ?? [])
+        for (const id of i.sources) briefed.add(id);
+      continue;
+    }
     if (m.type !== "reflective" || !m.subject) continue;
     const key = `${m.mount}:${m.subject}`;
     const prior = newest.get(key);
     if (!prior || m.updatedAt > prior.updatedAt) newest.set(key, m);
   }
-  const evidence = new Set([...newest.values()].flatMap((m) => m.links.map((l) => l.to)));
+  const evidence = new Set([
+    ...briefed,
+    ...[...newest.values()].flatMap((m) => m.links.map((l) => l.to)),
+  ]);
   const occurrences = ctx.namespace
     ? await ctx.ynm.list({ namespace: ctx.namespace, includeTombstoned: false })
     : live;
@@ -156,7 +166,7 @@ export async function retain(ctx: DreamContext): Promise<PassReport> {
       await ctx.ynm.forget({ memoryId: m.memoryId, reason: `occurrence retention (${window})` });
     r.changed.push(m.memoryId);
   }
-  if (kept) r.notes.push(`kept ${kept} past retention as evidence for a reflection`);
+  if (kept) r.notes.push(`kept ${kept} past retention as evidence for a reflection or a brief`);
   return r;
 }
 
@@ -267,7 +277,7 @@ async function candidatePairs(
 ): Promise<Pair[]> {
   const memories = (
     await ctx.ynm.list({ namespace: ctx.namespace, includeTombstoned: false })
-  ).filter((m) => types.includes(m.type) && !isOccurrence(m));
+  ).filter((m) => types.includes(m.type) && !isOccurrence(m) && !isBrief(m));
   // Recall hits can include occurrences; looking them up here drops them.
   const byId = new Map(memories.map((m) => [m.memoryId, m]));
   const seen = new Set<string>();
@@ -430,7 +440,7 @@ export async function contradict(ctx: DreamContext, extra: Pair[] = []): Promise
   const at = ctx.now().toISOString();
   const memories = (
     await ctx.ynm.list({ namespace: ctx.namespace, includeTombstoned: false })
-  ).filter((m) => m.subject && m.type !== "working" && !isOccurrence(m));
+  ).filter((m) => m.subject && m.type !== "working" && !isOccurrence(m) && !isBrief(m));
   const bySubject = new Map<string, MemoryWithMount[]>();
   for (const m of memories) {
     const list = bySubject.get(`${m.mount}:${m.subject}`) ?? [];
@@ -647,7 +657,8 @@ export function absolutise(text: string, recordedAt: string): string {
 export async function normalise(ctx: DreamContext): Promise<PassReport> {
   const r = emptyReport();
   for (const m of await ctx.ynm.list({ namespace: ctx.namespace, includeTombstoned: false })) {
-    if (!ctx.fresh.has(m.memoryId)) continue;
+    // A brief is rewritten by its own pass; a new version written here would drop its items.
+    if (!ctx.fresh.has(m.memoryId) || isBrief(m)) continue;
     const content = m.current.content ?? "";
     if (!RELATIVE.test(content)) {
       RELATIVE.lastIndex = 0;

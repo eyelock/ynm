@@ -9,11 +9,11 @@ each type is for and when to use it, read [The six memory types](../explanation/
 | Type | Holds | Expires | Produced automatically by | Consolidation passes that touch it |
 |---|---|---|---|---|
 | `working` | scratch state for one session | yes, by `ttl` | agents mid-task | expire, promote, normalise |
-| `episodic` | what happened, when | no | the promote pass (default target) | dedupe, contradict, normalise; read by reflect |
-| `semantic` | facts, decisions, preferences | no | the promote pass | dedupe, contradict, normalise |
-| `procedural` | how to do something | no | the promote pass | dedupe, contradict, normalise |
-| `reflective` | what a series of episodes adds up to | no | the reflect pass only | superseded by a newer reflection; dedupe, contradict, normalise |
-| `reference` | where to find something | no | agents | dedupe, contradict, normalise |
+| `episodic` | what happened, when | no | the promote pass (default target) | dedupe, contradict, normalise; read by reflect; read by brief |
+| `semantic` | facts, decisions, preferences | no | the promote pass | dedupe, contradict, normalise; read by brief |
+| `procedural` | how to do something | no | the promote pass | dedupe, contradict, normalise; read by brief |
+| `reflective` | what a series of episodes adds up to, or a namespace's brief | no | the reflect and brief passes | a reflection: superseded by a newer one; dedupe, contradict, normalise; read by brief. A brief: rewritten by brief, left alone by the other passes |
+| `reference` | where to find something | no | agents | dedupe, contradict, normalise; read by brief |
 
 Contradict and reflect consider only memories with a `subject`. Dedupe compares a memory with
 its nearest neighbours of the same type in the same mount. A memory of any type tagged
@@ -29,7 +29,8 @@ its nearest neighbours of the same type in the same mount. A memory of any type 
 | `working` | untagged: promoted only when a calibrated judge scores it useful beyond the session at or above `dream.thresholds.promote.act`; the judge also picks `semantic`, `procedural` or `reference` as the target | the promote pass |
 | `episodic` | three or more with the same `subject` (`dream.thresholds.reflect.minEpisodes`) are summarised into one `reflective` memory | the reflect pass, which needs a Writer |
 | any | tagged `occurrence`: never deduped, merged or superseded by a dream, still counted by reflect, and left out of the context block | the dedupe, contradict and reflect passes; the context block |
-| `reflective` | links `derives-from` each episode it summarises; written only when no verification question reaches `dream.thresholds.reflect.flagAt` | the reflect pass |
+| `reflective` | a reflection links `derives-from` each episode it summarises; written only when no verification question reaches `dream.thresholds.reflect.flagAt` | the reflect pass |
+| `reflective` | a brief has the subject `brief:<namespace>` and no links: each item of its `data` names its `sources` ([brief data](record-format.md#brief-data)) | the brief pass, which needs a Writer |
 
 Every other field (`subject`, `tags`, `importance`, `validFrom`, `validTo`, `data`) is available
 on every type. A memory of any type whose `validTo` has passed is left out of the context block,

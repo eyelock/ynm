@@ -1,5 +1,5 @@
 import type { ConsolidateInput, DreamConfig, Level } from "@ynm/model";
-import { ConsolidateInputSchema } from "@ynm/model";
+import { ConsolidateInputSchema, isBrief } from "@ynm/model";
 import type { Judge, Writer } from "@ynm/models";
 import {
   ATTR_YNM_DREAM_CANDIDATES,
@@ -18,6 +18,7 @@ import {
 } from "@ynm/telemetry";
 import { judgeFor } from "../judge-gate.js";
 import type { MemoryWithMount, Ynm } from "../ynm.js";
+import { brief } from "./brief.js";
 import { contradict, dedupe, expire, normalise, promote, reflect, retain } from "./passes.js";
 import {
   addUsage,
@@ -39,13 +40,15 @@ export interface DreamOptions {
  * Runs the requested passes in order; every pass appends records only (ADR-006).
  *
  * A run judges only fresh memories: new, changed since a run with this judge last finished with
- * them (a `dreamed` mark on the memory), or never judged by it. With none fresh, only the expire
- * pass (TTL expiry, then occurrence retention, reported as `retention`) runs and no model is
- * called; a working memory tagged `promote` is still promoted. A pair
+ * them (a `dreamed` mark on the memory), or never judged by it. With none fresh, the expire
+ * pass (TTL expiry, then occurrence retention, reported as `retention`) runs without a model, and
+ * the brief pass, which calls one only if it has memories unread; a working memory tagged
+ * `promote` is still promoted. A pair
  * is judged when at least one side is fresh, so two memories already compared are never compared
  * again; a memory with a judgment deferred by the pair cap stays fresh. A dry run calls no model:
  * the model-backed passes only count their candidates, unless `judge` asks for the verdicts. Only a full run (every
- * pass, every namespace) marks: a partial one has not finished with anything.
+ * pass, every namespace) marks: a partial one has not finished with anything. The brief pass
+ * runs last and marks what it has read by itself, so it neither needs a full run nor makes one.
  */
 export async function dream(
   ynm: Ynm,
@@ -99,8 +102,11 @@ async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promi
   const described = ({ name, calibrated }: Judge) => ({ name, calibrated });
   // By the judge that sees the memory, so one that changes for its level sees it afresh.
   const versionOf = (m: MemoryWithMount) => dreamVersion(m, judgeOf(m.level).name);
+  // A brief is the brief pass's own output: the other passes have nothing to judge in it.
   const fresh = new Map(
-    before.filter((m) => m.dreamed !== versionOf(m)).map((m) => [m.memoryId, versionOf(m)])
+    before
+      .filter((m) => !isBrief(m) && m.dreamed !== versionOf(m))
+      .map((m) => [m.memoryId, versionOf(m)])
   );
   // A promote tag is acted on without a model, whenever it appears.
   const tagged = before.some((m) => m.type === "working" && m.tags.includes("promote"));
@@ -137,10 +143,11 @@ async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promi
   };
   const flaggedPairs: Parameters<typeof contradict>[1] = [];
   const order = ["expire", "promote", "dedupe", "contradict", "reflect", "normalise"] as const;
-  for (const name of order) {
+  for (const name of [...order, "brief" as const]) {
     if (!input.passes.includes(name)) continue;
     // Expiry is due by time, not by change; every other pass works on fresh memories only.
-    if (name !== "expire" && fresh.size === 0 && !tagged) continue;
+    // The brief pass keeps its own marks of what it has read, so it looks for itself.
+    if (name !== "expire" && name !== "brief" && fresh.size === 0 && !tagged) continue;
     // The pair cap applies per pass, so an expensive dedupe cannot starve contradiction.
     ctx.pairsJudged.n = 0;
     const pr = await passSpan(name, () => {
@@ -157,6 +164,8 @@ async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promi
           return reflect(ctx);
         case "normalise":
           return normalise(ctx);
+        case "brief":
+          return brief(ctx);
       }
     });
     // Occurrence retention runs with expiry, before reflect: an occurrence it tombstones is one
@@ -166,6 +175,8 @@ async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promi
       report.passes.expire = pr;
       report.passes.retention = await passSpan("retention", () => retain(ctx));
     }
+    // With nothing new, a brief pass that found nothing to do is not worth a line.
+    if (name === "brief" && fresh.size === 0 && pr.candidates === 0) continue;
     report.passes[name] = pr;
     addUsage(report.usage, pr.usage);
   }

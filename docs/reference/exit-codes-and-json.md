@@ -225,8 +225,12 @@ Writer) answered; it can flag for review but never act.
 `fresh` counts the memories new or changed since a run with the judge for their level last finished
 with them;
 `dreamed` counts the ones this run finished with and marked (always 0 for a dry run, or a run
-limited by `--passes` or `--namespace`). With `fresh` at 0 only `expire` runs, and the plain
-output adds the line `nothing new since the last run; only expiry ran`. Passes appear in the order `expire`, `retention`, `promote`, `dedupe`, `contradict`, `reflect`, `normalise`.
+limited by `--passes` or `--namespace`). With `fresh` at 0 only `expire` and `brief`
+run (and `promote` and the passes after it, if a working memory is tagged `promote`). `brief` keeps
+its own marks, and is listed only when it had something to do: the plain output then adds the line
+`nothing new to judge since the last run; the brief pass still had work`, and otherwise
+`nothing new since the last run; only expiry ran`. Passes appear in the order `expire`, `retention`,
+`promote`, `dedupe`, `contradict`, `reflect`, `normalise`, `brief`.
 
 `retention` is the second half of the expire pass: memories tagged `occurrence` tombstoned for
 being older than `dream.occurrenceRetention`. It has the same shape as the other passes, runs

@@ -227,7 +227,8 @@ no single writer at all: several servers can mount the same bucket prefix and wr
 ([Choose the S3 provider](choose-the-s3-provider.md)).
 
 The dream worker shares the process. Each run judges only memories new or changed since the last
-one, so a quiet store costs no model calls however often it dreams. A busy store's cost is
+one, and the brief pass reads only what it has not read, so a quiet store costs no model calls
+however often it dreams. A busy store's cost is
 bounded by `YNM_TOKEN_BUDGET` (input tokens per process, default 2M) and the per-pass pair cap in
 `dream` config; the `/health` scheduler block shows the last run's pass summary and any error,
 and the log line for each run says how many memories were fresh.

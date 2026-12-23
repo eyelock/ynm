@@ -190,7 +190,7 @@ export const TOOL_SPECS = [
     name: "memory_consolidate",
     command: "dream",
     description:
-      "Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.",
+      "Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.",
     input: ConsolidateInputSchema,
     readOnly: false,
     async run(ynm, input) {

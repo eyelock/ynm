@@ -35,7 +35,10 @@ export interface DreamReport {
   judges: Record<Level, { name: string; calibrated: boolean }>;
   writer: string;
   passes: Record<string, PassReport>;
-  /** Memories new or changed since a run last finished with them; 0 means only expiry ran. */
+  /**
+   * Memories new or changed since a run last finished with them; 0 means only expiry ran, and the
+   * brief pass if it had memories unread or a brief to tidy.
+   */
   fresh: number;
   /** Memories this run finished with and marked, so later runs leave them alone. */
   dreamed: number;

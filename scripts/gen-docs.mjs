@@ -420,11 +420,14 @@ async function configurationBlocks() {
 async function recordBlocks() {
   const m = await load("packages/model/dist/index.js");
   const rows = schemaRows(jsonSchema(m.MemoryRecordSchema));
-  return {
-    "record-fields": table(
+  const fields = (list) =>
+    table(
       ["Field", "Type", "Required", "Description"],
-      rows.map((r) => [code(r.name), r.type, r.required ? "yes" : "", r.description])
-    ),
+      list.map((r) => [code(r.name), r.type, r.required ? "yes" : "", r.description])
+    );
+  return {
+    "record-fields": fields(rows),
+    "brief-fields": fields(schemaRows(jsonSchema(m.BriefSchema))),
     ops: m.OPS.map((o) => `- ${code(o)}`).join("\n"),
     relations: m.RELATIONS.map((o) => `- ${code(o)}`).join("\n"),
   };
