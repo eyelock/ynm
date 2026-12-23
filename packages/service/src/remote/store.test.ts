@@ -235,6 +235,9 @@ describe("remote mounts in the service (ADR-004)", () => {
     );
     expect((await y.annotate({ ...at, tags: ["env"] })).mount).toBe("team");
     expect((await hosted.find(shared.memoryId))?.tags).toContain("env");
+    await expect(y.pin(shared.memoryId)).rejects.toThrow(/name its mount \(team\)/);
+    expect((await y.pin(shared.memoryId, true, "team")).mount).toBe("team");
+    expect((await hosted.find(shared.memoryId))?.pinned).toBe(true);
     expect((await y.forget({ ...at, reason: "moved" })).mount).toBe("team");
     expect((await hosted.find(shared.memoryId))?.tombstoned).toBe(true);
     await expect(

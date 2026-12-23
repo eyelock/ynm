@@ -677,8 +677,8 @@ export class Ynm {
     return out;
   }
 
-  async pin(memoryId: string, pinned = true): Promise<WriteResult> {
-    return this.annotate({ memoryId, pinned, reason: pinned ? "pinned" : "unpinned" });
+  async pin(memoryId: string, pinned = true, mount?: string): Promise<WriteResult> {
+    return this.annotate({ memoryId, mount, pinned, reason: pinned ? "pinned" : "unpinned" });
   }
 
   /** Physical removal with an audit marker (ADR-002). History stays unless forgetHistory. */

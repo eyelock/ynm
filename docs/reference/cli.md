@@ -440,6 +440,7 @@ ynm pin <memoryId> [flags]
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `--unpin` | boolean |  | `false` | Remove the pin |
+| `--mount <value>` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 
 Common flags: `--json`, `--cwd`.
 
@@ -613,7 +614,7 @@ ynm review <action> [memoryId] [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--mount <value>` | string |  |  | Only this mount |
+| `--mount <value>` | string |  |  | list: only this mount. clear: the mount that holds the memory; required for a hosted store |
 
 Common flags: `--json`, `--cwd`.
 
