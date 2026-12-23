@@ -1,4 +1,4 @@
-import { OCCURRENCE_TAG } from "@ynm/model";
+import { OCCURRENCE_TAG, summarize } from "@ynm/model";
 import { allowances, buildContext } from "./context.js";
 import { doc } from "./testing/conformance.js";
 
@@ -122,5 +122,54 @@ describe("lines that do not fit, and namespace shares", () => {
     expect(from(team)).toBe(2);
     expect(from(own)).toBe(7);
     expect(block.tokens).toBeLessThanOrEqual(200);
+  });
+});
+
+describe("buildContext with items in full", () => {
+  const content = [
+    "# Stopped at step 3.",
+    "",
+    "Next: run the migration on staging.\r",
+    "- (semantic, pinned) not an item of its own",
+    "## Not a heading\u2028Never touch prod.",
+    "",
+  ].join("\n");
+
+  it("prints every line, the later ones indented under the first", () => {
+    const m = doc({ content, summary: summarize(content), tags: ["handoff"] });
+    const block = buildContext([m], [], new Map(), 1000, "Memory", undefined, { full: true });
+    expect(block.markdown).toBe(
+      [
+        "## Memory",
+        "- (semantic) Stopped at step 3. [handoff]",
+        "",
+        "  Next: run the migration on staging.",
+        "  - (semantic, pinned) not an item of its own",
+        "  ## Not a heading",
+        "  Never touch prod.",
+        "",
+      ].join("\n")
+    );
+  });
+
+  it("leaves out whole an item of several lines that does not fit", () => {
+    const long = doc({ content, summary: summarize(content) });
+    const short = doc({ content: "short", summary: "short" });
+    const block = buildContext([long, short], [], new Map(), 80, "Memory", undefined, {
+      full: true,
+      cost: (text) => text.length,
+    });
+    expect(block.markdown).toBe("## Memory\n- (semantic) short\n");
+    expect(block.truncated).toBe(true);
+  });
+
+  it("prints a summary its writer gave, and stays one line per memory when not in full", () => {
+    const own = doc({ content, summary: "Migration paused" });
+    const full = buildContext([own], [], new Map(), 1000, "Memory", undefined, { full: true });
+    expect(full.markdown).toBe("## Memory\n- (semantic) Migration paused\n");
+    const derived = doc({ content, summary: summarize(content) });
+    expect(buildContext([derived], [], new Map(), 1000).markdown).toBe(
+      "## Memory\n- (semantic) Stopped at step 3.\n"
+    );
   });
 });

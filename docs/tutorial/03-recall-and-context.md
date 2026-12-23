@@ -199,8 +199,16 @@ keeps its 1,500-token budget.
 A block with a size or named namespaces is filled in a fixed order, whole items until the size is
 reached: pinned memories; then the newest memories with each tag
 [`context.tags`](../reference/configuration.md#keys) lists, as many as it says; then the rest.
-An item is printed in full, never cut; one that does not fit is left out. When any are, the last
-line says how many and how to find them:
+An item is printed in full, never cut; one that does not fit is left out. The later lines of a
+memory of several lines are indented under its first, so none reads as another item. Two things are
+not the whole content:
+
+- A memory written with its own summary prints that summary, which stands for its content.
+- A [hosted store](../how-to/operate-a-hosted-store.md)'s section is asked for by a token budget,
+  one namespace at a time: it has one line per memory, shortens a long first line, and is not
+  ordered by `context.tags`.
+
+When any memories are left out, the last line says how many and how to find them:
 
 ```text
 12 memories left out; `ynm recall --text "<words>"` finds them.
