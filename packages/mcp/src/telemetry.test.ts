@@ -286,7 +286,9 @@ describe("passing the trace on to a remote mount", () => {
 describe("to a ynr spool", () => {
   it("an HTTP request with a traceparent writes its server span into the caller's trace", async () => {
     const dir = spoolDir();
-    expect(await startTelemetry({ version: "1", env: { YNR_SPOOL: dir } })).toBe(true);
+    expect(await startTelemetry({ version: "1", env: { YNR_SPOOL: dir }, server: true })).toBe(
+      true
+    );
     const home = join(mkdtempSync(join(tmpdir(), "ynm-otel-spool-http-")), ".ynm");
     mkdirSync(home, { recursive: true });
     const opts = {
