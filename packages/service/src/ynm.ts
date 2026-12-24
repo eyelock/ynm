@@ -5,6 +5,7 @@ import {
   type ContextBlock,
   estimateTokens,
   type Hit,
+  type Included,
   type IndexedMemory,
   type Packable,
   type Ranked,
@@ -78,6 +79,8 @@ import type { RemoteStore } from "./remote/store.js";
 export interface YnmOptions {
   /** Tags whose newest memories a sized context block shows first (config `context.tags`). */
   contextTags?: ContextTag[];
+  /** What each namespace's last session start on this machine saw, for `context` to compare with. */
+  lastStarts?: (namespaces: string[]) => LastStarts;
   mounts: Mount[];
   actor: string;
   userId: string;
@@ -255,6 +258,7 @@ export class Ynm {
   readonly dreamConfig?: DreamConfig;
   /** Tags whose newest memories a sized context block shows after the pinned ones. */
   private readonly contextTags: ContextTag[];
+  private readonly lastStarts?: (namespaces: string[]) => LastStarts;
   readonly remotes: RemoteStore[];
   /** Remotes the latest read had to go without, and why; tools pass it on as guidance. */
   readonly remoteIssues = new Map<string, string>();
@@ -276,6 +280,7 @@ export class Ynm {
     this.models = opts.models;
     this.dreamConfig = opts.dream;
     this.contextTags = opts.contextTags ?? [];
+    this.lastStarts = opts.lastStarts;
     this.remotes = opts.remotes ?? [];
     const source = opts.now ?? (() => new Date());
     let last = 0;
@@ -582,9 +587,20 @@ export class Ynm {
     return scored.slice(0, q.limit);
   }
 
-  /** Pinned plus top memories packed to a token budget, as markdown (ADR-005). */
+  /**
+   * Pinned plus top memories packed to a token budget, as markdown (ADR-005). With named
+   * namespaces it is compared with what their last start saw, as the session-start hook's block
+   * is, and records nothing.
+   */
   async context(raw: ContextQuery | Record<string, unknown>): Promise<ContextBlock> {
-    return (await this.startContext(raw)).block;
+    const { namespace } = ContextQuerySchema.parse(raw);
+    const named = Array.isArray(namespace) || namespace?.includes("=");
+    const last = named
+      ? this.lastStarts?.(
+          parseNamespaceShares([namespace].flat() as string[]).map((n) => n.namespace)
+        )
+      : undefined;
+    return (await this.startContext(raw, last)).block;
   }
 
   /**
@@ -690,13 +706,19 @@ export class Ynm {
     // the reader's own brief, then what was written with an end date since a brief.
     const first: Packable[] = [...pins];
     const taken = new Set(first.map((m) => m.memoryId));
-    const add = (m: Packable) => {
+    // Why each memory is in the block; one that is not here ranked its way in.
+    const why = new Map<string, Omit<Included, "id">>(
+      pins.map((m) => [m.memoryId, { reason: "pinned" }])
+    );
+    const add = (m: Packable, reason: Omit<Included, "id">) => {
       if (taken.has(m.memoryId)) return;
       taken.add(m.memoryId);
+      why.set(m.memoryId, reason);
       first.push(m);
     };
+    const addBrief = (m: Packable) => add(m, { reason: "brief" });
     const own = named?.[0]?.namespace;
-    for (const b of briefs.sections) if (b.namespace !== own) b.entries.forEach(add);
+    for (const b of briefs.sections) if (b.namespace !== own) b.entries.forEach(addBrief);
     const sinceStart: Array<{ tag: string; ids: string[] }> = [];
     listed.forEach(({ tag, limit }, i) => {
       const fresh = (tagged[i] ?? []).filter(plain).sort(newestFirst);
@@ -706,21 +728,27 @@ export class Ynm {
           return !at || m.updatedAt > at;
         });
         sinceStart.push({ tag, ids: since.map((m) => m.memoryId) });
-        since.forEach(add);
+        since.forEach((m) => {
+          add(m, { reason: "tag", tag });
+        });
       } else
         fresh
           .filter((m) => !taken.has(m.memoryId))
           .slice(0, limit)
-          .forEach(add);
+          .forEach((m) => {
+            add(m, { reason: "tag", tag });
+          });
     });
-    for (const b of briefs.sections) if (b.namespace === own) b.entries.forEach(add);
+    for (const b of briefs.sections) if (b.namespace === own) b.entries.forEach(addBrief);
     [...byId.values()]
       .filter((m) => {
         const written = briefs.writtenAt.get(m.namespace);
         return !!written && m.updatedAt > written && !!m.state?.current.validTo;
       })
       .sort(newestFirst)
-      .forEach(add);
+      .forEach((m) => {
+        add(m, { reason: "newest" });
+      });
     // A briefed namespace's other memories are the brief's to speak for.
     const rest = ranked.filter((r) => !briefed.has(byId.get(r.memoryId)?.namespace ?? ""));
     const seen: LastStarts = {};
@@ -752,10 +780,28 @@ export class Ynm {
         : local;
     // Brief lines are not memories: they are kept out of `included`, and counted on their own.
     const lines = first.filter((m) => m.line !== undefined).map((m) => m.memoryId);
+    const isLine = new Set(lines);
+    // A remote says why for its own memories; one too old to say leaves them out of `reasons`.
+    const told = new Map(remote.flatMap((b) => b.reasons ?? []).map((r) => [r.id, r]));
+    const away = new Set(remote.flatMap((b) => b.included));
+    const reasons = (included: string[]) => {
+      const out = new Map<string, Included>();
+      for (const id of included) {
+        const theirs = told.get(id);
+        if (isLine.has(id)) {
+          const brief = briefs.sources.get(id)?.memoryId;
+          if (brief) out.set(brief, { id: brief, reason: "brief" });
+        } else if (theirs) out.set(id, theirs);
+        else if (!away.has(id)) out.set(id, { id, ...(why.get(id) ?? { reason: "rank" }) });
+      }
+      return [...out.values()];
+    };
     const done = (block: ContextBlock) => ({
-      block: lines.length
-        ? { ...block, included: block.included.filter((id) => !lines.includes(id)) }
-        : block,
+      block: {
+        ...block,
+        included: block.included.filter((id) => !isLine.has(id)),
+        reasons: reasons(block.included),
+      },
       seen,
     });
     let local = pack(0);
@@ -871,6 +917,7 @@ export class Ynm {
         return {
           markdown: `## Shared memory (${r.id})\n${lines}`,
           included: found.flatMap((b) => b.included),
+          reasons: found.flatMap((b) => b.reasons ?? []),
           tokens: found.reduce((n, b) => n + b.tokens, 0),
           truncated: found.some((b) => b.truncated),
         };

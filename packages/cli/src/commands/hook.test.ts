@@ -48,6 +48,28 @@ describe("ynm hook", () => {
     expect(hso.additionalContext).toContain("called Dee");
   });
 
+  it("context --json lists the hook's memories for the same namespaces and size, with why", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ynm-hook-why-"));
+    const args = ["--namespace", "project/why", "--size", "small"];
+    expect(
+      ynm(
+        dir,
+        "remember",
+        "--type",
+        "semantic",
+        "--namespace",
+        "project/why",
+        "--content",
+        "Why me"
+      ).status
+    ).toBe(0);
+    const r = ynmWithInput(dir, hookJson({ cwd: dir }), "hook", "session-start", ...args);
+    const printed = JSON.parse(r.stdout).hookSpecificOutput.additionalContext as string;
+    const block = JSON.parse(ynm(dir, "context", ...args, "--json").stdout);
+    expect(printed.endsWith(block.markdown.trim())).toBe(true);
+    expect(block.reasons).toEqual([{ id: block.included[0], reason: "rank" }]);
+  });
+
   it("session-start and context take a size from the flag, the environment, then config", () => {
     const dir = mkdtempSync(join(tmpdir(), "ynm-hook-size-"));
     // Config under .ynm/ is read only inside a repository.
