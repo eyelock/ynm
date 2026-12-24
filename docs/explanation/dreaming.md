@@ -152,6 +152,10 @@ also survives the brief being forgotten and rebuilt:
   correction keeps the other source ids and its date, and drops the old text, the new text and
   the reason.
 
+You can correct a brief while a dream is running on the same machine. That dream sees the
+correction before it writes and drops what it drafted for that brief: your correction stands, and
+the next dream reads the same memories again, under the rules above.
+
 Correct a brief on an up-to-date clone. A dream on another clone that rewrites the same brief
 before the two sync writes its own version, and if that one is the later, the correction is lost
 with it.

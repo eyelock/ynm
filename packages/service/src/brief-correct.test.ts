@@ -312,17 +312,86 @@ describe("correcting a brief", () => {
     expect((await data()).corrections).toBeUndefined();
   });
 
-  it("keeps a correction made while the writer was at work", async () => {
-    const { seeded, correct, run, add, texts, data, writer } = make();
-    await seeded();
-    writer.draft = (s) => [
-      { text: "A new fact.", kind: "fact", sources: [s.memories[0]?.id] },
-      ...s.items.map((i) => ({ keep: i.id })),
-    ];
-    writer.during = () => correct("remove");
-    await add("Something new.");
+  const REWRITTEN = "Run the gate before tagging a release.";
+
+  it.each([
+    ["remove", undefined, []],
+    ["rewrite", REWRITTEN, [REWRITTEN]],
+  ] as const)(
+    "writes nothing over a %s made while the dream added an item, and adds it next time",
+    async (action, text, stands) => {
+      const { seeded, correct, run, add, texts, data, writer } = make();
+      await seeded();
+      writer.draft = (s) => [
+        { text: "A new fact.", kind: "fact", sources: [s.memories[0]?.id] },
+        ...s.items.map((i) => ({ keep: i.id })),
+      ];
+      writer.during = () => correct(action, text);
+      await add("Something new.");
+      const report = await run();
+      expect(report.passes.brief?.changed).toEqual([]);
+      expect(report.passes.brief?.notes.join()).toContain("corrected while the dream ran");
+      expect(await texts()).toEqual(stands);
+
+      writer.during = undefined;
+      await run();
+      expect(writer.asked.at(-1)?.memories.map((m) => m.content)).toEqual(["Something new."]);
+      expect(await texts()).toEqual(["A new fact.", ...stands]);
+      expect((await data()).corrections).toHaveLength(1);
+    }
+  );
+
+  it.each([
+    ["remove", undefined, []],
+    ["rewrite", REWRITTEN, [REWRITTEN]],
+  ] as const)(
+    "keeps the old claim out when the dream reworded an item under a %s",
+    async (action, text, stands) => {
+      const { seeded, correct, run, add, texts, writer } = make();
+      await seeded();
+      const reworded = "Always run the gate first.";
+      // Replaces the item, from its sources and the memory the dream is reading.
+      writer.draft = (s) => [
+        {
+          text: reworded,
+          kind: "rule",
+          sources: s.memories.map((m) => m.id),
+          replaces: s.items.map((i) => i.id),
+        },
+      ];
+      writer.during = () => correct(action, text);
+      await add("An older slip.");
+      await run();
+      expect(await texts()).toEqual(stands);
+
+      // Read again, that memory is still older than the correction: no support.
+      writer.during = undefined;
+      await run();
+      expect(await texts()).toEqual(stands);
+
+      // Newer support brings it back.
+      await add("The gate was skipped again.", { importance: 0.95 });
+      await run();
+      expect(await texts()).toContain(reworded);
+    }
+  );
+
+  it("takes a forgotten source out without undoing a correction made while the dream ran", async () => {
+    const { add, run, correct, texts, data, writer, ynm } = make();
+    const a = await add("a", { importance: 0.95 });
+    writer.draft = (s) => [{ text: "Fact of a.", kind: "fact", sources: [s.memories[0]?.id] }];
     await run();
-    expect(await texts()).toEqual(["A new fact."]);
+    await add("b");
+    writer.draft = (s) => [
+      ...s.items.map((i) => ({ keep: i.id })),
+      { text: RULE, kind: "fact", sources: [s.memories[0]?.id] },
+    ];
+    await run();
+    await ynm.forget({ memoryId: a.memoryId });
+    await add("c");
+    writer.during = () => correct("rewrite", REWRITTEN);
+    await run();
+    expect(await texts()).toEqual([REWRITTEN]);
     expect((await data()).corrections).toHaveLength(1);
   });
 
