@@ -97,7 +97,11 @@ export type SyncConfig = z.infer<typeof SyncConfigSchema>;
 export const ContextTagSchema = z
   .object({
     tag: z.string().min(1).describe("A tag whose newest memories go in after the pinned ones"),
-    limit: z.number().int().positive().describe("How many of them to show"),
+    limit: z
+      .union([z.number().int().positive(), z.literal("since-start")])
+      .describe(
+        'How many of them to show, or "since-start" for all written since this namespace\'s last session start on this machine'
+      ),
   })
   .strict();
 export type ContextTag = z.infer<typeof ContextTagSchema>;
