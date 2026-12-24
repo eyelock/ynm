@@ -187,8 +187,8 @@ form that writes the team-shareable files, such as `.mcp.json` and the guidance 
 | Claude Code | `claude mcp add --scope local` (your own Claude config; a `run:` line if `claude` cannot be run) | none from init: the session-start hook and the server's instructions; `ynm client install` adds the block described below | `SessionStart`, `UserPromptSubmit`, `Stop` in `.claude/settings.local.json` (your personal project settings, not the team's `.claude/settings.json`), each running `ynm hook` |
 | Copilot CLI | `~/.copilot/mcp-config.json`: printed as a `run:` line, not written | block in `AGENTS.md` | none (Copilot CLI hooks do not fire in untrusted folders) |
 | OpenCode | `opencode.json` | block in `AGENTS.md` | none |
-| Pi | `.pi/extensions/ynm.ts` (Pi has no MCP; the extension runs the CLI) | `.pi/skills/ynm-memory/SKILL.md` | none |
-| ynh, in a harness: via `ynm client install ynh`, not init | `mcp_servers.ynm` in `.agents/harness/plugin.json` | a skill include (`github.com/eyelock/ynm`, `skills/ynm-memory`) in the manifest; nothing is copied into the harness | `on_session_start`, `before_prompt`, `on_stop` in the manifest, plus `env_passthrough` (see below) |
+| Pi | `.pi/extensions/ynm.ts` (Pi has no MCP; the extension runs the CLI) | `.pi/skills/ynm-agent/SKILL.md` | none |
+| ynh, in a harness: via `ynm client install ynh`, not init | `mcp_servers.ynm` in `.agents/harness/plugin.json` | a skill include (`github.com/eyelock/ynm`, `skills/ynm-agent`) in the manifest; nothing is copied into the harness | `on_session_start`, `before_prompt`, `on_stop` in the manifest, plus `env_passthrough` (see below) |
 | ynh, elsewhere | printed as `run: ynh install github.com/eyelock/ynm --path integrations/ynh` | in that harness | in that harness |
 
 The hooks are what make an agent use ynm rather than its own memory: the session-start hook puts
@@ -226,18 +226,56 @@ personal store. Run `ynm init --no-clients` in a repository only to add distribu
 flag keeps init from also registering a server and writing hooks that would duplicate what
 the harness already provides.
 
-#### The ynm harness installs as `ynm-memory`
+#### The ynm harness installs as `ynm-agent`
 
 To use ynm's own harness instead (`ynh install github.com/eyelock/ynm --path integrations/ynh`),
-install it and run it as `ynm-memory`: ynh writes its launcher to `~/.ynh/bin/ynm-memory`, so
-it never takes the `ynm` name from the CLI.
+install it and run it as `ynm-agent`: ynh writes its launcher to `~/.ynh/bin/ynm-agent`, so
+it never takes the `ynm` name from the CLI. `ynh uninstall`, `ynh update` and `ynh trust` take the
+harness's id, which `ynh ls` shows; for this install it is `github.com/eyelock/ynm/ynm-agent`.
 
-**Upgrading from an earlier release.** Releases before this one installed the harness as `ynm`,
-and its launcher `~/.ynh/bin/ynm` shadows the ynm CLI when `~/.ynh/bin` comes first on `PATH`: `ynm
-status` then starts a vendor session. Replace it with two commands:
+#### Upgrading from v0.6.5 or earlier: the skill is now `ynm-agent`
+
+Up to v0.6.5 the skill was called `ynm-memory` and lived in `integrations/skills/`, and ynm's
+harness had the same name. Both are now `ynm-agent`, and the skill is at
+`.agents/skills/ynm-agent`. ynh reads ynm's default branch, so for ynh the change applies as soon
+as it is merged there, whether or not a new ynm release is out. What to do depends on what you have.
+
+**Your own harness that includes `skills/ynm-memory`.** It keeps running from ynh's cached copy.
+The next time ynh fetches (`ynh update`, or a machine with no cache), the update succeeds and then
+`ynh run` stops with:
+
+```text
+Error: assembling config: pick path not found: skills/ynm-memory (stat .../integrations/skills/ynm-memory: no such file or directory)
+```
+
+Upgrade ynm, run `ynm client install ynh` in the harness directory, which replaces the include,
+then accept the changed harness with `ynh trust accept <id>`. To stay on the old skill for now, pin
+the include with `"ref": "v0.6.5"`.
+
+A ynm of v0.6.5 or earlier still writes the old include when it adds ynm to a harness, so upgrade
+ynm before you run `ynm client install ynh`.
+
+**ynm's harness, installed as `ynm-memory`.** `ynh update github.com/eyelock/ynm/ynm-memory` brings
+the new manifest and skill, but the id and the launcher stay `ynm-memory`. ynh then refuses to run
+it until you review and accept it (`ynh trust accept github.com/eyelock/ynm/ynm-memory`). To get the
+new name, reinstall instead:
 
 ```sh
-ynh uninstall ynm
+ynh uninstall github.com/eyelock/ynm/ynm-memory
+ynh install github.com/eyelock/ynm --path integrations/ynh
+```
+
+**Pi.** `ynm client install pi` writes `skills/ynm-agent/SKILL.md` and deletes the old
+`skills/ynm-memory/SKILL.md`, but only when that file is exactly as a ynm release wrote it. If you
+edited it, or it is a symbolic link, ynm leaves it and says so: move your changes, then delete it,
+or Pi loads both skills. `ynm init` deletes nothing that git tracks.
+
+**Upgrading from the first releases.** Those installed the harness as `ynm`, and its launcher
+`~/.ynh/bin/ynm` shadows the ynm CLI when `~/.ynh/bin` comes first on `PATH`: `ynm status` then
+starts a vendor session. Replace it with two commands, taking the id from `ynh ls`:
+
+```sh
+ynh uninstall github.com/eyelock/ynm/ynm
 ynh install github.com/eyelock/ynm --path integrations/ynh
 ```
 
@@ -245,7 +283,7 @@ If `ynm` is shadowed, `ynm status` cannot tell you this, but `ynm` is still on y
 the CLI by its full path (`which -a ynm` lists every `ynm` on `PATH`; use the one that is not under
 `~/.ynh/bin`), or put the directory with the real `ynm` before `~/.ynh/bin` on
 `PATH` for the moment. `ynm client status` and `ynm doctor` report a harness left
-under the old name as a warning with the same two commands.
+under an old name as a warning with the commands to run.
 
 ynh gives an agent's worker only the environment variables a harness lists in its top-level
 `env_passthrough`, plus a few process basics. `ynm client install ynh` adds the ynm variables that

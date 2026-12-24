@@ -11,6 +11,6 @@ version: 2
 
 rules:
   - id: "RP1"
-    path: ".agents/skills/deploy/SKILL.md"
+    path: ".agents/skills/ynm-deploy/SKILL.md"
     message: "*docker run -d*"
     reason: "Misparse: the image is ynm:local, tagged by the docker build on the line before; 'docker run -d' is the detach flag."

@@ -1,0 +1,16 @@
+{
+  "name": "ynm-guide",
+  "description": "Use ynm, persistent memory for coding agents: install it, connect your agents, remember, recall, share and fix. One skill.",
+  "author": {
+    "name": "eyelock",
+    "url": "https://github.com/eyelock"
+  },
+  "keywords": [
+    "memory",
+    "mcp",
+    "git-notes"
+  ],
+  "skills": [
+    "./.agents/skills/ynm-guide"
+  ]
+}

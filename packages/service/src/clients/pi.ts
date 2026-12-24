@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import { TOOL_SPECS, type ToolSpec } from "../tools.js";
 import { AGENTS_MD_MARKER, agentsMdBlock, delimitedBlockChange } from "./agents-md.js";
-import { ynmSkill } from "./skill.js";
+import { oldFileFate, readOldFile } from "./replaced-file.js";
+import { OLD_SKILL_NAME, SKILL_NAME, ynmSkill } from "./skill.js";
 import type { Change, ClientAdapter, ClientStatus, Detection, InstallTarget } from "./types.js";
 import { detectBySignals } from "./types.js";
 
@@ -181,18 +182,26 @@ ${(TOOL_SPECS as readonly ToolSpec[]).map(toolSource).join("\n")}
 `;
 }
 
-/** The Pi skill (Agent Skills format): the guidance plus how to drive the CLI directly. */
 /** The Pi skill is ynm's one skill (skill.ts). */
 export const piSkill = ynmSkill;
+
+/** SHA-256 of every `ynm-memory` skill a release wrote for Pi: v0.1.x, then v0.2.0 to v0.6.5. */
+export const OLD_PI_SKILLS = [
+  "159e61a874cc14225c86631a95cfb603408bb2ebaa718b2697b01bbb99048433",
+  "16bf71d9dfb7d0c4bf018bd415f71d29b826ad30a2df36ce3a0767f2c360f316",
+] as const;
 
 export function piDirs(t: Pick<InstallTarget, "cwd" | "home" | "scope">): {
   extension: string;
   skill: string;
+  /** Where releases up to v0.6.5 wrote the skill, under its old name. */
+  oldSkill: string;
 } {
   const base = t.scope === "user" ? join(t.home, ".pi", "agent") : join(t.cwd, ".pi");
   return {
     extension: join(base, "extensions", "ynm.ts"),
-    skill: join(base, "skills", "ynm-memory", "SKILL.md"),
+    skill: join(base, "skills", SKILL_NAME, "SKILL.md"),
+    oldSkill: join(base, "skills", OLD_SKILL_NAME, "SKILL.md"),
   };
 }
 
@@ -218,13 +227,23 @@ export const pi: ClientAdapter = {
         label: "extension",
       });
     const skill = piSkill();
-    if (!existsSync(dirs.skill) || readFileSync(dirs.skill, "utf8") !== skill)
+    const old = oldFileFate(readOldFile(dirs.oldSkill), OLD_PI_SKILLS);
+    if (old === "remove" || !existsSync(dirs.skill) || readFileSync(dirs.skill, "utf8") !== skill)
       changes.push({
         kind: "write",
         path: dirs.skill,
         content: skill,
-        reason: "ynm-memory skill",
+        reason: `${SKILL_NAME} skill`,
         label: "skill",
+        ...(old === "remove"
+          ? { replaces: { path: dirs.oldSkill, generated: OLD_PI_SKILLS } }
+          : {}),
+      });
+    if (old === "keep")
+      changes.push({
+        kind: "note",
+        text: `look at ${dirs.oldSkill}: ${SKILL_NAME} replaces it, but it is not as ynm wrote it, so ynm left it; Pi loads both until you delete it`,
+        reason: `an edited ${OLD_SKILL_NAME} skill is there`,
       });
     if (t.scope === "project") {
       const c = delimitedBlockChange(

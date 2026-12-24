@@ -1,7 +1,7 @@
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { basename, join, sep } from "node:path";
 import { stringifyLike } from "./json-style.js";
-import { SKILLS_PATH, ynmSkill } from "./skill.js";
+import { OLD_SKILL_NAME, OLD_SKILLS_PATH, SKILL_NAME, SKILLS_PATH, ynmSkill } from "./skill.js";
 import type { Change, ClientAdapter, ClientStatus, Detection, InstallTarget } from "./types.js";
 import { detectBySignals } from "./types.js";
 
@@ -10,9 +10,11 @@ import { detectBySignals } from "./types.js";
  * not be `ynm`: that launcher would shadow the ynm CLI on a PATH with `~/.ynh/bin` first, so
  * `ynm status` (and the harness's own `ynm serve` and `ynm hook`) would start a vendor session.
  */
-export const YNH_HARNESS_NAME = "ynm-memory";
-/** The name releases before this one installed under; its launcher shadows the CLI. */
+export const YNH_HARNESS_NAME = "ynm-agent";
+/** The first name it installed under; its launcher shadows the CLI. */
 export const YNH_LEGACY_HARNESS_NAME = "ynm";
+/** The name it installed under up to v0.6.5; it includes the skill from a path that is gone. */
+export const YNH_OLD_HARNESS_NAME = "ynm-memory";
 
 export const YNH_SCHEMA = "https://eyelock.github.io/ynh/schema/plugin.schema.json";
 
@@ -102,8 +104,7 @@ export function ynhPlugin(opts: YnhPluginOptions): Record<string, unknown> {
   };
 }
 
-/** The skill ynh installs next to the manifest: the guidance, rendered once. */
-/** The skill ynh gets is ynm's one skill (skill.ts), included from `integrations/skills`. */
+/** The skill ynh gets is ynm's one skill (skill.ts), included from `.agents/skills`. */
 export const ynhSkill = ynmSkill;
 
 export const YNH_SOURCE = "github.com/eyelock/ynm";
@@ -120,46 +121,70 @@ export const harnessManifestPath = (cwd: string): string =>
   !existsSync(canonicalManifestPath(cwd)) && existsSync(legacyManifestPath(cwd))
     ? legacyManifestPath(cwd)
     : canonicalManifestPath(cwd);
-export const harnessSkillPath = (cwd: string): string =>
-  join(cwd, "skills", "ynm-memory", "SKILL.md");
+/** A copy of the skill in the harness's own `skills/`, under its name now or its old one. */
+const harnessSkillCopy = (cwd: string): string | undefined =>
+  [SKILL_NAME, OLD_SKILL_NAME]
+    .map((name) => join(cwd, "skills", name, "SKILL.md"))
+    .find((p) => existsSync(p));
+
+/** Where ynm's ynh harness lives in its repository (`ynh install ... --path`, include `path`). */
+export const YNH_PATH = "integrations/ynh";
 
 /**
  * How a harness gets ynm's guidance: an include of the skill from ynm's repository, resolved and
  * kept current by ynh, the same way a harness pulls any other skill. Nothing is copied into the
- * harness's own `skills/`.
+ * harness's own `skills/`. The path makes `.agents/` the root of the include, so nothing else of
+ * ynm's repository (its AGENTS.md, its development harness's sensors) comes with the skill.
  */
-/** Where ynm's ynh harness lives in its repository (`ynh install ... --path`, include `path`). */
-export const YNH_PATH = "integrations/ynh";
-
 export const SKILL_INCLUDE = {
   git: "https://github.com/eyelock/ynm",
   path: SKILLS_PATH,
-  pick: ["skills/ynm-memory"],
+  pick: [`skills/${SKILL_NAME}`],
 } as const;
 
-/** An include entry that points at ynm's repository, current or from before the harness moved. */
-function isYnmInclude(i: unknown): boolean {
-  const inc = i as { git?: unknown };
-  return typeof inc?.git === "string" && /github\.com\/eyelock\/ynm(\.git)?\/?$/.test(inc.git);
+interface GuidanceInclude {
+  path?: string;
+  pick: string;
+  ref?: string;
+  /** It names the skill where it no longer is, with no fixed ref to an older ynm that has it. */
+  moved: boolean;
 }
 
-function includePresent(m: Manifest): boolean {
-  const list = (m as { includes?: unknown }).includes;
-  return (
-    Array.isArray(list) &&
-    list.some((i) => {
-      const inc = i as { path?: unknown; pick?: unknown };
-      return (
-        isYnmInclude(i) &&
-        inc.path === SKILLS_PATH &&
-        (!Array.isArray(inc.pick) || inc.pick.includes("skills/ynm-memory"))
-      );
-    })
-  );
+/** Reads one include entry: undefined unless it brings ynm's skill, from where it is or was. */
+function guidanceInclude(entry: unknown): GuidanceInclude | undefined {
+  const inc = (entry ?? {}) as { git?: unknown; path?: unknown; pick?: unknown; ref?: unknown };
+  if (typeof inc.git !== "string" || !/github\.com\/eyelock\/ynm(\.git)?\/?$/.test(inc.git))
+    return undefined;
+  const path = typeof inc.path === "string" ? inc.path : undefined;
+  const ref = typeof inc.ref === "string" ? inc.ref : undefined;
+  const picks = (name: string) => !Array.isArray(inc.pick) || inc.pick.includes(`skills/${name}`);
+  if ((path === undefined || path === SKILLS_PATH) && picks(SKILL_NAME))
+    return { path, ref, pick: `skills/${SKILL_NAME}`, moved: false };
+  if ((path === undefined || path === OLD_SKILLS_PATH) && picks(OLD_SKILL_NAME)) {
+    const fixed = ref !== undefined && /^([0-9a-f]{40}|v\d+\.\d+\.\d+.*)$/.test(ref);
+    return { path, ref, pick: `skills/${OLD_SKILL_NAME}`, moved: !fixed };
+  }
+  return undefined;
+}
+
+const includeList = (m: Manifest): unknown[] => (Array.isArray(m.includes) ? m.includes : []);
+
+/** The harness's include of ynm's skill; one that resolves is preferred to one that moved. */
+function includeOf(m: Manifest): GuidanceInclude | undefined {
+  const found = includeList(m).flatMap((i) => guidanceInclude(i) ?? []);
+  return found.find((i) => !i.moved) ?? found[0];
+}
+
+function describeInclude(i: GuidanceInclude): string {
+  const what = `${i.path ? `path ${i.path} ` : ""}pick ${i.pick}${i.ref ? ` ref ${i.ref}` : ""}`;
+  return i.moved
+    ? `missing: the include (${what}) names a skill ynm's repository no longer has there; run \`ynm client install ynh\``
+    : `includes ${SKILL_INCLUDE.git} ${what}`;
 }
 
 type Manifest = Record<string, unknown> & {
   env_passthrough?: unknown;
+  includes?: unknown;
   mcp_servers?: Record<string, Record<string, unknown>>;
   hooks?: Record<string, Array<{ command?: string; matcher?: string }>>;
 };
@@ -232,22 +257,20 @@ function harnessPlan(t: InstallTarget): Change[] {
     done.push(`mcp_servers.ynm${fixed}`);
   }
   let included = false;
-  if (!includePresent(m)) {
-    const list = (m as { includes?: unknown }).includes;
-    // An older ynm include (from before the harness moved to integrations/ynh) is replaced in
-    // place, not duplicated.
-    const others = Array.isArray(list) ? list.filter((i) => !isYnmInclude(i)) : [];
-    const replaced = Array.isArray(list) && others.length < list.length;
-    (next as { includes?: unknown[] }).includes = [
-      ...others,
-      { ...SKILL_INCLUDE, pick: [...SKILL_INCLUDE.pick] },
-    ];
+  // An include of the skill from where it used to be is replaced, not duplicated: ynh cannot
+  // resolve it. Any other include of ynm's repository is the user's own and stays.
+  const list = includeList(m);
+  const kept = list.filter((i) => !guidanceInclude(i)?.moved);
+  const stale = kept.length < list.length;
+  const guided = kept.some((i) => guidanceInclude(i) !== undefined);
+  if (stale || !guided) {
+    next.includes = guided ? kept : [...kept, { ...SKILL_INCLUDE, pick: [...SKILL_INCLUDE.pick] }];
     done.push(
-      replaced
-        ? `include of the ynm-memory skill (updated to ${SKILLS_PATH})`
-        : "include of the ynm-memory skill"
+      guided
+        ? `removed the ${OLD_SKILL_NAME} include`
+        : `include of the ${SKILL_NAME} skill${stale ? ` (replaces ${OLD_SKILL_NAME})` : ""}`
     );
-    included = true;
+    included = !guided;
   }
   // Merge ynm's variables into the harness's own allowlist: keep what is there, add what is not.
   const have = Array.isArray(m.env_passthrough) ? (m.env_passthrough as unknown[]) : [];
@@ -322,7 +345,9 @@ export const ynh: ClientAdapter = {
     if (existsSync(harnessManifestPath(cwd))) {
       const m = readManifest(cwd) ?? {};
       const server = !!(m as Manifest).mcp_servers?.ynm;
-      const guided = includePresent(m as Manifest) || existsSync(harnessSkillPath(cwd));
+      const include = includeOf(m as Manifest);
+      const copy = harnessSkillCopy(cwd);
+      const guided = (include !== undefined && !include.moved) || copy !== undefined;
       const hooked = Object.entries(YNH_HOOKS).every(([e, c]) => hookPresent(m as Manifest, e, c));
       const file = harnessManifestPath(cwd);
       const srv = (m as Manifest).mcp_servers?.ynm;
@@ -342,7 +367,7 @@ export const ynh: ClientAdapter = {
         checked: [
           `manifest  ${file}`,
           `server    ${srv ? `mcp_servers.ynm runs \`${[srv.command, ...((srv.args as string[] | undefined) ?? [])].filter(Boolean).join(" ") || srv.url}\`` : "missing"}`,
-          `guidance  ${includePresent(m as Manifest) ? `includes ${SKILL_INCLUDE.git} path ${SKILL_INCLUDE.path} pick ${SKILL_INCLUDE.pick.join(", ")}` : existsSync(harnessSkillPath(cwd)) ? harnessSkillPath(cwd) : "missing"}`,
+          `guidance  ${include && !(include.moved && copy) ? describeInclude(include) : (copy ?? "missing")}`,
           `env       ${passed ? "env_passthrough carries YNM_HOME" : "env_passthrough lacks YNM_HOME: ynh would hide it from the worker, and ynm would use ~/.ynm"}`,
           `hooks     ${hookNames.length ? hookNames.map(([e, c]) => `${e} runs \`${c}\``).join("; ") : "missing"}`,
         ],
@@ -358,37 +383,39 @@ export const ynh: ClientAdapter = {
           return false;
         }
       });
-    const current = named(YNH_HARNESS_NAME);
-    const legacy = current ? undefined : named(YNH_LEGACY_HARNESS_NAME);
-    const found = current ?? legacy;
-    if (!found)
-      return {
-        client: "ynh",
-        configured: false,
-        detail: `run \`ynh install ${YNH_SOURCE} --path ${YNH_PATH}\``,
-      };
-    const harness = join(found, "..", "..");
-    const m = readManifest(harness) ?? {};
-    const guided = includePresent(m as Manifest) || existsSync(harnessSkillPath(harness));
-    const hooked = Object.entries(YNH_HOOKS).every(([e, c]) => hookPresent(m as Manifest, e, c));
-    return {
+    const reinstall = `\`ynh install ${YNH_SOURCE} --path ${YNH_PATH}\``;
+    const under = [YNH_HARNESS_NAME, YNH_OLD_HARNESS_NAME, YNH_LEGACY_HARNESS_NAME].find(named);
+    const found = under && named(under);
+    if (!found) return { client: "ynh", configured: false, detail: `run ${reinstall}` };
+    const harness = found.endsWith(join(HARNESS_DIR, "plugin.json"))
+      ? join(found, "..", "..", "..")
+      : join(found, "..", "..");
+    const m = (readManifest(harness) ?? {}) as Manifest;
+    // ynh takes an installed harness's id, not its name; it names the folder after the id.
+    const folder = basename(harness);
+    const id = folder.includes("--") ? folder.split("--").join("/") : under;
+    const hooked = Object.entries(YNH_HOOKS).every(([e, c]) => hookPresent(m, e, c));
+    // ynh fetched the include when it installed the harness, so an old one still guides the agent.
+    const has = {
       client: "ynh",
       configured: true,
-      detail: legacy
-        ? `ynm harness installed under its old name \`${YNH_LEGACY_HARNESS_NAME}\`, whose launcher ~/.ynh/bin/${YNH_LEGACY_HARNESS_NAME} shadows the ynm CLI; run \`ynh uninstall ${YNH_LEGACY_HARNESS_NAME}\`, then \`ynh install ${YNH_SOURCE} --path ${YNH_PATH}\``
-        : `ynm harness installed${hooked ? "" : `; hooks missing (an older release: run \`ynh update ${YNH_HARNESS_NAME}\`)`}`,
-      guidance: guided,
+      guidance: includeOf(m) !== undefined || harnessSkillCopy(harness) !== undefined,
       hooks: hooked,
-      env: envPassed(m as Manifest),
-      ...(legacy
-        ? {
-            problem: `the harness is installed under its old name \`${YNH_LEGACY_HARNESS_NAME}\`, whose launcher ~/.ynh/bin/${YNH_LEGACY_HARNESS_NAME} shadows the ynm CLI`,
-            fix: `run \`ynh uninstall ${YNH_LEGACY_HARNESS_NAME}\`, then \`ynh install ${YNH_SOURCE} --path ${YNH_PATH}\``,
-          }
-        : {
-            fix: `run \`ynh update ${YNH_HARNESS_NAME}\`, or reinstall with \`ynh install ${YNH_SOURCE} --path ${YNH_PATH}\``,
-          }),
+      env: envPassed(m),
     };
+    if (under === YNH_HARNESS_NAME)
+      return {
+        ...has,
+        detail: `ynm harness installed${hooked ? "" : `; hooks missing (an older release: run \`ynh update ${id}\`)`}`,
+        fix: `run \`ynh update ${id}\`, or reinstall with ${reinstall}`,
+      };
+    const why =
+      under === YNH_LEGACY_HARNESS_NAME
+        ? `, whose launcher ~/.ynh/bin/${under} shadows the ynm CLI`
+        : " (its name up to v0.6.5)";
+    const problem = `the harness is installed under its old name \`${under}\`${why}`;
+    const fix = `run \`ynh uninstall ${id}\`, then ${reinstall}`;
+    return { ...has, detail: `${problem}; ${fix}`, problem, fix };
   },
 };
 

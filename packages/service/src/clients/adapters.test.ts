@@ -10,9 +10,11 @@ import {
   applyChanges,
   CLIENT_ADAPTERS,
   type ClientReport,
+  changeIsNoop,
   claudeCode,
   claudeHooksPresent,
   clientReports,
+  configureClients,
   copilotCli,
   formatClientReport,
   opencode,
@@ -103,9 +105,9 @@ describe("pi adapter (ADR-013)", () => {
     for (const spec of TOOL_SPECS) expect(src).toContain(`name: ${JSON.stringify(spec.name)},`);
     expect(src).not.toContain("Type.Any(");
     expect(readFileSync(join(repoRoot, "integrations", "pi", "ynm.ts"), "utf8")).toBe(src);
-    expect(
-      readFileSync(join(repoRoot, "integrations", "skills", "ynm-memory", "SKILL.md"), "utf8")
-    ).toBe(piSkill());
+    expect(readFileSync(join(repoRoot, ".agents", "skills", "ynm-agent", "SKILL.md"), "utf8")).toBe(
+      piSkill()
+    );
     expectGolden("pi-extension.ts.txt", src);
   });
 
@@ -134,13 +136,13 @@ describe("pi adapter (ADR-013)", () => {
     expect(plan.map((c) => c.kind)).toEqual(["write", "write"]);
     await applyChanges(plan);
     expect(existsSync(join(home, ".pi", "agent", "extensions", "ynm.ts"))).toBe(true);
-    expect(existsSync(join(home, ".pi", "agent", "skills", "ynm-memory", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(home, ".pi", "agent", "skills", "ynm-agent", "SKILL.md"))).toBe(true);
     expect((await pi.status({ cwd, home })).configured).toBe(true);
     expect(await pi.plan({ cwd, home, scope: "user", transport: stdio })).toEqual([]);
     const project = await pi.plan({ cwd, home, scope: "project", transport: stdio });
     expect(project.map((c) => c.path)).toEqual([
       join(cwd, ".pi", "extensions", "ynm.ts"),
-      join(cwd, ".pi", "skills", "ynm-memory", "SKILL.md"),
+      join(cwd, ".pi", "skills", "ynm-agent", "SKILL.md"),
       join(cwd, "AGENTS.md"),
     ]);
   });
@@ -232,6 +234,65 @@ exec ${process.execPath} ${join(repoRoot, "packages", "cli", "bin", "run.js")} "
       process.env.PATH = path;
     }
   }, 60_000);
+});
+
+describe("pi adapter: the skill releases wrote as ynm-memory", () => {
+  const fixture = join(import.meta.dirname, "..", "..", "test", "fixtures", "old-pi-skill");
+  const released = readFileSync(join(fixture, "v0.6.5.md"), "utf8");
+
+  function withOldSkill(base: string, content: string): string {
+    const file = join(base, "skills", "ynm-memory", "SKILL.md");
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, content);
+    return file;
+  }
+
+  it("is replaced by ynm-agent when it is as ynm wrote it", async () => {
+    const { cwd, home } = temp();
+    const old = withOldSkill(join(home, ".pi", "agent"), released);
+    const target = { cwd, home, scope: "user" as const, transport: stdio };
+    const plan = await pi.plan(target);
+    expect(plan[1]).toMatchObject({ kind: "write", replaces: { path: old } });
+    const done = await applyChanges(plan);
+    expect(done.join("\n")).toContain(`removed ${old}: replaced by`);
+    expect(existsSync(join(home, ".pi", "agent", "skills", "ynm-memory"))).toBe(false);
+    expect(await pi.plan(target)).toEqual([]);
+  });
+
+  it("is still removed when the new skill is already there", async () => {
+    const { cwd, home } = temp();
+    const target = { cwd, home, scope: "user" as const, transport: stdio };
+    await applyChanges(await pi.plan(target));
+    const old = withOldSkill(join(home, ".pi", "agent"), released);
+    const plan = await pi.plan(target);
+    expect(plan.map((c) => changeIsNoop(c))).toEqual([false]);
+    await applyChanges(plan);
+    expect(existsSync(old)).toBe(false);
+  });
+
+  it("is left alone, with a note, when the user edited it", async () => {
+    const { cwd, home } = temp();
+    const old = withOldSkill(join(home, ".pi", "agent"), `${released}\nMine.\n`);
+    const plan = await pi.plan({ cwd, home, scope: "user", transport: stdio });
+    expect(plan.map((c) => c.kind)).toEqual(["write", "write", "note"]);
+    expect(plan[2]).toMatchObject({ text: expect.stringContaining(old) });
+    await applyChanges(plan);
+    expect(readFileSync(old, "utf8")).toBe(`${released}\nMine.\n`);
+  });
+
+  it("is left whole by init when git tracks it, so the project never holds both", async () => {
+    const { cwd, home } = temp();
+    const old = withOldSkill(join(cwd, ".pi"), released);
+    const [setup] = await configureClients({
+      cwd,
+      home,
+      only: ["pi"],
+      cleanTree: { isTracked: async (p) => p === old, exclude: async () => {} },
+    });
+    expect(setup?.left).toEqual([join(".pi", "skills", "ynm-memory", "SKILL.md")]);
+    expect(existsSync(old)).toBe(true);
+    expect(existsSync(join(cwd, ".pi", "skills", "ynm-agent"))).toBe(false);
+  });
 });
 
 describe("claude-code hooks (ADR-016)", () => {
