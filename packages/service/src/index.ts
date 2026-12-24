@@ -1,3 +1,4 @@
+export * from "./brief-correct.js";
 /**
  * @ynm/service: everything MCP and CLI call (ADR-008). Talks to the store and index seams only.
  */

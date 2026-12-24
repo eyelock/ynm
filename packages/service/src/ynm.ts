@@ -343,6 +343,11 @@ export class Ynm {
     if (!this.canAlter(namespace)) throw new ForbiddenNamespaceError(namespace);
   }
 
+  /** The time writes are stamped with. */
+  clock(): Date {
+    return this.now();
+  }
+
   /** Who a write is recorded as: the signed-in person, the shared actor, else this process. */
   private writer(): string {
     if (this.caller) return `user:${this.caller.person}`;

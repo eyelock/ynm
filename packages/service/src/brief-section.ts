@@ -10,7 +10,8 @@ export interface BriefSection {
 }
 
 /** An item is remembered by a hash, so its text is never kept outside the store. */
-const hash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
+export const briefItemId = (text: string) =>
+  createHash("sha256").update(text).digest("hex").slice(0, 16);
 
 /**
  * The briefs of the named namespaces as lines of the block, in the order named. An item past its
@@ -37,18 +38,20 @@ export function briefSections(
   const sources = new Map<string, IndexedMemory>();
   for (const namespace of namespaces) {
     const mine = briefs.filter((b) => b.namespace === namespace);
-    for (const b of mine)
-      if (b.updatedAt > (writtenAt.get(namespace) ?? "")) writtenAt.set(namespace, b.updatedAt);
-    const items = mine
-      .flatMap((from) =>
-        (BriefSchema.safeParse(from.state?.current.data).data?.items ?? []).map((i) => ({
-          ...i,
-          from,
-        }))
-      )
+    const read = mine.map((from) => ({
+      from,
+      brief: BriefSchema.safeParse(from.state?.current.data).data,
+    }));
+    // A correction changes a brief without reading anything, so it does not move this on.
+    for (const { from, brief } of read) {
+      const at = brief?.asOf ?? from.updatedAt;
+      if (at > (writtenAt.get(namespace) ?? "")) writtenAt.set(namespace, at);
+    }
+    const items = read
+      .flatMap(({ from, brief }) => (brief?.items ?? []).map((i) => ({ ...i, from })))
       .filter((i) => !i.validTo || Date.parse(i.validTo) > Date.parse(now))
       .sort((a, b) => a.rank - b.rank);
-    const current = new Set(items.map((i) => hash(i.text)));
+    const current = new Set(items.map((i) => briefItemId(i.text)));
     hashes.set(namespace, [...current]);
     const before = last[namespace] && new Set(last[namespace].items);
     const added = before ? [...current].filter((h) => !before.has(h)).length : 0;
@@ -62,7 +65,7 @@ export function briefSections(
       line,
     });
     const entries: Packable[] = items.map((i, n) => {
-      const isNew = before && !before.has(hash(i.text)) ? "new, " : "";
+      const isNew = before && !before.has(briefItemId(i.text)) ? "new, " : "";
       const e = entry(String(n), `- (${isNew}${i.kind}) ${i.text.replace(/\s*[\r\n]+\s*/g, " ")}`);
       sources.set(e.memoryId, i.from);
       return e;

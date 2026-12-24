@@ -102,6 +102,19 @@ export const BRIEF_QUESTIONS = {
   wrongDate: VERIFY_QUESTIONS.wrongDate,
 } as const satisfies Record<string, Question>;
 
+/** Asked when an owner has corrected the brief and a draft rests only on older memories. */
+export const RESTATES_QUESTION = {
+  restatesCorrected: {
+    type: "noul",
+    instructions:
+      "Does the `summary` say again what any line of `corrected` says, in the same or other words?",
+    criteria: {
+      true: "The summary repeats the claim of a corrected line.",
+      false: "The summary says something different.",
+    },
+  },
+} as const satisfies Record<string, Question>;
+
 export const WRITE_QUESTIONS = {
   importance: {
     type: "score",
