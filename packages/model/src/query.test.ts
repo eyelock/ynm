@@ -40,8 +40,10 @@ describe("query schemas (ADR-005)", () => {
         .success
     ).toBe(false);
   });
-  it("context defaults to a 1500 token budget", () => {
-    expect(ContextQuerySchema.parse({}).budgetTokens).toBe(1500);
+  it("context takes a size or a token budget, and fills neither", () => {
+    expect(ContextQuerySchema.parse({}).budgetTokens).toBeUndefined();
+    expect(ContextQuerySchema.parse({ size: "small" }).size).toBe("small");
+    expect(ContextQuerySchema.safeParse({ size: "small", budgetTokens: 9 }).success).toBe(false);
   });
 });
 

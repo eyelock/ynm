@@ -3,8 +3,10 @@ import {
   allowances,
   buildContext,
   type ContextBlock,
+  estimateTokens,
   type Hit,
   type IndexedMemory,
+  type Packable,
   type Ranked,
   rank,
 } from "@ynm/index";
@@ -29,8 +31,10 @@ import type {
 import {
   AnnotateInputSchema,
   COMMON_NAMESPACE,
+  CONTEXT_SIZES,
   ContextQuerySchema,
   ForgetInputSchema,
+  isBrief,
   loginKey,
   MemoryRecordSchema,
   mergePeopleText,
@@ -61,14 +65,19 @@ import {
   type SyncResult,
   serializeJsonl,
 } from "@ynm/store";
+import { briefSections } from "./brief-section.js";
+import type { ContextTag } from "./config.js";
 import { RERANK_QUESTION, WRITE_QUESTIONS } from "./dream/questions.js";
 import type { FreshnessReport, IndexManager } from "./indexing.js";
 import { judgeFor } from "./judge-gate.js";
+import type { LastStarts } from "./last-start.js";
 import type { Mount } from "./mounts.js";
 import { findRedactions, RedactionError } from "./redaction.js";
 import { type RemoteStore, RemoteToolError } from "./remote/store.js";
 
 export interface YnmOptions {
+  /** Tags whose newest memories a sized context block shows first (config `context.tags`). */
+  contextTags?: ContextTag[];
   mounts: Mount[];
   actor: string;
   userId: string;
@@ -92,6 +101,25 @@ export class UnknownMountError extends Error {
 export const REMOTE_CONTEXT_TIMEOUT_MS = 3000;
 /** The share of the context budget a remote's section may take. */
 const REMOTE_CONTEXT_SHARE = 0.4;
+/** The token budget of a context block that names neither a size nor a budget. */
+const DEFAULT_BUDGET_TOKENS = 1500;
+/** Candidates a sized block reads of each kind: more than the largest size can hold. */
+const SIZED_CANDIDATES = 1000;
+
+/** The last line of a sized block that could not hold everything. */
+function leftOutLine(
+  count: number,
+  shared: boolean,
+  tags: Array<{ tag: string; count: number }> = []
+): string {
+  const how = '`ynm recall --text "<words>"`';
+  if (!count) return `Some shared memories were left out; ${how} finds them.\n`;
+  const what = count === 1 ? "memory" : "memories";
+  const since = tags.length
+    ? ` (${tags.map((t) => `${t.count} tagged ${t.tag}`).join(", ")} since the last start)`
+    : "";
+  return `${count} ${what}${since}${shared ? " and some shared ones" : ""} left out; ${how} finds them.\n`;
+}
 
 /** Reciprocal-rank fusion: merges ranked lists whose scores come from different rankers. */
 function fuse(lists: RecallHit[][]): RecallHit[] {
@@ -239,6 +267,8 @@ export class Ynm {
   readonly index?: IndexManager;
   readonly models?: Models;
   readonly dreamConfig?: DreamConfig;
+  /** Tags whose newest memories a sized context block shows after the pinned ones. */
+  private readonly contextTags: ContextTag[];
   readonly remotes: RemoteStore[];
   /** Remotes the latest read had to go without, and why; tools pass it on as guidance. */
   readonly remoteIssues = new Map<string, string>();
@@ -259,6 +289,7 @@ export class Ynm {
     this.index = opts.index;
     this.models = opts.models;
     this.dreamConfig = opts.dream;
+    this.contextTags = opts.contextTags ?? [];
     this.remotes = opts.remotes ?? [];
     const source = opts.now ?? (() => new Date());
     let last = 0;
@@ -578,18 +609,41 @@ export class Ynm {
 
   /** Pinned plus top memories packed to a token budget, as markdown (ADR-005). */
   async context(raw: ContextQuery | Record<string, unknown>): Promise<ContextBlock> {
+    return (await this.startContext(raw)).block;
+  }
+
+  /**
+   * The context block, told what each namespace's last start saw: it then says what changed in
+   * each brief. `seen` is what this start saw, for the caller to keep. Only named namespaces have
+   * briefs printed, and nothing here calls a model.
+   */
+  async startContext(
+    raw: ContextQuery | Record<string, unknown>,
+    last: LastStarts = {}
+  ): Promise<{ block: ContextBlock; seen: LastStarts }> {
     const q = ContextQuerySchema.parse(raw);
     const named =
       Array.isArray(q.namespace) || q.namespace?.includes("=")
         ? parseNamespaceShares([q.namespace].flat())
         : undefined;
     const prefixes = named?.map((n) => n.namespace) ?? [q.namespace as string | undefined];
-    const held = named && allowances(named, q.budgetTokens);
+    // A sized block (named namespaces or a size) has the fixed order and says what it left out;
+    // without either, the block is as it always was.
+    const size = q.size ?? (named && !q.budgetTokens ? "large" : undefined);
+    const sized = !!(named || size);
+    const budget = size ? CONTEXT_SIZES[size] : (q.budgetTokens ?? DEFAULT_BUDGET_TOKENS);
+    const cost = size ? (text: string) => text.length : undefined;
+    const listed = sized ? this.contextTags : [];
+    const held = named && allowances(named, budget, "Memory", cost);
     const validAt = this.now().toISOString();
     const index = this.requireIndex();
     const pinned: IndexedMemory[] = [];
     const lists: Hit[][] = [];
     const byId = new Map<string, IndexedMemory>();
+    const tagged: IndexedMemory[][] = listed.map(() => []);
+    const briefMemories = new Map<string, IndexedMemory>();
+    const eligible = new Set<string>();
+    const deep = sized ? SIZED_CANDIDATES : undefined;
     for (const mount of this.mountsFor(q)) {
       const ix = await index.ensureFresh(mount);
       // Occurrences never reach the block (buildContext drops them too); leaving them out of the
@@ -603,26 +657,173 @@ export class Ynm {
           excludeTags: [OCCURRENCE_TAG],
           validAt,
         };
-        const p = await ix.search({ ...base, pinnedOnly: true, limit: 200 });
+        if (named) {
+          const found = await ix.search({
+            ...base,
+            type: q.type ?? ["reflective"],
+            limit: Number.MAX_SAFE_INTEGER,
+          });
+          for (const m of (await ix.get(found.map((h) => h.memoryId))).values())
+            if (isBrief(m)) briefMemories.set(m.memoryId, m);
+        }
+        const p = await ix.search({ ...base, pinnedOnly: true, limit: deep ?? 200 });
         for (const m of (await ix.get(p.map((h) => h.memoryId))).values()) pinned.push(m);
-        const hits = await ix.search({ ...base, text: q.text, limit: 100 });
+        const hits = await ix.search({ ...base, text: q.text, limit: deep ?? 100 });
         lists.push(hits);
         for (const [id, m] of await ix.get(hits.map((h) => h.memoryId))) byId.set(id, m);
+        for (const [i, { tag }] of listed.entries()) {
+          const t = await ix.search({
+            ...base,
+            tags: [tag],
+            limit: listed[i]?.limit === "since-start" ? Number.MAX_SAFE_INTEGER : SIZED_CANDIDATES,
+          });
+          tagged[i]?.push(...(await ix.get(t.map((h) => h.memoryId))).values());
+        }
+        if (sized) {
+          const all = await ix.search({ ...base, limit: Number.MAX_SAFE_INTEGER });
+          for (const h of all) eligible.add(h.memoryId);
+        }
       }
     }
-    const ranked: Ranked[] = rank([lists.flat()], byId, { hasText: !!q.text, now: this.now() });
-    pinned.sort((a, b) => b.importance - a.importance || (a.updatedAt < b.updatedAt ? 1 : -1));
-    const remote = await this.remoteContext(q, named, held);
-    const used = remote.reduce((n, b) => n + b.tokens, 0);
-    const local = buildContext(pinned, ranked, byId, q.budgetTokens - used, "Memory", held);
-    if (!remote.length) return local;
-    return {
-      // An empty personal section has empty markdown, so it drops out here.
-      markdown: [local.markdown, ...remote.map((b) => b.markdown)].filter(Boolean).join("\n"),
-      included: [local.included, ...remote.map((b) => b.included)].flat(),
-      tokens: local.tokens + used,
-      truncated: local.truncated || remote.some((b) => b.truncated),
+    // A brief is printed item by item, never as a memory of its own. One of a sub-namespace is
+    // left out: only the named namespaces' briefs are printed.
+    for (const id of briefMemories.keys()) {
+      byId.delete(id);
+      eligible.delete(id);
+    }
+    const plain = (m: IndexedMemory) => !briefMemories.has(m.memoryId);
+    const briefs = briefSections(
+      named?.map((n) => n.namespace) ?? [],
+      [...briefMemories.values()],
+      last,
+      validAt
+    );
+    // Briefed means an item stands: a brief that is gone or all ended speaks for nothing.
+    const briefed = new Set([...briefs.hashes].filter(([, h]) => h.length).map(([n]) => n));
+    const ranked: Ranked[] = rank([lists.flat().filter((h) => byId.has(h.memoryId))], byId, {
+      hasText: !!q.text,
+      now: this.now(),
+    });
+    const pins = pinned.filter(plain);
+    pins.sort((a, b) => b.importance - a.importance || (a.updatedAt < b.updatedAt ? 1 : -1));
+    const newestFirst = (a: IndexedMemory, b: IndexedMemory) =>
+      a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0;
+    // The namespace of the named ones that holds a memory.
+    const owner = (m: IndexedMemory) =>
+      named?.find((n) => `${m.namespace}/`.startsWith(`${n.namespace}/`))?.namespace;
+    // Pinned, the shared namespaces' briefs (all but the first named), each listed tag's newest,
+    // the reader's own brief, then what was written with an end date since a brief.
+    const first: Packable[] = [...pins];
+    const taken = new Set(first.map((m) => m.memoryId));
+    const add = (m: Packable) => {
+      if (taken.has(m.memoryId)) return;
+      taken.add(m.memoryId);
+      first.push(m);
     };
+    const own = named?.[0]?.namespace;
+    for (const b of briefs.sections) if (b.namespace !== own) b.entries.forEach(add);
+    const sinceStart: Array<{ tag: string; ids: string[] }> = [];
+    listed.forEach(({ tag, limit }, i) => {
+      const fresh = (tagged[i] ?? []).filter(plain).sort(newestFirst);
+      if (limit === "since-start") {
+        const since = fresh.filter((m) => {
+          const at = last[owner(m) ?? m.namespace]?.at;
+          return !at || m.updatedAt > at;
+        });
+        sinceStart.push({ tag, ids: since.map((m) => m.memoryId) });
+        since.forEach(add);
+      } else
+        fresh
+          .filter((m) => !taken.has(m.memoryId))
+          .slice(0, limit)
+          .forEach(add);
+    });
+    for (const b of briefs.sections) if (b.namespace === own) b.entries.forEach(add);
+    [...byId.values()]
+      .filter((m) => {
+        const written = briefs.writtenAt.get(m.namespace);
+        return !!written && m.updatedAt > written && !!m.state?.current.validTo;
+      })
+      .sort(newestFirst)
+      .forEach(add);
+    // A briefed namespace's other memories are the brief's to speak for.
+    const rest = ranked.filter((r) => !briefed.has(byId.get(r.memoryId)?.namespace ?? ""));
+    const seen: LastStarts = {};
+    for (const { namespace } of named ?? [])
+      seen[namespace] = { at: validAt, items: briefs.hashes.get(namespace) ?? [] };
+
+    const remote = await this.remoteContext({ ...q, budget, chars: !!size }, named, held);
+    const used = remote.reduce((n, b) => n + (size ? b.markdown.length + 1 : b.tokens), 0);
+    const spare = held?.left.slice();
+    const pack = (reserve: number) =>
+      buildContext(
+        first,
+        rest,
+        byId,
+        budget - used - reserve,
+        "Memory",
+        held && spare ? { bucket: held.bucket, left: spare.slice() } : undefined,
+        { cost, full: sized }
+      );
+    const join = (local: ContextBlock): ContextBlock =>
+      remote.length
+        ? {
+            // An empty personal section has empty markdown, so it drops out here.
+            markdown: [local.markdown, ...remote.map((b) => b.markdown)].filter(Boolean).join("\n"),
+            included: [local.included, ...remote.map((b) => b.included)].flat(),
+            tokens: local.tokens + remote.reduce((n, b) => n + b.tokens, 0),
+            truncated: local.truncated || remote.some((b) => b.truncated),
+          }
+        : local;
+    // Brief lines are not memories: they are kept out of `included`, and counted on their own.
+    const lines = first.filter((m) => m.line !== undefined).map((m) => m.memoryId);
+    const done = (block: ContextBlock) => ({
+      block: lines.length
+        ? { ...block, included: block.included.filter((id) => !lines.includes(id)) }
+        : block,
+      seen,
+    });
+    let local = pack(0);
+    if (!sized) return done(join(local));
+
+    const missed = (block: ContextBlock) => {
+      const got = new Set(block.included);
+      return (
+        eligible.size -
+        block.included.filter((id) => eligible.has(id)).length +
+        lines.filter((id) => !got.has(id)).length
+      );
+    };
+    const shared = remote.some((b) => b.truncated);
+    if (!missed(local) && !shared) return done({ ...join(local), leftOut: 0 });
+    const untold = (block: ContextBlock) =>
+      sinceStart
+        .map(({ tag, ids }) => ({
+          tag,
+          count: ids.filter((id) => !block.included.includes(id)).length,
+        }))
+        .filter((t) => t.count);
+    // Make room for the last line, sized for the largest counts it could show.
+    const note = leftOutLine(
+      eligible.size + lines.length,
+      shared,
+      sinceStart.map(({ tag, ids }) => ({ tag, count: ids.length }))
+    );
+    local = pack(cost ? cost(note) : estimateTokens(note));
+    const block = join(local);
+    const leftOut = missed(local);
+    const lastLine = leftOutLine(leftOut, shared, untold(local));
+    const markdown = [block.markdown || "## Memory\n", lastLine].join("");
+    const length = cost ? markdown.length : estimateTokens(markdown);
+    // A budget too small for even the last line keeps it out rather than cutting it.
+    if (length > budget) return done({ ...block, leftOut, truncated: true });
+    return done({
+      ...block,
+      markdown,
+      tokens: estimateTokens(markdown),
+      leftOut,
+      truncated: true,
+    });
   }
 
   /**
@@ -637,7 +838,9 @@ export class Ynm {
       level?: Level[];
       namespace?: string | string[];
       text?: string;
-      budgetTokens: number;
+      /** The whole block's budget: characters when `chars`, else tokens. */
+      budget: number;
+      chars: boolean;
     },
     named?: NamespaceShare[],
     held?: Allowances
@@ -645,19 +848,21 @@ export class Ynm {
     const remotes = this.remotesFor(q);
     if (!remotes.length) return [];
     const portion = REMOTE_CONTEXT_SHARE / remotes.length;
+    // A remote is asked in tokens, about four characters each.
+    const tokensOf = (room: number) => Math.floor(q.chars ? room / 4 : room);
     const unshared = named?.filter((n) => n.share === undefined).length ?? 0;
     const asks =
       named && held
         ? named.map(({ namespace, share }) => {
             const bucket = held.bucket(namespace);
             const room = (held.left[bucket] ?? 0) / (share === undefined ? unshared : 1);
-            return { namespace, bucket, budgetTokens: Math.floor(room * portion) };
+            return { namespace, bucket, budgetTokens: tokensOf(room * portion) };
           })
         : [
             {
               namespace: q.namespace as string | undefined,
               bucket: 0,
-              budgetTokens: Math.floor(q.budgetTokens * portion),
+              budgetTokens: tokensOf(q.budget * portion),
             },
           ];
     const blocks = await Promise.all(
@@ -672,7 +877,10 @@ export class Ynm {
                   { namespace, text: q.text, budgetTokens },
                   REMOTE_CONTEXT_TIMEOUT_MS
                 );
-                if (held) held.left[bucket] = (held.left[bucket] ?? 0) - block.tokens;
+                if (held) {
+                  const took = q.chars ? block.markdown.length : block.tokens;
+                  held.left[bucket] = (held.left[bucket] ?? 0) - took;
+                }
                 return block;
               } catch (err) {
                 failed = err as Error;

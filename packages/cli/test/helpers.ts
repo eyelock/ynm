@@ -33,7 +33,8 @@ export function testEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
     YNM_NO_CLAUDE_CLI: "1",
     NODE_OPTIONS: quietSqlite(process.env),
   };
-  for (const key of ["TYPESAFE_API_KEY", "OPENAI_API_KEY", "YNM_OPENAI_BASE_URL"]) delete env[key];
+  const keys = ["TYPESAFE_API_KEY", "OPENAI_API_KEY", "YNM_OPENAI_BASE_URL", "AGENT_MEMORY_SIZE"];
+  for (const key of keys) delete env[key];
   return { ...env, ...overrides };
 }
 
