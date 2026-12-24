@@ -28,7 +28,7 @@ describe("oldFileFate", () => {
 
   it("keeps an edited, an empty and an unknown file, and one that is not plain", () => {
     const content = released("v0.6.5");
-    for (const edited of [`${content}mine\n`, content.replace("\n", "\r\n"), ""])
+    for (const edited of [`${content}mine\n`, content.replaceAll("\n", "\r\n"), ""])
       expect(oldFileFate({ content: edited, plain: true }, OLD_PI_SKILLS)).toBe("keep");
     expect(oldFileFate({ content, plain: false }, OLD_PI_SKILLS)).toBe("keep");
     expect(oldFileFate({ content, plain: true }, [])).toBe("keep");
