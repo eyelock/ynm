@@ -152,6 +152,10 @@ also survives the brief being forgotten and rebuilt:
   correction keeps the other source ids and its date, and drops the old text, the new text and
   the reason.
 
+Correct a brief on an up-to-date clone. A dream on another clone that rewrites the same brief
+before the two sync writes its own version, and if that one is the later, the correction is lost
+with it.
+
 A rebuilt brief does not restore your rewording by itself: the old words stay out, and the
 item returns only when a dream draws it from new memory.
 
