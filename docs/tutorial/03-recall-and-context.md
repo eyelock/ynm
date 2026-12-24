@@ -178,7 +178,9 @@ ynm context --namespace user/sam --namespace project/api=25%
 
 Named this way, a pinned memory from any other namespace stays out. No name may repeat or sit
 inside another one named, and the shares add up to 100% or less. The session-start hook takes the
-same flag: `ynm hook session-start --namespace user/sam --namespace project/api=25%`.
+same flag: `ynm hook session-start --namespace user/sam --namespace project/api=25%`. With the same
+namespaces and size, `ynm context` gives the block the hook would print now, and `--json` says why
+each memory is in it ([the JSON shape](../reference/exit-codes-and-json.md#context)).
 
 ### Sizes
 

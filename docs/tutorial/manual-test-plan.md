@@ -166,7 +166,8 @@ Steps marked with a condition need a key or an optional tool and may be skipped.
 | 8.9 | [Promote to the team](08-dreaming.md#promote-to-the-team) | `THURSDAY=$(ynm review list \| head -1 \| cut -d' ' -f1)` |  |
 | 8.10 | [With a model: dedupe and contradict act](08-dreaming.md#with-a-model-dedupe-and-contradict-act) | `echo '{"dream":{"judge":"auto","hostedJudgePersonal":true}}' > /tmp/y...` | needs `TYPESAFE_API_KEY` |
 | 8.11 | [With a model: dedupe and contradict act (2)](08-dreaming.md#with-a-model-dedupe-and-contradict-act) | `ynm list` | needs `TYPESAFE_API_KEY` |
-| 8.12 | [Cleanup](08-dreaming.md#cleanup) | `cd /tmp` |  |
+| 8.12 | [Correct a brief](08-dreaming.md#correct-a-brief) | `ynm brief list user/tutorial` |  |
+| 8.13 | [Cleanup](08-dreaming.md#cleanup) | `cd /tmp` |  |
 
 ## [Wiki Projection](09-wiki.md)
 

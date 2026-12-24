@@ -117,6 +117,57 @@ example when a personal source makes a shared brief personal, or when two clones
 items. The other passes leave briefs alone, and occurrences a brief cites are kept past their
 retention window, like a reflection's evidence.
 
+### Correcting a brief
+
+The brief is drafted by a model, so you have the last word on it. List a namespace's brief with
+the memories each item was drawn from, then remove or rewrite an item, with a reason:
+
+```bash
+ynm brief list common
+ynm brief remove common <item> --reason "no longer true"
+ynm brief rewrite common <item> --text "Tag releases from main only." --reason "too broad"
+```
+
+An agent does the same with the [`memory_brief`](../reference/mcp.md#memory_brief) tool. The
+`<item>` is the id `list` prints beside each item. It follows the item's text, not its rank, so a
+dream that reorders the brief does not move your correction onto another item, and a rewritten
+item gets a new id. A namespace held by two stores has a brief in each, and an item is corrected
+in every one that holds it. The command reads the stores mounted on this machine; for a brief in
+a hosted store, use that server's `memory_brief` tool.
+
+The correction takes effect at once and is kept in the brief against the item's sources, so it
+also survives the brief being forgotten and rebuilt:
+
+- **It stays out.** A later dream does not write a removed item, or the old words of a rewritten
+  one, back from the same memories.
+- **New support can change that.** An item that draws on a corrected item's sources needs a
+  memory written since the correction, and is checked against what is new (and your rewording),
+  not against the old sources. It still needs what any item needs, so a removed rule returns only
+  with two sources shown to the Writer, or one that stands alone. A copy of an old memory shared
+  by promotion is not new.
+- **Restatements are caught by the check.** A draft from other old memories that says what was
+  removed, in other words, is left out. This rests on the model that checks; without one it
+  catches close wording only.
+- **What is forgotten leaves it too.** Once a source of a corrected item is forgotten, the
+  correction keeps the other source ids and its date, and drops the old text, the new text and
+  the reason.
+
+You can correct a brief while a dream is running on the same machine. That dream sees the
+correction before it writes and drops what it drafted for that brief: your correction stands, and
+the next dream reads the same memories again, under the rules above.
+
+Correct a brief on an up-to-date clone. A dream on another clone that rewrites the same brief
+before the two sync writes its own version, and if that one is the later, the correction is lost
+with it.
+
+A rebuilt brief does not restore your rewording by itself: the old words stay out, and the
+item returns only when a dream draws it from new memory.
+
+When a dream writes a brief it records in its `data` how many items it added and dropped, and how
+many corrections were made since a dream last wrote it (`counts`: numbers only). The dream's
+report says the same. A dream that changes nothing writes nothing, and neither does this record;
+nor does a failed run that only takes forgotten text out.
+
 ## Occurrences
 
 Some memories record events, where repetition is the point: one memory per time a test failed,

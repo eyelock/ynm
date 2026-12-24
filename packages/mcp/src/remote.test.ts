@@ -126,6 +126,46 @@ describe("a remote mount: a hosted ynm over MCP (ADR-004, ADR-017)", () => {
     expect(block.markdown).not.toMatch(/Gamma|Thursdays/);
   });
 
+  it("gives the hosted store's reasons for its memories", async () => {
+    const y = local(hosted.handle.url);
+    const shared = await y.remember({
+      type: "semantic",
+      level: "distributed",
+      namespace: "why",
+      content: "The hosted store pins this",
+    });
+    const server = await hosted.getYnm();
+    await server.pin(shared.memoryId);
+    const block = await y.context({ namespace: "why", budgetTokens: 1500 });
+    expect(block.reasons).toContainEqual({ id: shared.memoryId, reason: "pinned" });
+  });
+
+  it("lists a hosted memory with no reason when the store is too old to send one", async () => {
+    const context = RemoteStore.prototype.context;
+    const old = vi.spyOn(RemoteStore.prototype, "context").mockImplementation(async function (
+      this: RemoteStore,
+      ...args
+    ) {
+      const { reasons: _, ...block } = await context.apply(this, args);
+      return block;
+    });
+    try {
+      const y = local(hosted.handle.url);
+      const mine = await y.remember({ type: "semantic", namespace: "old", content: "Mine" });
+      const shared = await y.remember({
+        type: "semantic",
+        level: "distributed",
+        namespace: "old",
+        content: "From a store that predates reasons",
+      });
+      const block = await y.context({ namespace: "old", budgetTokens: 1500 });
+      expect(block.included).toEqual([mine.memoryId, shared.memoryId]);
+      expect(block.reasons).toEqual([{ id: mine.memoryId, reason: "rank" }]);
+    } finally {
+      old.mockRestore();
+    }
+  });
+
   it("edits and promotes through the hosted store", async () => {
     const y = local(hosted.handle.url);
     const shared = await y.remember({

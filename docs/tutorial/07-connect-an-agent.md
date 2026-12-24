@@ -586,7 +586,7 @@ JS
 node /tmp/ynm-tutorial/work/mcp-call.mjs
 ```
 
-Expected: first the ten tool names, one per line:
+Expected: first the twelve tool names, one per line:
 
 ```text
 memory_remember
@@ -597,8 +597,10 @@ memory_annotate
 memory_forget
 memory_session
 memory_consolidate
+memory_brief
 memory_sync
 memory_status
+memory_people
 ```
 
 Then the recall result: a JSON object with a `data` array holding one hit, the Tuesday memory,
