@@ -123,7 +123,7 @@ describe("telemetry off loads nothing", () => {
 describe("telemetry to a ynr spool", () => {
   const cwd = mkdtempSync(join(tmpdir(), "ynm-otel-spool-cli-"));
 
-  it("writes each command's span, events and metrics as OTLP JSON lines, joining TRACEPARENT", () => {
+  it("writes each command's span and events, and no metrics, joining TRACEPARENT", () => {
     const dir = join(mkdtempSync(join(tmpdir(), "ynm-spool-")), "local");
     const env = withoutOtel({ YNR_SPOOL: dir, TRACEPARENT: `00-${TRACE}-${PARENT}-01` });
     const r = traced(cwd, env, ["remember", "--type", "semantic", "--content", "spooled"]);
@@ -142,10 +142,31 @@ describe("telemetry to a ynr spool", () => {
     expect(spooled.events).toEqual(
       expect.arrayContaining(["ynm.command.started", "ynm.store.started"])
     );
-    expect(spooled.metrics).toEqual(
-      expect.arrayContaining(["ynm.command.duration", "ynm.telemetry.spool.dropped"])
-    );
+    expect(spooled.metrics).toEqual([]);
     expect(spooled.text).not.toContain("spooled");
+  });
+
+  it("ynm serve, a long-lived process, writes the metrics of what it did", () => {
+    const dir = join(mkdtempSync(join(tmpdir(), "ynm-spool-")), "local");
+    const rpc = (message: Record<string, unknown>) =>
+      JSON.stringify({ jsonrpc: "2.0", ...message });
+    const input = [
+      rpc({
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "t", version: "0" },
+        },
+      }),
+      rpc({ method: "notifications/initialized" }),
+      rpc({ id: 2, method: "tools/call", params: { name: "memory_status", arguments: {} } }),
+      "",
+    ].join("\n");
+    const r = traced(cwd, withoutOtel({ YNR_SPOOL: dir }), ["serve"], input);
+    expect(r.status, r.stderr).toBe(0);
+    expect(readSpool(dir).metrics).toContain("ynm.tool.call.duration");
   });
 
   it("ynm hook stays silent and loads nothing, even with a spool", () => {
