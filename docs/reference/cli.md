@@ -21,6 +21,7 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 | Command | Description |
 |---|---|
 | [`annotate`](#ynm-annotate) | Add tags, links, pin, importance or review flags without changing content |
+| [`brief`](#ynm-brief) | List a namespace's brief with each item's sources, or remove or rewrite an item. A later dream does not write a corrected item back unless a newer memory supports it. |
 | [`client`](#ynm-client) | Install or inspect ynm in an agent client (claude-code, copilot-cli, opencode, pi, ynh) |
 | [`context`](#ynm-context) | Print the session-start memory block: pinned first, then ranked, within a token budget |
 | [`doctor`](#ynm-doctor) | Check configuration, mounts, refspecs and hooks |
@@ -79,6 +80,37 @@ Examples:
 
 ```bash
 ynm annotate --memory-id 01J... --pinned --importance 0.9
+```
+
+## ynm brief
+
+List a namespace's brief with each item's sources, or remove or rewrite an item. A later dream does not write a corrected item back unless a newer memory supports it.
+
+```text
+ynm brief <action> <namespace> [item] [flags]
+```
+
+| Argument | Required | Values | Description |
+|---|---|---|---|
+| `action` | yes | `list`, `remove`, `rewrite` | list, remove or rewrite |
+| `namespace` | yes |  | The namespace whose brief it is |
+| `item` | no |  | Item id from list (remove, rewrite) |
+
+| Flag | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `--text <value>` | string (max 500) |  |  | The item's new text (rewrite) |
+| `--reason <value>` | string (max 500) |  |  | Why (remove, rewrite) |
+
+Common flags: `--json`, `--cwd`.
+
+MCP tool: [`memory_brief`](mcp.md#memory_brief).
+
+Examples:
+
+```bash
+ynm brief list common
+ynm brief remove common 3f9a0c1d2e4b5a69 --reason "no longer true"
+ynm brief rewrite common 3f9a0c1d2e4b5a69 --text "Tag from main only." --reason "too broad"
 ```
 
 ## ynm client
