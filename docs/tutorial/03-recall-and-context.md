@@ -198,7 +198,7 @@ keeps its 1,500-token budget.
 
 A block with a size or named namespaces is filled in a fixed order, whole items until the size is
 reached: pinned memories; then the newest memories with each tag
-[`context.tags`](../reference/configuration.md#keys) lists, as many as it says; then the rest. With named namespaces, each one's brief is printed too, and a namespace with a brief lists no other memories by rank.
+[`context.tags`](../reference/configuration.md#keys) lists, as many as it says; then the rest. With named namespaces, each one's brief is printed too, and a namespace with a brief item standing lists no other memories by rank.
 An item is printed in full, never cut; one that does not fit is left out. The later lines of a
 memory of several lines are indented under its first, so none reads as another item. Two things are
 not the whole content:

@@ -89,14 +89,17 @@ With named namespaces, the first is the reader's own and the rest are shared, an
 (ADR-006) is printed item by item, in this order: pinned memories; the shared namespaces' briefs;
 each listed tag's newest; the reader's own brief by rank; then end-dated memories written since that
 namespace's brief (pinned ones are already at the top). The other memories of a namespace with a
-brief are not listed, and count as left out; a namespace with no brief has its memories listed by
-rank, after all of these. A brief item past its end date is not printed. A tag whose `limit` is
+brief are not listed, and count as left out; a namespace with no brief item standing (none written,
+forgotten, or every item past its end date) has its memories listed by rank, after all of these. A
+brief item past its end date is not printed. The brief of a sub-namespace of a named one is left
+out altogether. A tag whose `limit` is
 `since-start` lists all written since the namespace's last session start on this machine, and the
 last line counts those that did not fit. The session-start hook keeps, under `starts/` in ynm's
 home, the time of each namespace's last start and a hash of each brief item (never its text), marks
 items new since then, and says how many were added and removed. `ynm context` and `memory_context`
 keep and compare nothing. No model is called and nothing is ranked beyond what recall already does. A hosted store's section is asked for by token budget, one namespace a call, so
-it has one line per memory and is not ordered by tag.
+it has one line per memory, is not ordered by tag, and may list a brief as one ordinary memory,
+ended items included.
 
 ## Alternatives considered
 

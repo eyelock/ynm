@@ -66,7 +66,10 @@ export const NamespaceSchema = z
 
 /** Strips trailing slashes from a namespace prefix; "/" or "" leaves an empty prefix (no filter). */
 export function normaliseNamespacePrefix(prefix: string): string {
-  return prefix.replace(/\/+$/, "");
+  // A loop, not /\/+$/, which backtracks quadratically on a long run of slashes.
+  let end = prefix.length;
+  while (prefix[end - 1] === "/") end--;
+  return prefix.slice(0, end);
 }
 
 /**

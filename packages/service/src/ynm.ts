@@ -664,7 +664,7 @@ export class Ynm {
             limit: Number.MAX_SAFE_INTEGER,
           });
           for (const m of (await ix.get(found.map((h) => h.memoryId))).values())
-            if (isBrief(m) && m.namespace === namespace) briefMemories.set(m.memoryId, m);
+            if (isBrief(m)) briefMemories.set(m.memoryId, m);
         }
         const p = await ix.search({ ...base, pinnedOnly: true, limit: deep ?? 200 });
         for (const m of (await ix.get(p.map((h) => h.memoryId))).values()) pinned.push(m);
@@ -685,7 +685,8 @@ export class Ynm {
         }
       }
     }
-    // A brief is printed item by item, never as a memory of its own.
+    // A brief is printed item by item, never as a memory of its own. One of a sub-namespace is
+    // left out: only the named namespaces' briefs are printed.
     for (const id of briefMemories.keys()) {
       byId.delete(id);
       eligible.delete(id);
@@ -697,7 +698,8 @@ export class Ynm {
       last,
       validAt
     );
-    const briefed = new Set(briefs.sections.map((b) => b.namespace));
+    // Briefed means an item stands: a brief that is gone or all ended speaks for nothing.
+    const briefed = new Set([...briefs.hashes].filter(([, h]) => h.length).map(([n]) => n));
     const ranked: Ranked[] = rank([lists.flat().filter((h) => byId.has(h.memoryId))], byId, {
       hasText: !!q.text,
       now: this.now(),
