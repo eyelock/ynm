@@ -1,4 +1,4 @@
-import { OCCURRENCE_TAG } from "@ynm/model";
+import { OCCURRENCE_TAG, summarize } from "@ynm/model";
 import { estimateTokens } from "./tokens.js";
 import type { IndexedMemory, Ranked } from "./types.js";
 
@@ -7,7 +7,12 @@ export interface ContextBlock {
   included: string[];
   tokens: number;
   truncated: boolean;
+  /** How many memories of those asked for did not make it in; sized blocks only. */
+  leftOut?: number;
 }
+
+/** What a block of text costs against the budget: estimated tokens, or characters. */
+export type Cost = (text: string) => number;
 
 /**
  * Token allowances for namespaces held to a share of the budget. Bucket 0 is what is left for
@@ -21,9 +26,10 @@ export interface Allowances {
 export function allowances(
   namespaces: ReadonlyArray<{ namespace: string; share?: number }>,
   budgetTokens: number,
-  title = "Memory"
+  title = "Memory",
+  cost: Cost = estimateTokens
 ): Allowances {
-  const room = Math.max(0, budgetTokens - estimateTokens(`## ${title}\n`));
+  const room = Math.max(0, budgetTokens - cost(`## ${title}\n`));
   const shared = namespaces.filter((n) => n.share !== undefined);
   const own = shared.map((n) => Math.floor((room * (n.share as number)) / 100));
   return {
@@ -33,18 +39,41 @@ export function allowances(
   };
 }
 
-function line(m: IndexedMemory): string {
+/**
+ * The text of an item in a block that prints items in full: all of the content, or the summary its
+ * writer gave, which stands for it (a summary derived from the content does not). Leading and
+ * trailing blank lines go, as does a heading's `#` on the first line.
+ */
+function fullText(m: IndexedMemory): string[] {
+  const own = m.summary && m.summary !== summarize(m.content);
+  const lines = (own ? m.summary : m.content).split(/\r\n|[\n\r\u2028\u2029]/);
+  const start = lines.findIndex((l) => l.trim().length > 0);
+  if (start < 0) return [""];
+  const [first = "", ...rest] = lines.slice(start);
+  const out = [first.replace(/^#+\s*/, "").trim(), ...rest.map((l) => l.trimEnd())];
+  while (out.length > 1 && !out[out.length - 1]) out.pop();
+  return out;
+}
+
+/**
+ * One item of a block. Lines after the first are indented under it, so none of them can be read as
+ * an item or a heading of the block.
+ */
+function item(m: IndexedMemory, full: boolean): string {
   const tags = m.tags.length ? ` [${m.tags.join(", ")}]` : "";
-  return `- (${m.type}${m.pinned ? ", pinned" : ""}) ${m.summary || m.content.split("\n")[0] || ""}${tags}`;
+  const [first = "", ...rest] = full ? fullText(m) : [m.summary || m.content.split("\n")[0] || ""];
+  const head = `- (${m.type}${m.pinned ? ", pinned" : ""}) ${first}${tags}`;
+  return [head, ...rest.map((l) => (l ? `  ${l}` : ""))].join("\n");
 }
 
 /**
  * The always-in-context tier (ADR-005): pinned memories first, then ranked ones, packed to a
- * token budget. One line per memory so the block stays cheap; full content is a recall away.
+ * token budget. With `full`, an item is all of its memory, on as many lines as that takes;
+ * without, it is one line so the block stays cheap, and full content is a recall away.
  * Occurrences (the reserved occurrence tag) are left out, pinned or not: one event among many
  * repeats is not standing context, and reflection writes the memory that is.
- * A line that does not fit is passed over, and later ones that do are still packed. With
- * `held`, a line must also fit its namespace's allowance.
+ * An item that does not fit is passed over, and later ones that do are still packed. With
+ * `held`, an item must also fit its namespace's allowance.
  * When nothing fits the markdown is empty, not a bare heading: each surface says "no memory" in
  * its own words.
  */
@@ -54,24 +83,27 @@ export function buildContext(
   byId: Map<string, IndexedMemory>,
   budgetTokens: number,
   title = "Memory",
-  held?: Allowances
+  held?: Allowances,
+  opts: { cost?: Cost; full?: boolean } = {}
 ): ContextBlock {
+  const cost = opts.cost ?? estimateTokens;
   const header = `## ${title}\n`;
-  let tokens = estimateTokens(header);
+  let spent = cost(header);
   const lines: string[] = [];
   const included: string[] = [];
   let truncated = false;
   const push = (m: IndexedMemory): void => {
     if (m.tags.includes(OCCURRENCE_TAG)) return;
-    const l = line(m);
-    const t = estimateTokens(l);
+    const l = item(m, !!opts.full);
+    // A character budget counts the newline too; the token estimate never has.
+    const t = opts.cost ? cost(`${l}\n`) : cost(l);
     const bucket = held?.bucket(m.namespace) ?? 0;
-    if (tokens + t > budgetTokens || (held && t > (held.left[bucket] ?? 0))) {
+    if (spent + t > budgetTokens || (held && t > (held.left[bucket] ?? 0))) {
       truncated = true;
       return;
     }
     if (held) held.left[bucket] = (held.left[bucket] ?? 0) - t;
-    tokens += t;
+    spent += t;
     lines.push(l);
     included.push(m.memoryId);
   };
@@ -82,5 +114,6 @@ export function buildContext(
     if (m) push(m);
   }
   if (!lines.length) return { markdown: "", included, tokens: 0, truncated };
-  return { markdown: `${header}${lines.join("\n")}\n`, included, tokens, truncated };
+  const markdown = `${header}${lines.join("\n")}\n`;
+  return { markdown, included, tokens: opts.cost ? estimateTokens(markdown) : spent, truncated };
 }

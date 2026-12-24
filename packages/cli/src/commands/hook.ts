@@ -8,6 +8,7 @@ export default class Hook extends Command {
   static override examples = [
     `echo '{"session_id":"abc","cwd":"."}' | <%= config.bin %> <%= command.id %> session-start`,
     `<%= config.bin %> <%= command.id %> session-start --namespace user/sam --namespace project/api=25% < /dev/null`,
+    "<%= config.bin %> <%= command.id %> session-start --size small < /dev/null",
     `echo '{"prompt":"remember I prefer tabs"}' | <%= config.bin %> <%= command.id %> prompt`,
     "<%= config.bin %> <%= command.id %> stop < /dev/null",
   ];
@@ -20,6 +21,10 @@ export default class Hook extends Command {
       description:
         "session-start only: load only these namespaces (repeatable), each as <namespace> or <namespace>=<percent>%",
     }),
+    size: Flags.string({
+      description:
+        "session-start only: block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size",
+    }),
     cwd: Flags.string({
       description: "Run as if from this directory (default: the hook's cwd, then the process cwd)",
       helpGroup: "GLOBAL",
@@ -28,7 +33,7 @@ export default class Hook extends Command {
 
   async run(): Promise<void> {
     const { args, flags } = await this.parse(Hook);
-    await runHook(args.event, { cwd: flags.cwd, namespace: flags.namespace });
+    await runHook(args.event, { cwd: flags.cwd, namespace: flags.namespace, size: flags.size });
   }
 
   /** A hook never fails the session: even a flag oclif rejects ends as `{}`, exit 0. */
