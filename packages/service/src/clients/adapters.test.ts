@@ -21,6 +21,7 @@ import {
   pi,
   piExtensionSource,
   piSkill,
+  planLines,
   typeboxSource,
 } from "./index.js";
 
@@ -253,6 +254,10 @@ describe("pi adapter: the skill releases wrote as ynm-memory", () => {
     const target = { cwd, home, scope: "user" as const, transport: stdio };
     const plan = await pi.plan(target);
     expect(plan[1]).toMatchObject({ kind: "write", replaces: { path: old } });
+    expect(plan.flatMap(planLines)).toContainEqual(
+      expect.stringMatching(new RegExp(`^delete +${old} +\\(replaced by .*ynm-agent`))
+    );
+    expect(existsSync(old)).toBe(true);
     const done = await applyChanges(plan);
     expect(done.join("\n")).toContain(`removed ${old}: replaced by`);
     expect(existsSync(join(home, ".pi", "agent", "skills", "ynm-memory"))).toBe(false);
@@ -276,6 +281,7 @@ describe("pi adapter: the skill releases wrote as ynm-memory", () => {
     const plan = await pi.plan({ cwd, home, scope: "user", transport: stdio });
     expect(plan.map((c) => c.kind)).toEqual(["write", "write", "note"]);
     expect(plan[2]).toMatchObject({ text: expect.stringContaining(old) });
+    expect(plan.flatMap(planLines).filter((l) => l.startsWith("delete"))).toEqual([]);
     await applyChanges(plan);
     expect(readFileSync(old, "utf8")).toBe(`${released}\nMine.\n`);
   });

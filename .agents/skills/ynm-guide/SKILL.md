@@ -22,8 +22,16 @@ ynm doctor            # checks config, mounts, git refspecs, hooks and agent cli
 ynm client status     # per agent client: server, guidance, hooks
 ```
 
-`ynm --help` lists every command and `ynm <command> --help` its flags. `--help` changes nothing.
-Do not guess a flag. Most commands take `--json`.
+`ynm --help` lists every command and `ynm <command> --help` its flags; `ynm serve --help` lists
+those of the MCP server (stdio or `--http`). `--help` changes nothing. Do not guess a flag. Most
+commands take `--json`.
+
+`ynm hook <session-start|prompt|stop>` is what an agent client's hooks run: it reads the client's
+hook JSON on stdin and prints JSON on stdout. To see what a hook gives the agent, pipe it a sample:
+
+```bash
+echo '{"prompt":"remember I use tabs"}' | ynm hook prompt
+```
 
 ## Common jobs
 
@@ -73,6 +81,7 @@ person decide.
   [configuration](https://eyelock.github.io/ynm/reference/configuration.md).
 - Why it works this way:
   [personal and distributed](https://eyelock.github.io/ynm/explanation/personal-and-distributed.md),
-  [why git notes](https://eyelock.github.io/ynm/explanation/why-git-notes.md).
+  [why git notes](https://eyelock.github.io/ynm/explanation/why-git-notes.md), and for any other
+  decision the [ADR index](https://eyelock.github.io/ynm/adr/README.md).
 - The published docs follow the latest release. If they disagree with `--help`, the installed
   CLI is right.

@@ -343,7 +343,9 @@ describe("ynh includes of the ynm repository", () => {
     await applyChanges(plan);
     const m = JSON.parse(readFileSync(file, "utf8")) as { includes: unknown[] };
     expect(await ynh.plan(target)).toEqual([]);
-    return { before, reason: plan[0]?.kind === "write" ? plan[0].reason : "", after: m.includes };
+    const notes = plan.flatMap((c) => (c.kind === "note" ? [c.text] : []));
+    const reason = plan[0]?.kind === "write" ? plan[0].reason : "";
+    return { before, reason, notes, after: m.includes };
   }
 
   it.each([
@@ -387,6 +389,34 @@ describe("ynh includes of the ynm repository", () => {
     const { before, after } = await install([own]);
     expect(before.guidance).toBe(true);
     expect(after).toEqual([own]);
+  });
+
+  it.each([
+    ["integrations", "v0.7.0"],
+    ["integrations", "v1.0.0"],
+    ["integrations", "v0.1.1"],
+    [undefined, "v0.6.5"],
+  ])("replaces an old include with path %s pinned to %s, which lacks it", async (path, ref) => {
+    const old = { git, ...(path ? { path } : {}), pick: ["skills/ynm-memory"], ref };
+    const { before, after } = await install([old]);
+    expect(before.guidance).toBe(false);
+    // a pin on a release that has ynm-agent is kept
+    const pinned = ref === "v0.7.0" || ref === "v1.0.0" ? { ...wanted, ref } : wanted;
+    expect(after).toEqual([pinned]);
+  });
+
+  it("keeps an old include with no path pinned to v0.1.1, which has it at the root", async () => {
+    const old = { git, pick: ["skills/ynm-memory"], ref: "v0.1.1" };
+    const { before, after } = await install([old]);
+    expect(before.guidance).toBe(true);
+    expect(after).toEqual([old]);
+  });
+
+  it("keeps the other picks of a moved include, and says to check them", async () => {
+    const old = { git, pick: ["skills/ynm-memory", "skills/ynm-dev"], ref: "develop" };
+    const { notes, after } = await install([old]);
+    expect(after).toEqual([{ git, pick: ["skills/ynm-dev"], ref: "develop" }, wanted]);
+    expect(notes[0]).toContain("skills/ynm-dev");
   });
 
   it("drops an old include left beside a new one", async () => {

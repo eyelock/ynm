@@ -121,6 +121,18 @@ export function changeTarget(c: Change): string {
         : c.path;
 }
 
+/** A change as `ynm client plan` shows it; a file it would delete gets a line of its own. */
+export function planLines(c: Change): string[] {
+  const line = (kind: string, target: string, why: string) =>
+    `${kind.padEnd(10)} ${target}  (${why})`;
+  const out = [line(c.kind, changeTarget(c), c.reason)];
+  if (c.kind === "write" && c.replaces)
+    out.push(
+      line("delete", c.replaces.path, `replaced by ${c.path}; only if still as ynm wrote it`)
+    );
+  return out;
+}
+
 export interface ApplyOptions {
   /** Runs a command change; defaults to not running (returns the argv for the caller to show). */
   runCommand?: (argv: string[]) => Promise<void>;

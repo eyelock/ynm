@@ -150,6 +150,24 @@ interface GuidanceInclude {
   moved: boolean;
 }
 
+/** The minor version of a `v0.x.y` tag; any later major counts as later. Undefined for no tag. */
+function tagMinor(ref: string | undefined): number | undefined {
+  const v = /^v(\d+)\.(\d+)\.\d+/.exec(ref ?? "");
+  if (!v) return undefined;
+  return v[1] === "0" ? Number(v[2]) : Number.POSITIVE_INFINITY;
+}
+
+/**
+ * Whether ynm at `ref` has the old skill under `path`: the repository root in v0.1, `integrations`
+ * from v0.2 to v0.6. A commit cannot be checked from here, so it is taken on trust; a branch moves.
+ */
+function oldSkillAt(path: string | undefined, ref: string | undefined): boolean {
+  if (ref !== undefined && /^[0-9a-f]{40}$/.test(ref)) return true;
+  const minor = tagMinor(ref);
+  if (minor === undefined) return false;
+  return path === undefined ? minor === 1 : minor >= 2 && minor <= 6;
+}
+
 /** Reads one include entry: undefined unless it brings ynm's skill, from where it is or was. */
 function guidanceInclude(entry: unknown): GuidanceInclude | undefined {
   const inc = (entry ?? {}) as { git?: unknown; path?: unknown; pick?: unknown; ref?: unknown };
@@ -158,13 +176,24 @@ function guidanceInclude(entry: unknown): GuidanceInclude | undefined {
   const path = typeof inc.path === "string" ? inc.path : undefined;
   const ref = typeof inc.ref === "string" ? inc.ref : undefined;
   const picks = (name: string) => !Array.isArray(inc.pick) || inc.pick.includes(`skills/${name}`);
+  // With no path the root is included, and ynh 0.19 and later reads its skills from `.agents/`.
   if ((path === undefined || path === SKILLS_PATH) && picks(SKILL_NAME))
     return { path, ref, pick: `skills/${SKILL_NAME}`, moved: false };
-  if ((path === undefined || path === OLD_SKILLS_PATH) && picks(OLD_SKILL_NAME)) {
-    const fixed = ref !== undefined && /^([0-9a-f]{40}|v\d+\.\d+\.\d+.*)$/.test(ref);
-    return { path, ref, pick: `skills/${OLD_SKILL_NAME}`, moved: !fixed };
-  }
+  if ((path === undefined || path === OLD_SKILLS_PATH) && picks(OLD_SKILL_NAME))
+    return { path, ref, pick: `skills/${OLD_SKILL_NAME}`, moved: !oldSkillAt(path, ref) };
   return undefined;
+}
+
+/** A moved include's other picks, which are the user's own. */
+function otherPicks(entry: unknown): unknown[] {
+  const pick = (entry as { pick?: unknown }).pick;
+  return Array.isArray(pick) ? pick.filter((p) => p !== `skills/${OLD_SKILL_NAME}`) : [];
+}
+
+/** ynm's include for a harness; a moved include's pin is kept when that release has the skill. */
+function skillInclude(replaced: GuidanceInclude | undefined): Record<string, unknown> {
+  const pin = (tagMinor(replaced?.ref) ?? 0) >= 7 ? { ref: replaced?.ref } : {};
+  return { ...SKILL_INCLUDE, pick: [...SKILL_INCLUDE.pick], ...pin };
 }
 
 const includeList = (m: Manifest): unknown[] => (Array.isArray(m.includes) ? m.includes : []);
@@ -258,13 +287,20 @@ function harnessPlan(t: InstallTarget): Change[] {
   }
   let included = false;
   // An include of the skill from where it used to be is replaced, not duplicated: ynh cannot
-  // resolve it. Any other include of ynm's repository is the user's own and stays.
+  // resolve it. Its other picks, and any other include of ynm's repository, are the user's own.
   const list = includeList(m);
-  const kept = list.filter((i) => !guidanceInclude(i)?.moved);
-  const stale = kept.length < list.length;
+  const moved = list.flatMap((i) => guidanceInclude(i) ?? []).filter((i) => i.moved);
+  const others: unknown[] = [];
+  const kept = list.flatMap((i) => {
+    if (!guidanceInclude(i)?.moved) return [i];
+    const pick = otherPicks(i);
+    others.push(...pick);
+    return pick.length ? [{ ...(i as object), pick }] : [];
+  });
+  const stale = moved.length > 0;
   const guided = kept.some((i) => guidanceInclude(i) !== undefined);
   if (stale || !guided) {
-    next.includes = guided ? kept : [...kept, { ...SKILL_INCLUDE, pick: [...SKILL_INCLUDE.pick] }];
+    next.includes = guided ? kept : [...kept, skillInclude(moved[0])];
     done.push(
       guided
         ? `removed the ${OLD_SKILL_NAME} include`
@@ -304,6 +340,12 @@ function harnessPlan(t: InstallTarget): Change[] {
       content: stringifyLike(readFileSync(found, "utf8"), withSchema),
       reason: `harness manifest: ${done.join("; ")}`,
       label: `harness manifest${included ? ", skill include" : ""}${hookCount ? `, ${hookCount} hook${hookCount === 1 ? "" : "s"}` : ""}`,
+    });
+  if (others.length)
+    changes.push({
+      kind: "note",
+      text: `check ${others.join(", ")} in ${file}: ynm kept them in your include of ${SKILL_INCLUDE.git} and cannot tell whether they still resolve; remove any that \`ynh run\` cannot find`,
+      reason: `other picks of the include that had ${OLD_SKILL_NAME}`,
     });
   if (changes.length)
     changes.push({
