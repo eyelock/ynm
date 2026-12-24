@@ -79,6 +79,11 @@ const NamespaceShareSchema = z.string().max(MAX_NAMESPACE_LENGTH + "=100%".lengt
 /** Each name in a list is checked against every other, so the list is bounded too. */
 const MAX_NAMESPACES = 100;
 
+/** The named sizes of a context block, in characters of markdown. */
+export const CONTEXT_SIZES = { small: 3000, medium: 6000, large: 10_000 } as const;
+export type ContextSize = keyof typeof CONTEXT_SIZES;
+export const ContextSizeSchema = z.enum(["small", "medium", "large"]);
+
 /** A single prefix as before, or a list of namespaces, each with an optional share. */
 export const ContextNamespacesSchema = z
   .union([
@@ -99,7 +104,7 @@ export const ContextNamespacesSchema = z
     }
   });
 
-/** Pinned plus top memories packed to a token budget, rendered as markdown (ADR-005). */
+/** Pinned plus top memories packed to a size or a token budget, as markdown (ADR-005). */
 export const ContextQuerySchema = z
   .object({
     namespace: ContextNamespacesSchema.optional().describe(
@@ -108,16 +113,25 @@ export const ContextQuerySchema = z
     level: z.array(LevelSchema).optional().describe("Restrict to these levels"),
     type: z.array(MemoryTypeSchema).optional().describe("Restrict to these memory types"),
     text: z.string().max(2000).optional().describe("Optional focus text for the ranked part"),
+    size: ContextSizeSchema.optional().describe(
+      "Block size in characters: small 3000, medium 6000, large 10000. Large when namespaces are listed and neither this nor budgetTokens is given"
+    ),
     budgetTokens: z
       .number()
       .int()
       .positive()
       .max(50_000)
-      .default(1500)
-      .describe("Approximate token budget"),
+      .optional()
+      .describe(
+        "Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed"
+      ),
     mount: z.string().optional().describe("Only this mount"),
   })
-  .strict();
+  .strict()
+  .refine((q) => !(q.size && q.budgetTokens), {
+    message: "give size or budgetTokens, not both",
+    path: ["size"],
+  });
 export type ContextQuery = z.infer<typeof ContextQuerySchema>;
 
 export const PinInputSchema = z

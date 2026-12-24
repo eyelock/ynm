@@ -22,7 +22,7 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 |---|---|
 | [`annotate`](#ynm-annotate) | Add tags, links, pin, importance or review flags without changing content |
 | [`client`](#ynm-client) | Install or inspect ynm in an agent client (claude-code, copilot-cli, opencode, pi, ynh) |
-| [`context`](#ynm-context) | Print the session-start memory block: pinned first, then ranked, within a token budget |
+| [`context`](#ynm-context) | Print the session-start memory block: pinned first, then ranked, within a size or token budget |
 | [`doctor`](#ynm-doctor) | Check configuration, mounts, refspecs and hooks |
 | [`dream`](#ynm-dream) | Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts. |
 | [`export`](#ynm-export) | Export raw records as JSONL (the log, including history) |
@@ -120,7 +120,7 @@ ynm client status
 
 ## ynm context
 
-Print the session-start memory block: pinned first, then ranked, within a token budget
+Print the session-start memory block: pinned first, then ranked, within a size or token budget
 
 ```text
 ynm context [flags]
@@ -132,8 +132,9 @@ ynm context [flags]
 | `--level <value>` | `personal` \| `distributed`, repeatable |  |  | Restrict to these levels |
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference`, repeatable |  |  | Restrict to these memory types |
 | `--text <value>` | string (max 2000) |  |  | Optional focus text for the ranked part |
-| `--budget-tokens <value>` | integer 1..50000 |  | `1500` | Approximate token budget |
+| `--budget-tokens <value>` | integer 1..50000 |  |  | Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed |
 | `--mount <value>` | string |  |  | Only this mount |
+| `--size <value>` | `small` \| `medium` \| `large` |  |  | Block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
 
 Common flags: `--json`, `--cwd`.
 
@@ -143,6 +144,7 @@ Examples:
 
 ```bash
 ynm context
+ynm context --size small
 ynm context --text "release" --budget-tokens 800
 ynm context --namespace user/sam --namespace project/api=25%
 ```
@@ -258,6 +260,7 @@ ynm hook [event] [flags]
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `--namespace <value>` | string, repeatable |  |  | session-start only: load only these namespaces (repeatable), each as &lt;namespace> or &lt;namespace>=&lt;percent>% |
+| `--size <value>` | string |  |  | session-start only: block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
 | `--cwd <value>` | string |  |  | Run as if from this directory |
 
 Examples:
@@ -265,6 +268,7 @@ Examples:
 ```bash
 echo '{"session_id":"abc","cwd":"."}' | ynm hook session-start
 ynm hook session-start --namespace user/sam --namespace project/api=25% < /dev/null
+ynm hook session-start --size small < /dev/null
 echo '{"prompt":"remember I prefer tabs"}' | ynm hook prompt
 ynm hook stop < /dev/null
 ```

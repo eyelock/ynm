@@ -55,6 +55,7 @@ export class Lifecycle {
     const sessionId = normalizeSessionId(input.sessionId ?? ulid());
     const context = await this.ynm.context({
       namespace: input.namespace,
+      size: input.size,
       budgetTokens: input.budgetTokens,
     });
     return { sessionId, namespace: sessionNamespace(sessionId), ttl: input.ttl, context };

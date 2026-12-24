@@ -136,6 +136,10 @@ is worked out when the command runs, not stored.
 }
 ```
 
+A block with a size or named namespaces also has `leftOut`, the number of memories that did not
+fit. When it is above 0, the last line of `markdown` says so (unless the budget is too small even
+for that line).
+
 When nothing is stored, `markdown` is empty and `included` is `[]`; without `--json`,
 `ynm context` prints `no memory yet`. When there is memory but none of it fits `--budget-tokens`,
 `markdown` is empty too, `truncated` is `true`, and the human output says so. Over MCP,

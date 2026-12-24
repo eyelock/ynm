@@ -38,10 +38,12 @@ runs `ynm hook ...`; there is no script to copy, version or keep executable, and
 upgrade with the binary.
 
 - `session-start` starts an ynm session keyed by the client's `session_id` (normalised the way
-  `memory_session start` does) and returns the context block, default budget, as
+  `memory_session start` does) and returns the context block as
   `hookSpecificOutput.additionalContext`, prefixed by one line: use `memory_recall` for more, use
   `memory_remember` to keep facts, not note files. `--namespace`, repeatable, limits the block
-  to the namespaces named.
+  to the namespaces named. The block's size is taken from `--size`, else `AGENT_MEMORY_SIZE`,
+  else `context.size` in config, else `large` when namespaces are named; with none of these it
+  has the default token budget (ADR-005).
 - `prompt` returns a one-sentence nudge toward `memory_remember` (and `memory_supersede`) when
   the prompt shows a remember intent: one of `remember`, `don't forget`, `from now on`,
   `always`, `never`, `call me`, `my preference`, `note that` at the start of a clause or after

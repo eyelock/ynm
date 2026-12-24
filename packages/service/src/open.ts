@@ -93,6 +93,7 @@ export async function openYnm(opts: OpenOptions = {}) {
     index,
     models,
     dream: dreamCfg,
+    contextTags: loaded.config.context.tags,
   });
   return { ynm, loaded, worktree, mounts, remotes, index, models };
 }

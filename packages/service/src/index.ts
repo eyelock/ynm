@@ -3,6 +3,7 @@
  */
 export * from "./clients/index.js";
 export * from "./config.js";
+export * from "./context-size.js";
 export * from "./doctor.js";
 export * from "./dream/index.js";
 export * from "./hooks/index.js";

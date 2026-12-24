@@ -94,6 +94,28 @@ export const SyncConfigSchema = z
   .strict();
 export type SyncConfig = z.infer<typeof SyncConfigSchema>;
 
+export const ContextTagSchema = z
+  .object({
+    tag: z.string().min(1).describe("A tag whose newest memories go in after the pinned ones"),
+    limit: z.number().int().positive().describe("How many of them to show"),
+  })
+  .strict();
+export type ContextTag = z.infer<typeof ContextTagSchema>;
+
+export const ContextConfigSchema = z
+  .object({
+    // Any string: an unknown size is reported when it is read, never a config error.
+    size: z
+      .string()
+      .optional()
+      .describe(
+        "Context block size: small, medium or large; overridden by --size and AGENT_MEMORY_SIZE"
+      ),
+    tags: z.array(ContextTagSchema).default([]).describe("Tags listed first, in this order"),
+  })
+  .strict();
+export type ContextConfig = z.infer<typeof ContextConfigSchema>;
+
 export const YnmConfigSchema = z
   .object({
     anchor: ShaSchema.optional().describe("Anchor commit for this repository's distributed notes"),
@@ -122,6 +144,7 @@ export const YnmConfigSchema = z
     index: z.enum(["sqlite-fts", "memory"]).default("sqlite-fts").describe("Index implementation"),
     dream: DreamConfigSchema.prefault({}).describe("Judge, Writer and consolidation thresholds"),
     sync: SyncConfigSchema.prefault({}).describe("Automatic sync from the client Stop hook"),
+    context: ContextConfigSchema.prefault({}).describe("The session-start context block"),
   })
   .strict();
 export type YnmConfig = z.infer<typeof YnmConfigSchema>;
