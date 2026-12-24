@@ -207,12 +207,16 @@ describe("personal memory and a hosted judge", () => {
       const repo = join(root, "repo");
       mkdirSync(home);
       mkdirSync(join(repo, ".ynm"), { recursive: true });
-      const allow = JSON.stringify({ dream: { hostedJudgePersonal: true } });
+      const allow = JSON.stringify({
+        dream: { hostedJudgePersonal: true, share: { enabled: true } },
+      });
       writeFileSync(join(repo, ".ynm", "config.json"), allow);
       expect(loadConfig({ home, repo }, {}).config.dream.hostedJudgePersonal).toBe(false);
+      expect(loadConfig({ home, repo }, {}).config.dream.share.enabled).toBe(false);
       writeFileSync(join(home, "config.json"), allow);
       writeFileSync(join(repo, ".ynm", "config.json"), "{}");
       expect(loadConfig({ home, repo }, {}).config.dream.hostedJudgePersonal).toBe(true);
+      expect(loadConfig({ home, repo }, {}).config.dream.share.enabled).toBe(true);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

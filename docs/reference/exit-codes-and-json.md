@@ -123,7 +123,9 @@ content, in the [record format](record-format.md).
 with age, by the [half-life of its type](memory-types.md). A type that does not fade is always 1. It
 is worked out when the command runs, not stored.
 
-`review list` prints the same shape, limited to memories with `needsReview`.
+`review list` prints the same shape, limited to memories with `needsReview`. A share candidate
+(`dataSchema` `ynm.share-candidate/v1`) has `data.namespaces`, the number of namespaces, and
+`list` and `review list` leave its `data.sources` out.
 
 ### context
 
@@ -229,12 +231,15 @@ Writer) answered; it can flag for review but never act.
 `fresh` counts the memories new or changed since a run with the judge for their level last finished
 with them;
 `dreamed` counts the ones this run finished with and marked (always 0 for a dry run, or a run
-limited by `--passes` or `--namespace`). With `fresh` at 0 only `expire` and `brief`
+limited by `--passes` or `--namespace`). With `fresh` at 0 only `expire`, `brief` and `share`
 run (and `promote` and the passes after it, if a working memory is tagged `promote`). `brief` keeps
 its own marks, and is listed only when it had something to do: the plain output then adds the line
-`nothing new to judge since the last run; the brief pass still had work`, and otherwise
+`nothing new to judge since the last run; the brief pass still had work`. A quiet run where `share`
+is listed without `brief` adds `nothing new to judge since the last run; the share pass still had
+work`, and otherwise
 `nothing new since the last run; only expiry ran`. Passes appear in the order `expire`, `retention`,
-`promote`, `dedupe`, `contradict`, `reflect`, `normalise`, `brief`.
+`promote`, `dedupe`, `contradict`, `reflect`, `normalise`, `brief`, `share`. `share` runs on a quiet
+store too, and is listed only when it was enabled and had groups to compare or a candidate to drop.
 
 `retention` is the second half of the expire pass: memories tagged `occurrence` tombstoned for
 being older than `dream.occurrenceRetention`. It has the same shape as the other passes, runs

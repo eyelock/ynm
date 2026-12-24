@@ -49,9 +49,11 @@ import {
   RecallQuerySchema,
   RememberInputSchema,
   resolvePerson,
+  SHARE_CANDIDATE_TAG,
   SupersedeInputSchema,
   summarize,
   ulid,
+  withoutShareSources,
 } from "@ynm/model";
 import type { Models } from "@ynm/models";
 import {
@@ -476,6 +478,11 @@ export class Ynm {
     };
   }
 
+  /** The patterns the redaction gate refuses in shared memory. */
+  get redactionRules(): readonly string[] {
+    return this.redaction;
+  }
+
   private requireIndex(): IndexManager {
     if (!this.index) throw new Error("no index configured; recall and context need one");
     return this.index;
@@ -508,6 +515,8 @@ export class Ynm {
         until: q.until,
         pinnedOnly: q.pinnedOnly,
         includeTombstoned: q.includeTombstoned,
+        // Not memory yet: a share candidate is read in the review queue.
+        excludeTags: [SHARE_CANDIDATE_TAG],
         limit: candidates,
       });
       const byId = await ix.get(hits.map((h) => h.memoryId));
@@ -654,7 +663,7 @@ export class Ynm {
           namespace,
           level: q.level,
           type: q.type,
-          excludeTags: [OCCURRENCE_TAG],
+          excludeTags: [OCCURRENCE_TAG, SHARE_CANDIDATE_TAG],
           validAt,
         };
         if (named) {
@@ -949,9 +958,9 @@ export class Ynm {
 
   /** Memories waiting for a human or agent decision after a low-confidence model call. */
   async reviewQueue(mountId?: string): Promise<MemoryWithMount[]> {
-    return (await this.list({ includeTombstoned: false, mount: mountId })).filter(
-      (m) => m.needsReview
-    );
+    return (await this.list({ includeTombstoned: false, mount: mountId }))
+      .filter((m) => m.needsReview)
+      .map(withoutShareSources);
   }
 
   async indexStatus(): Promise<FreshnessReport[]> {

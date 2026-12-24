@@ -5,6 +5,7 @@ import {
   BriefSchema,
   briefSubject,
   isBrief,
+  isShareCandidate,
   type Level,
 } from "@ynm/model";
 import { z } from "zod";
@@ -152,7 +153,7 @@ export async function brief(ctx: DreamContext): Promise<PassReport> {
   const stores = new Map<string, Sources>();
   const namespaces = new Map<string, MemoryWithMount[]>();
   for (const m of all) {
-    if (m.namespace.startsWith("session/")) continue;
+    if (m.namespace.startsWith("session/") || isShareCandidate(m)) continue;
     namespaces.set(m.namespace, [...(namespaces.get(m.namespace) ?? []), m]);
   }
   for (const [namespace, memories] of [...namespaces].sort(([a], [b]) => (a < b ? -1 : 1))) {
@@ -176,7 +177,9 @@ interface Sources {
 }
 
 function sourceIndex(memories: MemoryWithMount[]): Sources {
-  const byId = new Map(memories.filter((m) => !isBrief(m)).map((m) => [m.memoryId, m]));
+  const byId = new Map(
+    memories.filter((m) => !isBrief(m) && !isShareCandidate(m)).map((m) => [m.memoryId, m])
+  );
   const heirs = new Map<string, string[]>();
   for (const m of byId.values())
     for (const l of m.links)

@@ -173,10 +173,12 @@ function readJson(file: string): Record<string, unknown> | null {
   return parsed as Record<string, unknown>;
 }
 
-function dropHostedJudgePersonal(layer: Record<string, unknown>): void {
+function dropUserOnlyDream(layer: Record<string, unknown>): void {
   const dream = layer.dream;
-  if (typeof dream === "object" && dream !== null)
+  if (typeof dream === "object" && dream !== null) {
     delete (dream as Record<string, unknown>).hostedJudgePersonal;
+    delete (dream as Record<string, unknown>).share;
+  }
 }
 
 export function ynmHome(env: NodeJS.ProcessEnv = process.env): string {
@@ -240,7 +242,7 @@ export function loadConfig(src: ConfigSources, env: NodeJS.ProcessEnv = process.
     const layer = readJson(file);
     if (layer) {
       // The repository's config is committed and shared: it cannot send a user's personal memory out.
-      if (file === paths.repo) dropHostedJudgePersonal(layer);
+      if (file === paths.repo) dropUserOnlyDream(layer);
       merged = { ...merged, ...layer };
       files.push(file);
     }

@@ -32,7 +32,7 @@ service configures its own credentials for the scheduled dream worker. Each drea
 specified as Judge questions, an optional Writer step, a no-model fallback and confidence bands;
 the table in ADR-012 is the source for that mapping.
 
-**Consolidate ("dream").** `ynm dream` / `memory_consolidate` runs seven passes over one namespace,
+**Consolidate ("dream").** `ynm dream` / `memory_consolidate` runs eight passes over one namespace,
 implemented in `packages/service/src/dream`. Candidate pairs come from the index (each memory's
 nearest neighbours of the same type and mount), capped per pass by `maxPairsPerRun`.
 
@@ -126,3 +126,7 @@ None.
   within one shared store, so a namespace held by two stores has a brief in each. With no live
   brief, everything is read again; several live briefs are carried into one before the rest are
   retired.
+- 2026-12-24: the share pass, off by default. It proposes an idea held in `minNamespaces`
+  namespaces of one store as a personal candidate flagged for review, with a `shareRead` mark on
+  each memory it has read. The local index groups the memories and only the Writer reads them.
+  A candidate is left out of recall, the context block, the other passes and the wiki.
