@@ -6,9 +6,10 @@ import { MemoryLog } from "@ynm/store";
 import { type ContextTag, DEFAULT_REDACTION } from "./config.js";
 import { sessionStartHook } from "./hooks/index.js";
 import { IndexManager } from "./indexing.js";
-import { Ynm } from "./ynm.js";
+import { readLastStarts } from "./last-start.js";
+import { Ynm, type YnmOptions } from "./ynm.js";
 
-function store(contextTags: ContextTag[] = []) {
+function store(contextTags: ContextTag[] = [], lastStarts?: YnmOptions["lastStarts"]) {
   let t = Date.parse("2026-09-29T00:00:00.000Z");
   return new Ynm({
     mounts: [
@@ -19,6 +20,7 @@ function store(contextTags: ContextTag[] = []) {
     redaction: DEFAULT_REDACTION,
     index: new IndexManager("memory", { fileFor: () => ":memory:" }),
     contextTags,
+    lastStarts,
     now: () => {
       t += 60_000;
       return new Date(t);
@@ -172,5 +174,83 @@ describe("session start with briefs", () => {
     expect(text).not.toContain("old note");
     expect(text).toContain("new note 3");
     expect(text).toMatch(/\(\d tagged note since the last start\)/);
+  });
+});
+
+describe("why each memory is in the block", () => {
+  const namespace = ["user/u", "team/t=30%", "project/p"];
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), "ynm-why-"));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  /** A store that reads the same record of last starts as the hook writes. */
+  async function seeded() {
+    const ynm = store([{ tag: "goal", limit: 1 }], (names) => readLastStarts(home, names));
+    const ids: Record<string, string> = {};
+    const keep = async (content: string, extra: Record<string, unknown> = {}) => {
+      ids[content] = (await say(ynm, content, extra)).memoryId;
+    };
+    await keep("pinned one");
+    await ynm.pin(ids["pinned one"] as string);
+    await keep("tagged one", { tags: ["goal"] });
+    await writeBrief(ynm, "team/t", ["shared item"]);
+    await writeBrief(ynm, "user/u", ["own item"]);
+    // A namespace with no brief: its memories are listed by rank.
+    await keep("plain one", { namespace: "project/p" });
+    for (const name of ["user/u", "team/t"])
+      ids[name] = (await ynm.list({ namespace: name })).find(
+        (m) => m.subject === briefSubject(name)
+      )?.memoryId as string;
+    return { ynm, ids };
+  }
+
+  it.each(["small", "medium", "large"] as const)(
+    "matches the hook's block at %s, with a reason for each",
+    async (size) => {
+      const { ynm, ids } = await seeded();
+      // A first start, then a change, so the next block says what changed in a brief.
+      await sessionStartHook(ynm, {}, namespace, size, home);
+      await writeBrief(ynm, "user/u", ["own item", "added item"]);
+      // Written since the brief and with an end date: listed as newest.
+      const ends = await say(ynm, "ends later", { validTo: "2027-01-01T00:00:00.000Z" });
+      for (let i = 0; i < 12; i++)
+        await say(ynm, `filler ${i} ${"x".repeat(900)}`, { namespace: "project/p" });
+
+      const block = await ynm.context({ namespace, size });
+      const hook = await sessionStartHook(ynm, {}, namespace, size, home);
+      const text = hook.hookSpecificOutput?.additionalContext as string;
+      expect(text.endsWith(block.markdown.trim())).toBe(true);
+
+      const reasons = new Map(block.reasons?.map((r) => [r.id, r]));
+      expect(reasons.get(ids["pinned one"] as string)?.reason).toBe("pinned");
+      expect(reasons.get(ids["tagged one"] as string)).toMatchObject({
+        reason: "tag",
+        tag: "goal",
+      });
+      expect(reasons.get(ends.memoryId)?.reason).toBe("newest");
+      expect(reasons.get(ids["user/u"] as string)?.reason).toBe("brief");
+      expect(reasons.get(ids["team/t"] as string)?.reason).toBe("brief");
+      // Every memory listed is in `reasons`, the briefs beside them, and nothing else.
+      expect([...reasons.keys()].sort()).toEqual(
+        [...block.included, ids["user/u"], ids["team/t"]].sort()
+      );
+      const ranked = block.reasons?.filter((r) => r.reason === "rank") ?? [];
+      expect(ranked.length).toBeGreaterThan(0);
+      // One printed item for each memory listed, the rest being the briefs' lines.
+      expect(lines(block.markdown)).toHaveLength(block.included.length + 4);
+    }
+  );
+
+  it("ranks all but the pinned where there is no brief", async () => {
+    const ynm = store();
+    const pinned = await say(ynm, "pinned one");
+    await ynm.pin(pinned.memoryId);
+    const plain = await say(ynm, "plain one");
+    expect((await ynm.context({})).reasons).toEqual([
+      { id: pinned.memoryId, reason: "pinned" },
+      { id: plain.memoryId, reason: "rank" },
+    ]);
   });
 });
