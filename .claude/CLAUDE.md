@@ -1,8 +1,7 @@
 # ynm
 
-The instructions for working on this repository are in `AGENTS.md` at its root. Read that file first.
+@../AGENTS.md
 
-- Contributor skills: `.agents/skills/`
-
-Claude Code does not load that folder by itself. To get the skills, run this repository's harness:
-`ynh install .`, then `ynh trust accept local/ynm-dev`, then `ynm-dev`.
+The line above loads `AGENTS.md`. Claude Code does not load the skills in `.agents/skills/` by itself.
+To get them, run this repository's harness: `ynh install .`, then `ynh trust accept local/ynm-dev`,
+then `ynm-dev`.
