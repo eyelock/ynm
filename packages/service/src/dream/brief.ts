@@ -153,6 +153,7 @@ export async function brief(ctx: DreamContext): Promise<PassReport> {
   const namespaces = new Map<string, MemoryWithMount[]>();
   for (const m of all) {
     if (m.namespace.startsWith("session/")) continue;
+    if (ctx.exact && m.namespace !== ctx.namespace) continue;
     namespaces.set(m.namespace, [...(namespaces.get(m.namespace) ?? []), m]);
   }
   for (const [namespace, memories] of [...namespaces].sort(([a], [b]) => (a < b ? -1 : 1))) {
@@ -167,6 +168,24 @@ export async function brief(ctx: DreamContext): Promise<PassReport> {
     }
   }
   return r;
+}
+
+/**
+ * The memories of one namespace the next brief pass would read as new: those a brief is made from
+ * (`plan`) that have not been read in their current version.
+ */
+export function unreadForBrief(
+  namespace: string,
+  memories: MemoryWithMount[],
+  now: number
+): MemoryWithMount[] {
+  return plan(namespace, memories).flatMap(({ store, memories: from, briefs }) => {
+    const briefed = store ? briefs.some((b) => b.level === "distributed") : briefs.length > 0;
+    return from.filter(
+      (m) =>
+        !isBrief(m) && (!briefed || m.briefed !== m.current.id) && !ended(m.current.validTo, now)
+    );
+  });
 }
 
 /** What a brief's sources are looked up in: the memories by id, and what absorbed each. */

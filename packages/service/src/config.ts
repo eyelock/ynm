@@ -196,6 +196,23 @@ export function configPaths(src: ConfigSources): { global: string; repo?: string
   };
 }
 
+/** `dream.brief.trigger` as a config layer sets it. */
+function briefTrigger(layer: Record<string, unknown>): unknown {
+  return (layer.dream as { brief?: { trigger?: unknown } } | undefined)?.brief?.trigger;
+}
+
+/**
+ * The automatic brief sends memory to a model and nobody asked for that run, so only the user's own
+ * config turns it on: what a repository's config says of it is dropped, and a repository's `dream`
+ * block, which replaces the user's whole block, does not turn the user's trigger off.
+ */
+function keepOwnTrigger(merged: Record<string, unknown>, trigger: unknown): void {
+  if (trigger === undefined && briefTrigger(merged) === undefined) return;
+  const dream = { ...(merged.dream as Record<string, unknown> | undefined) };
+  dream.brief = { ...(dream.brief as Record<string, unknown> | undefined), trigger };
+  merged.dream = dream;
+}
+
 /**
  * defaults → ~/.ynm/config.json → <repo>/.ynm/config.json → <worktree>/.ynm/config.local.json
  * → YNM_* environment (ADR-009). Later layers override earlier ones key by key.
@@ -204,6 +221,7 @@ export function loadConfig(src: ConfigSources, env: NodeJS.ProcessEnv = process.
   const paths = configPaths(src);
   const files: string[] = [];
   let merged: Record<string, unknown> = {};
+  let trigger: unknown;
   for (const file of [
     paths.global,
     paths.repo,
@@ -214,6 +232,7 @@ export function loadConfig(src: ConfigSources, env: NodeJS.ProcessEnv = process.
     if (layer) {
       // The repository's config is committed and shared: it cannot send a user's personal memory out.
       if (file === paths.repo) dropHostedJudgePersonal(layer);
+      else trigger = briefTrigger(layer) ?? trigger;
       merged = { ...merged, ...layer };
       files.push(file);
     }
@@ -228,6 +247,7 @@ export function loadConfig(src: ConfigSources, env: NodeJS.ProcessEnv = process.
   if (env.YNM_INDEX) fromEnv.index = env.YNM_INDEX;
   if (env.YNM_MOUNTS) fromEnv.mounts = mountsFromEnv(env.YNM_MOUNTS);
   merged = { ...merged, ...fromEnv };
+  keepOwnTrigger(merged, trigger);
   const config = YnmConfigSchema.parse(merged);
   config.userId ??= safeUsername();
   config.personalStore ??= join(src.home, "store.git");

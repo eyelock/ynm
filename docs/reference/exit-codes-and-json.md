@@ -279,6 +279,29 @@ A non-empty `conflicts` on any mount makes the exit code 1, except when `skipped
 }
 ```
 
+With namespaces in `dream.brief.trigger`, `dreams` has one entry for each. `lastDreamed` is absent
+for a namespace never briefed, and `failed` is present while its latest automatic run is a failed
+one:
+
+```json
+{
+  "dreams": [
+    {
+      "namespace": "user/ada",
+      "lastDreamed": "2026-12-01T09:00:00.000Z",
+      "running": false,
+      "failed": { "at": "2026-12-16T09:00:00.000Z", "error": "brief for user/ada not written: ..." }
+    }
+  ]
+}
+```
+
+### dream --auto
+
+`{ "namespace": "user/ada", "running": false }`, with `error` when the run failed, which also makes
+the exit code 1. `running` is true when another run of the namespace holds its lock: nothing is
+done, and the exit code is 0.
+
 ### doctor
 
 `ok` is false only when a check at level `error` fails; that also makes the exit code 1.

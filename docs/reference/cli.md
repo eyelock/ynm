@@ -177,6 +177,7 @@ ynm dream [flags]
 | `--[no-]dry-run` | boolean |  | `false` | Report the candidates each pass would consider, calling no model |
 | `--[no-]judge` | boolean |  | `false` | With dryRun, judge the candidates and report what would change (calls the model) |
 | `--max-pairs <value>` | integer >= 1 |  |  | Cap on judged pairs this run |
+| `--auto` | boolean |  |  | The run the Stop hook starts (dream.brief.trigger): the brief pass over exactly --namespace, one at a time, its outcome shown by status |
 
 Common flags: `--json`, `--cwd`.
 
