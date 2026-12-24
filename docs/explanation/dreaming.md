@@ -152,9 +152,13 @@ also survives the brief being forgotten and rebuilt:
   correction keeps the other source ids and its date, and drops the old text, the new text and
   the reason.
 
-Each version of a brief that a dream writes records in its `data` how many items that dream
-added and dropped, and how many corrections were made since the dream before (`counts`: numbers
-only). The dream's report says the same.
+A rebuilt brief does not restore your rewording by itself: the old words stay out, and the
+item returns only when a dream draws it from new memory.
+
+When a dream writes a brief it records in its `data` how many items it added and dropped, and how
+many corrections were made since a dream last wrote it (`counts`: numbers only). The dream's
+report says the same. A dream that changes nothing writes nothing, and neither does this record;
+nor does a failed run that only takes forgotten text out.
 
 ## Occurrences
 
