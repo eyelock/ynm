@@ -52,10 +52,19 @@ const DraftSchema = z.object({
 /** An item while the pass works on it; rank is its place in the list. */
 type Item = Omit<BriefItem, "rank">;
 
+/** Text on one line. Split, not matched: an owner's text must not slow a pattern down. */
+function oneLine(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** The brief's text: what a person or a search reads. */
 export function renderBrief(items: ReadonlyArray<{ text: string }>): string {
   return items.length
-    ? items.map((i, n) => `${n + 1}. ${i.text.replace(/\s*\n\s*/g, " ")}`).join("\n")
+    ? items.map((i, n) => `${n + 1}. ${oneLine(i.text)}`).join("\n")
     : "No items.";
 }
 
