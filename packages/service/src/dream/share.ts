@@ -22,7 +22,7 @@ const MEMORY_CHARS = 400;
 /** This many words in a row from a source make a candidate a quotation. */
 const QUOTE_WORDS = 5;
 /** Namespace segments that are ordinary words, so a candidate may use them. */
-const PLAIN_SEGMENTS = new Set(["user", "common", "session", "project", "repo", "team"]);
+const PLAIN_SEGMENTS = new Set(["user", "common", "session", "project", "repo", "team", "org"]);
 
 export const SHARE_INSTRUCTIONS = [
   "You look for one idea that an agent's memory holds separately in several places.",
@@ -46,14 +46,21 @@ const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) 
 
 const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** The strings that would tell a reader which namespace a text came from. */
+/**
+ * Patterns for the names that would tell a reader which namespace a text came from: the full path
+ * and each segment, a hyphenated or underscored name also in its spaced form.
+ */
 function namesOf(namespaces: Iterable<string>): string[] {
   const out = new Set<string>();
   for (const namespace of namespaces) {
     const segments = namespace.split("/");
-    const last = segments.at(-1) ?? namespace;
-    if (segments.length > 1) out.add(namespace);
-    if (last.length >= 3 && !PLAIN_SEGMENTS.has(last)) out.add(last);
+    if (segments.length > 1) out.add(literal(namespace));
+    for (const segment of segments) {
+      if (segment.length < 3 || PLAIN_SEGMENTS.has(segment)) continue;
+      out.add(literal(segment));
+      const parts = segment.split(/[-_.]+/).filter(Boolean);
+      if (parts.length > 1) out.add(parts.map(literal).join("[-_.\\s]+"));
+    }
   }
   return [...out];
 }
@@ -65,7 +72,7 @@ export function wordingProblem(
   namespaces: Iterable<string>
 ): "namespace" | "quotation" | undefined {
   for (const name of namesOf(namespaces))
-    if (new RegExp(`(?<![\\p{L}\\p{N}])${literal(name)}(?![\\p{L}\\p{N}])`, "iu").test(text))
+    if (new RegExp(`(?<![\\p{L}\\p{N}])(?:${name})(?![\\p{L}\\p{N}])`, "iu").test(text))
       return "namespace";
   if (/["“”«»]/.test(text)) return "quotation";
   const said = words(text);
@@ -76,6 +83,9 @@ export function wordingProblem(
   }
   return undefined;
 }
+
+/** Why the pass itself drops a waiting candidate, which is not a reviewer's decision. */
+const SOURCE_GONE = "a memory it was drawn from is gone";
 
 /** A candidate already written, pending or decided. */
 interface Earlier {
@@ -114,13 +124,14 @@ export async function share(ctx: DreamContext): Promise<PassReport> {
   const earlier: Earlier[] = [];
   for (const m of all.filter(isShareCandidate)) {
     const data = ShareCandidateSchema.safeParse(m.current.data).data;
-    if (!data) continue;
+    if (!data || m.tombstoneReason === SOURCE_GONE) continue;
     const pending = !m.tombstoned && m.needsReview;
-    if (data.sources.every((id) => live.has(id))) {
+    // A decided candidate still counts when a source is gone: its other sources are not new.
+    if (!pending || data.sources.every((id) => live.has(id))) {
       earlier.push({ sources: data.sources, pending });
-    } else if (pending && !ctx.dryRun) {
+    } else if (!ctx.dryRun) {
       // Its text may hold what a forgotten memory said, so it goes, and what is left is read again.
-      await ctx.ynm.forget({ memoryId: m.memoryId, reason: "a memory it was drawn from is gone" });
+      await ctx.ynm.forget({ memoryId: m.memoryId, reason: SOURCE_GONE });
       r.changed.push(m.memoryId);
       for (const id of data.sources) {
         const source = live.get(id);
@@ -276,6 +287,8 @@ async function propose(
   });
   addUsage(r.usage, written.usage);
   let refused = 0;
+  // Any memory in the call can be copied from, not only the ones a draft lists.
+  const seen = [...ids.values()].flatMap((m) => [m.current.content ?? "", m.current.summary ?? ""]);
   for (const idea of written.value.ideas) {
     const group = groups[Number(idea.group.slice(1)) - 1];
     if (!group) continue;
@@ -288,7 +301,6 @@ async function propose(
     r.judged += 1;
     const text = idea.text.trim();
     const sources = found.map((m) => m.memoryId);
-    const seen = found.flatMap((m) => [m.current.content ?? "", m.current.summary ?? ""]);
     if (wordingProblem(text, seen, names) || findRedactions(text, ctx.ynm.redactionRules).length) {
       refused += 1;
       continue;

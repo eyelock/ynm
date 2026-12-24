@@ -139,7 +139,7 @@ The setting is ignored in a repository's `.ynm/config.json`: only you turn it on
   numbers. An `openai-compatible` writer on another machine is not given personal memories.
 - **What it writes.** A personal memory in your own namespace, flagged for review: the idea in
   neutral words and the number of namespaces it was found in. A draft that names a namespace,
-  repeats five or more words in a row from a source, holds a quotation or matches a secret
+  repeats five or more words in a row from any memory the Writer was given in that call, holds a quotation or matches a secret
   pattern is left out. These checks are on the wording: read a candidate before you share it,
   since it may still hint at where it came from.
 - **What you see.** `ynm review list` shows the idea and the count. The ids of the memories it

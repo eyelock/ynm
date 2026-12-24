@@ -200,6 +200,53 @@ describe("share pass", () => {
     expect(await candidates()).toEqual([]);
   });
 
+  it("does not bring a rejected idea back when its sources go", async () => {
+    const { ynm, run, addGate, candidates } = make();
+    const [first, second] = await addGate([...THREE, "project/delta", "project/echo"]);
+    await run();
+    const [c] = await candidates();
+    await ynm.forget({ memoryId: c?.memoryId ?? "", reason: "rejected" });
+    await ynm.forget({ memoryId: first ?? "" });
+    await ynm.supersede({ memoryId: second ?? "", content: "the gate caught it this time" });
+    await run();
+    expect(await candidates()).toEqual([]);
+  });
+
+  it("proposes again from what is left after it dropped a waiting candidate", async () => {
+    const writer = new FakeWriter();
+    const { ynm, run, addGate, candidates } = make(writer);
+    const [first] = await addGate([...THREE, "project/delta"]);
+    await run();
+    await ynm.forget({ memoryId: first ?? "" });
+    writer.fail = true;
+    await run();
+    writer.fail = false;
+    await run();
+    expect((await candidates()).map((c) => c.current.data)).toEqual([{ namespaces: 3 }]);
+  });
+
+  it("leaves out a draft that copies a memory the writer did not list", async () => {
+    const writer = new FakeWriter();
+    writer.text = "Always rerun flaky jobs twice before merging.";
+    const { run, add, addGate, candidates } = make(writer);
+    await addGate(THREE);
+    await add("project/delta", "gate aside, we always rerun flaky jobs twice before merging");
+    // The fake lists members by the word "gate"; this one is given to the writer but not listed.
+    const write = writer.write.bind(writer);
+    writer.write = async (req) => {
+      const out = await write(req);
+      const { ideas } = out.value as { ideas: Array<{ members: string[] }> };
+      const groups = (req.state as unknown as State).groups;
+      const unlisted = groups.flatMap((g) => g.memories).filter((m) => m.content.includes("flaky"));
+      for (const idea of ideas)
+        idea.members = idea.members.filter((id) => !unlisted.some((m) => m.id === id));
+      expect(unlisted.length).toBeGreaterThan(0);
+      return out;
+    };
+    await run();
+    expect(await candidates()).toEqual([]);
+  });
+
   it("keeps personal memories from a writer on another machine", async () => {
     const writer = new FakeWriter();
     writer.hosted = true;
@@ -237,6 +284,13 @@ describe("share pass", () => {
 describe("wording check", () => {
   it("passes neutral words", () => {
     expect(wordingProblem(IDEA, ["the gate was skipped"], THREE)).toBeUndefined();
+  });
+  it.each([
+    "At Acme, run the suite first.",
+    "The payment gateway needs the suite first.",
+    "The payment_gateway needs the suite first.",
+  ])("rejects a middle segment or a spaced name: %s", (text) => {
+    expect(wordingProblem(text, [], ["org/acme/project/payment-gateway"])).toBe("namespace");
   });
   it("matches a namespace as a whole word only", () => {
     expect(wordingProblem("Alphabetise the list.", [], THREE)).toBeUndefined();

@@ -234,7 +234,9 @@ with them;
 limited by `--passes` or `--namespace`). With `fresh` at 0 only `expire`, `brief` and `share`
 run (and `promote` and the passes after it, if a working memory is tagged `promote`). `brief` keeps
 its own marks, and is listed only when it had something to do: the plain output then adds the line
-`nothing new to judge since the last run; the brief pass still had work`, and otherwise
+`nothing new to judge since the last run; the brief pass still had work`. A quiet run where `share`
+is listed without `brief` adds `nothing new to judge since the last run; the share pass still had
+work`, and otherwise
 `nothing new since the last run; only expiry ran`. Passes appear in the order `expire`, `retention`,
 `promote`, `dedupe`, `contradict`, `reflect`, `normalise`, `brief`, `share`. `share` runs on a quiet
 store too, and is listed only when it was enabled and had groups to compare or a candidate to drop.
