@@ -116,7 +116,7 @@ export function runIndexConformance(name: string, create: () => Promise<MemoryIn
         const own = doc({ namespace: ns });
         const child = doc({ namespace: `${ns}/sub` });
         // A sibling that would match if `_`, `%` or `\\` were read as anything but itself.
-        const sibling = doc({ namespace: `${ns.replace(/[_%\\]/, "x")}/sub` });
+        const sibling = doc({ namespace: `${ns.replace(/[_%\\]/g, "x")}/sub` });
         await ix.upsert([own, child, sibling]);
         const hits = await ix.search({ namespace: ns, limit: 10 });
         expect(hits.map((h) => h.memoryId).sort(), ns).toEqual(
