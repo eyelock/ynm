@@ -1,4 +1,4 @@
-import { BriefSchema, isBrief, OCCURRENCE_TAG } from "@ynm/model";
+import { BriefSchema, isBrief, isShareCandidate, OCCURRENCE_TAG } from "@ynm/model";
 import type { JsonValue, Judge, Judgment, Question } from "@ynm/models";
 import { z } from "zod";
 import { judgeFor } from "../judge-gate.js";
@@ -46,6 +46,11 @@ async function ask<Q extends Record<string, Question>>(
   const j = await judge.judge(state, questions);
   if (judge !== ctx.judge) ctx.unbilled.inputTokens += j.usage?.inputTokens ?? 0;
   return { j, judge };
+}
+
+/** A brief or a share candidate: a dream pass's own output, which the other passes leave alone. */
+function isDerived(m: MemoryWithMount): boolean {
+  return isBrief(m) || isShareCandidate(m);
 }
 
 /**
@@ -277,7 +282,7 @@ async function candidatePairs(
 ): Promise<Pair[]> {
   const memories = (
     await ctx.ynm.list({ namespace: ctx.namespace, includeTombstoned: false })
-  ).filter((m) => types.includes(m.type) && !isOccurrence(m) && !isBrief(m));
+  ).filter((m) => types.includes(m.type) && !isOccurrence(m) && !isDerived(m));
   // Recall hits can include occurrences; looking them up here drops them.
   const byId = new Map(memories.map((m) => [m.memoryId, m]));
   const seen = new Set<string>();
@@ -440,7 +445,7 @@ export async function contradict(ctx: DreamContext, extra: Pair[] = []): Promise
   const at = ctx.now().toISOString();
   const memories = (
     await ctx.ynm.list({ namespace: ctx.namespace, includeTombstoned: false })
-  ).filter((m) => m.subject && m.type !== "working" && !isOccurrence(m) && !isBrief(m));
+  ).filter((m) => m.subject && m.type !== "working" && !isOccurrence(m) && !isDerived(m));
   const bySubject = new Map<string, MemoryWithMount[]>();
   for (const m of memories) {
     const list = bySubject.get(`${m.mount}:${m.subject}`) ?? [];
@@ -658,7 +663,7 @@ export async function normalise(ctx: DreamContext): Promise<PassReport> {
   const r = emptyReport();
   for (const m of await ctx.ynm.list({ namespace: ctx.namespace, includeTombstoned: false })) {
     // A brief is rewritten by its own pass; a new version written here would drop its items.
-    if (!ctx.fresh.has(m.memoryId) || isBrief(m)) continue;
+    if (!ctx.fresh.has(m.memoryId) || isDerived(m)) continue;
     const content = m.current.content ?? "";
     if (!RELATIVE.test(content)) {
       RELATIVE.lastIndex = 0;

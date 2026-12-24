@@ -1,4 +1,5 @@
 import { Args, Flags } from "@oclif/core";
+import { isShareCandidate } from "@ynm/model";
 import { YnmCommand } from "../lib/base.js";
 import { withRecency } from "../lib/recency.js";
 
@@ -42,7 +43,7 @@ export default class Review extends YnmCommand {
         ? q
             .map(
               (m, i) =>
-                `${m.memoryId}  ${m.type.padEnd(10)} ${m.mount.padEnd(9)} ${m.current.summary ?? ""}${authors[i] ? `  (${authors[i]})` : ""}`
+                `${m.memoryId}  ${m.type.padEnd(10)} ${m.mount.padEnd(9)} ${m.current.summary ?? ""}${isShareCandidate(m) ? `  [found in ${m.current.data?.namespaces} namespaces]` : ""}${authors[i] ? `  (${authors[i]})` : ""}`
             )
             .join("\n")
         : "nothing to review"

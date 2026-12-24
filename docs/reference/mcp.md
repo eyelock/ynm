@@ -188,13 +188,13 @@ CLI: `ynm session`.
 
 ### memory_consolidate
 
-Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.
+Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief, share. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.
 
 CLI: `ynm dream`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `passes` | array of `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise` \| `brief` |  | `["expire","promote","dedupe","contradict","reflect","normalise","brief"]` | Passes to run |
+| `passes` | array of `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise` \| `brief` \| `share` |  | `["expire","promote","dedupe","contradict","reflect","normalise","brief","share"]` | Passes to run |
 | `namespace` | string |  |  | Restrict to a namespace prefix |
 | `dryRun` | boolean |  | `false` | Report the candidates each pass would consider, calling no model |
 | `judge` | boolean |  | `false` | With dryRun, judge the candidates and report what would change (calls the model) |

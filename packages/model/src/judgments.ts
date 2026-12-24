@@ -100,6 +100,25 @@ export const DreamConfigSchema = z
       .strict()
       .prefault({})
       .describe("Settings for the brief pass"),
+    share: z
+      .object({
+        enabled: z
+          .boolean()
+          .default(false)
+          .describe(
+            "Run the share pass: propose an idea held in several namespaces as one shared memory. Ignored in a repository's .ynm/config.json"
+          ),
+        minNamespaces: z
+          .number()
+          .int()
+          .min(2)
+          .max(50)
+          .default(3)
+          .describe("In how many namespaces of one store an idea must be held to be proposed"),
+      })
+      .strict()
+      .prefault({})
+      .describe("Settings for the share pass"),
     occurrenceRetention: IsoDurationSchema.nullable()
       .default("P90D")
       .describe(

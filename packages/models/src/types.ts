@@ -68,6 +68,8 @@ export interface Written<T> {
 /** Generative seam with structured output (ADR-012): the result is validated or rejected. */
 export interface Writer {
   readonly name: string;
+  /** True when it sends what it is given to a service off this machine that is not Claude. */
+  readonly hosted?: boolean;
   write<T>(req: WriteRequest<T>): Promise<Written<T>>;
 }
 
