@@ -103,7 +103,7 @@ Two cases are slow.
   checkout (`packages/cli/bin/run.js`), where the hook loads only its own modules, the same hook
   takes 34 ms. The release is one script, and its entry imports every command and oclif before it
   looks for a hook ([`scripts/release/entry.mjs`](https://github.com/eyelock/ynm/blob/develop/scripts/release/entry.mjs)),
-  so the skip that [ADR-016](../adr/016-agent-guidance-delivery.md) describes saves nothing there. The
+  so the start-up that a hook is meant to skip is not skipped there. The
   hook bundled alone, split into chunks and run with `node`, takes 32 ms against 118 ms for the
   whole release bundle run the same way. Separately, the binary is built with `useCodeCache`
   off; turning it on takes `--version` from 131 to 106 ms and the prompt hook from 122 to 97 ms.
