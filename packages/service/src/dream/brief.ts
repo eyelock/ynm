@@ -1,6 +1,7 @@
 import {
   BRIEF_DATA_SCHEMA,
   type Brief,
+  type BriefCorrection,
   type BriefItem,
   BriefSchema,
   briefSubject,
@@ -10,7 +11,7 @@ import {
 import { z } from "zod";
 import { judgeFor } from "../judge-gate.js";
 import type { MemoryWithMount } from "../ynm.js";
-import { BRIEF_QUESTIONS } from "./questions.js";
+import { BRIEF_QUESTIONS, RESTATES_QUESTION } from "./questions.js";
 import {
   addUsage,
   type DreamContext,
@@ -31,6 +32,10 @@ export const BRIEF_INSTRUCTIONS = [
   "A `rule` says what to do, or what keeps happening. Draw one from two or more memories that show the same thing, or from a single memory marked `standsAlone`. A `fact` says what is true now.",
   "State only what the memories support, in one or two sentences, with absolute dates. Leave out one-off detail that will not matter to a later session.",
 ].join("\n");
+
+/** Added when the owner has removed or rewritten items. */
+const CORRECTED_INSTRUCTIONS =
+  "`corrected` lists what the owner removed (`was`) or rewrote (`was` to `now`). Do not write a `was` again unless a memory dated after it shows it.";
 
 const DraftSchema = z.object({
   items: z.array(
@@ -79,6 +84,73 @@ function carryOver(briefs: MemoryWithMount[]): Item[] {
   return [...byText.values()];
 }
 
+/** The corrections of several briefs, each once, oldest first. */
+export function correctionsOf(briefs: MemoryWithMount[]): BriefCorrection[] {
+  const all = new Map<string, BriefCorrection>();
+  for (const b of briefs)
+    for (const c of BriefSchema.safeParse(b.current.data).data?.corrections ?? [])
+      all.set(JSON.stringify([c.at, c.action, c.was, c.sources]), c);
+  return [...all.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+}
+
+/** Follows a source to the memory that holds it now, if there is one. */
+function follow(
+  byId: Map<string, MemoryWithMount>,
+  heirs: Map<string, string[]>
+): (id: string) => string | undefined {
+  const live = (id: string, seen = new Set<string>()): string | undefined => {
+    if (byId.has(id)) return id;
+    if (seen.has(id)) return undefined;
+    seen.add(id);
+    for (const heir of heirs.get(id) ?? []) {
+      const found = live(heir, seen);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  return (id) => live(id);
+}
+
+/**
+ * Corrections as they stand: sources followed to where they are now. One that lost a source keeps
+ * the others and its date, but none of its words, which may hold what that source said.
+ */
+function standingCorrections(
+  corrections: BriefCorrection[],
+  live: (id: string) => string | undefined
+): BriefCorrection[] {
+  return corrections.flatMap((c) => {
+    const found = c.sources.map(live);
+    const sources = [...new Set(found.flatMap((id) => id ?? []))];
+    if (!sources.length) return [];
+    if (found.every((id) => !!id)) return [{ ...c, sources }];
+    return [{ action: c.action, sources, at: c.at }];
+  });
+}
+
+/** The corrections whose old words are still out: a later rewrite can put them back. */
+function barred(corrections: BriefCorrection[]): BriefCorrection[] {
+  return corrections.filter(
+    (c, n) => c.was && !corrections.slice(n + 1).some((later) => later.now === c.was)
+  );
+}
+
+/**
+ * Items without what a correction took out: the same text, from no more than its sources. Two
+ * briefs made one, or a correction made while a dream ran, would otherwise bring it back.
+ */
+function uncorrected(items: Item[], corrections: BriefCorrection[]): Item[] {
+  const out = barred(corrections);
+  return items.filter(
+    (i) => !out.some((c) => c.was === i.text && i.sources.every((s) => c.sources.includes(s)))
+  );
+}
+
+/** Written after the correction, so it is new support; a shared copy of an old memory is not. */
+function isNewSince(m: MemoryWithMount, c: BriefCorrection): boolean {
+  return m.createdAt > c.at && !m.current.provenance.source?.startsWith("promoted:");
+}
+
 /** The best-ranked items that fit; from the first that does not, the rest give way. */
 function trim(items: Item[], maxChars: number): Item[] {
   let n = items.length;
@@ -112,19 +184,10 @@ function standing(
 ): { items: Item[]; orphaned: Set<string>; lost: number } {
   const orphaned = new Set<string>();
   let lost = 0;
-  const live = (id: string, seen = new Set<string>()): string | undefined => {
-    if (byId.has(id)) return id;
-    if (seen.has(id)) return undefined;
-    seen.add(id);
-    for (const heir of heirs.get(id) ?? []) {
-      const found = live(heir, seen);
-      if (found) return found;
-    }
-    return undefined;
-  };
+  const live = follow(byId, heirs);
   const kept = items.flatMap((i) => {
     if (ended(i.validTo, now)) return [];
-    const found = i.sources.map((id) => live(id));
+    const found = i.sources.map(live);
     const sources = [...new Set(found.flatMap((id) => id ?? []))];
     if (found.every((id) => !!id)) return [{ ...i, sources }];
     lost += 1;
@@ -151,6 +214,10 @@ export async function brief(ctx: DreamContext): Promise<PassReport> {
   const anywhere = sourceIndex(everything);
   const stores = new Map<string, Sources>();
   const namespaces = new Map<string, MemoryWithMount[]>();
+  // A forgotten brief is rebuilt, but what its owner corrected stays corrected.
+  const forgotten = (
+    await ctx.ynm.list({ namespace: ctx.namespace, includeTombstoned: true })
+  ).filter((m) => m.tombstoned && isBrief(m));
   for (const m of all) {
     if (m.namespace.startsWith("session/")) continue;
     namespaces.set(m.namespace, [...(namespaces.get(m.namespace) ?? []), m]);
@@ -163,7 +230,8 @@ export async function brief(ctx: DreamContext): Promise<PassReport> {
         sources = stores.get(store) ?? sourceIndex(everything.filter((m) => m.mount === store));
         stores.set(store, sources);
       }
-      await briefNamespace(ctx, r, namespace, target, sources);
+      const gone = forgotten.filter((m) => m.namespace === namespace);
+      await briefNamespace(ctx, r, namespace, target, sources, gone);
     }
   }
   return r;
@@ -219,7 +287,8 @@ async function briefNamespace(
   r: PassReport,
   namespace: string,
   { store, memories, briefs }: Target,
-  { byId, heirs }: Sources
+  { byId, heirs }: Sources,
+  forgotten: MemoryWithMount[]
 ): Promise<void> {
   const config = ctx.config.brief;
   const now = ctx.now().getTime();
@@ -232,7 +301,20 @@ async function briefNamespace(
   const before = current ? carryOver([current, ...live.filter((m) => m !== current)]) : [];
   const stood = standing(before, byId, heirs, now);
   const { orphaned, lost } = stood;
-  let items = stood.items;
+  // A personal brief's corrections reach a shared one as ids and dates only: no words.
+  const mine = [...briefs, ...forgotten].filter((m) => !store || m.mount === store);
+  const theirs = store ? [...briefs, ...forgotten].filter((m) => m.level === "personal") : [];
+  const recorded = [
+    ...correctionsOf(mine.filter((m) => m.level === level || !store)),
+    ...correctionsOf(theirs).map(({ action, sources, at }) => ({ action, sources, at })),
+  ];
+  // Stripped of its words, one correction can look the same from two briefs.
+  const corrections = [
+    ...new Map(
+      standingCorrections(recorded, follow(byId, heirs)).map((c) => [JSON.stringify(c), c])
+    ).values(),
+  ];
+  let items = uncorrected(stood.items, corrections);
   // A memory's mark says it was read, not that a brief still holds what came of it: with no live
   // brief, everything is read again, and so is what is left of a dropped item.
   const unread = memories
@@ -244,7 +326,16 @@ async function briefNamespace(
     )
     .reverse();
   // Two live briefs (first made on two clones, then synced) are made one without waiting.
-  const stale = live.length > 1 || JSON.stringify(items) !== JSON.stringify(before);
+  const data = BriefSchema.safeParse(current?.current.data).data;
+  const stale =
+    live.length > 1 ||
+    JSON.stringify(items) !== JSON.stringify(before) ||
+    // Words of a forgotten memory leave a correction without waiting for new memories.
+    JSON.stringify(corrections) !== JSON.stringify(data?.corrections ?? []);
+  const standingItems = items;
+  // What the owner corrected since a dream last wrote this brief.
+  const since = data?.asOf ?? current?.updatedAt ?? "";
+  const corrected = corrections.filter((c) => c.at > since).length;
   if (!unread.length && !stale) return;
   if (!ctx.judging) {
     r.candidates += 1;
@@ -274,12 +365,17 @@ async function briefNamespace(
         level,
         byId,
         rejected,
+        corrections,
       });
     }
     items = trim(items, config.maxChars);
-    changes = briefChanges(level, items, current, briefs, reading);
+    changes = briefChanges(level, { items, corrections }, current, briefs, reading);
     if (changes && !ctx.dryRun)
-      await writeBrief(ctx, namespace, { level, store }, items, current, briefs, reading);
+      await writeBrief(ctx, namespace, { level, store }, { items, corrections }, current, {
+        briefs,
+        read: reading,
+        counts: { ...countChanges(before, items, corrections), corrected },
+      });
   } catch (e) {
     r.notes.push(
       `brief for ${namespace}${store ? ` in ${store}` : ""} not written: ${(e as Error).message}`
@@ -289,15 +385,21 @@ async function briefNamespace(
     for (const m of unread) ctx.deferred.add(m.memoryId);
     // What was forgotten does not stay in the brief until the next run that works.
     if (lost && !ctx.dryRun) {
-      await writeBrief(ctx, namespace, { level, store }, stood.items, current, briefs, []);
+      await writeBrief(
+        ctx,
+        namespace,
+        { level, store },
+        { items: standingItems, corrections },
+        current,
+        { briefs, read: [] }
+      );
       if (!r.changed.includes(namespace)) r.changed.push(namespace);
     }
     return;
   }
-  const texts = new Set(before.map((i) => i.text));
-  const kept = new Set(items.map((i) => i.text));
+  const { added, dropped } = countChanges(before, items, corrections);
   r.notes.push(
-    `brief ${namespace}${store ? ` in ${store}` : ""}: ${items.length} items, ${items.filter((i) => !texts.has(i.text)).length} added, ${before.filter((i) => !kept.has(i.text)).length} dropped`
+    `brief ${namespace}${store ? ` in ${store}` : ""}: ${items.length} items, ${added} added, ${dropped} dropped, ${corrected} corrected`
   );
   if (changes && !r.changed.includes(namespace)) r.changed.push(namespace);
   r.flagged.push(...new Set(rejected.flatMap((x) => x.sources)));
@@ -320,6 +422,17 @@ interface Revision {
   level: Level;
   byId: Map<string, MemoryWithMount>;
   rejected: Array<{ sources: string[]; data: Record<string, unknown> }>;
+  corrections: BriefCorrection[];
+}
+
+/** Items added and dropped; one the owner took out is counted as corrected, not dropped. */
+function countChanges(before: Item[], after: Item[], corrections: BriefCorrection[]) {
+  const had = new Set(before.map((i) => i.text));
+  const has = new Set(after.map((i) => i.text));
+  return {
+    added: after.filter((i) => !had.has(i.text)).length,
+    dropped: uncorrected(before, corrections).filter((i) => !has.has(i.text)).length,
+  };
 }
 
 /** One writer call: the items after `batch`, with each new or changed one checked. */
@@ -328,17 +441,29 @@ async function revise(
   r: PassReport,
   items: Item[],
   batch: MemoryWithMount[],
-  { namespace, level, byId, rejected }: Revision
+  { namespace, level, byId, rejected, corrections }: Revision
 ): Promise<Item[]> {
   const config = ctx.config.brief;
   const standsAlone = (m: MemoryWithMount) =>
     m.pinned ||
     m.importance >= config.qualifyImportance ||
     m.tags.some((t) => config.qualifyTags.includes(t));
+  const stillOut = barred(corrections);
   const written = await ctx.writer.write({
-    instructions: BRIEF_INSTRUCTIONS,
+    instructions: stillOut.length
+      ? `${BRIEF_INSTRUCTIONS}\n${CORRECTED_INSTRUCTIONS}`
+      : BRIEF_INSTRUCTIONS,
     state: {
       namespace,
+      ...(stillOut.length
+        ? {
+            corrected: stillOut.map((c) => ({
+              was: c.was as string,
+              now: c.now ?? null,
+              date: c.at.slice(0, 10),
+            })),
+          }
+        : {}),
       items: items.map((i, n) => ({ id: `i${n + 1}`, kind: i.kind, text: i.text })),
       memories: batch.map((m, n) => ({
         id: `m${n + 1}`,
@@ -387,31 +512,56 @@ async function revise(
       draft.kind === "fact" ? found.length > 0 : found.length > 1 || found.some(standsAlone);
     if (!enough) continue;
 
+    // Drawing on what was corrected takes a memory written since, and it must carry the claim
+    // itself, with the owner's own rewording: the old sources said what was corrected.
+    const touched = corrections.filter(
+      (c) =>
+        (c.was === draft.text && stillOut.includes(c)) ||
+        c.sources.some((id) => sources.includes(id))
+    );
+    const support = found.filter((m) => touched.every((c) => isNewSince(m, c)));
+    if (!support.length) continue;
+    const owned = touched.flatMap((c) =>
+      c.now && replaced.some((i) => i.text === c.now) ? [`[${c.at.slice(0, 10)}] ${c.now}`] : []
+    );
+    // A removed or replaced claim can also come back drawn from other old memories.
+    const elsewhere = stillOut.filter(
+      (c) => !touched.includes(c) && !found.some((m) => isNewSince(m, c))
+    );
+
     // Everything sent: the draft (made from all the writer saw) and the sources' text.
     const judge = judgeFor(ctx, undefined, [level, ...found.map((m) => m.level)]);
+    const questions = elsewhere.length
+      ? { ...BRIEF_QUESTIONS, ...RESTATES_QUESTION }
+      : BRIEF_QUESTIONS;
     const j = await judge.judge(
       {
         summary: draft.text,
-        sources: found
-          .map((m) => `[${m.updatedAt.slice(0, 10)}] ${(m.current.content ?? "").slice(0, 800)}`)
-          .join("\n"),
+        sources: [
+          ...support.map(
+            (m) => `[${m.updatedAt.slice(0, 10)}] ${(m.current.content ?? "").slice(0, 800)}`
+          ),
+          ...owned,
+        ].join("\n"),
+        ...(elsewhere.length ? { corrected: elsewhere.map((c) => c.was).join("\n") } : {}),
       },
-      BRIEF_QUESTIONS
+      questions
     );
     if (judge !== ctx.judge) ctx.unbilled.inputTokens += j.usage?.inputTokens ?? 0;
     r.judged += 1;
     addUsage(r.usage, j.usage);
     noteJudge(r, judge, j);
-    const failed = Object.values(j.answers).some(
-      (a) => (a as { noul: number }).noul >= config.flagAt
+    const answers = j.answers as Record<string, { noul: number }>;
+    // Held back because the owner took it out, which is no fault of its sources: no flag.
+    if ((answers.restatesCorrected?.noul ?? 0) >= config.flagAt) continue;
+    const failed = Object.keys(BRIEF_QUESTIONS).some(
+      (id) => (answers[id]?.noul ?? 0) >= config.flagAt
     );
     if (failed) {
       rejected.push({
         sources,
         data: {
-          judgments: [
-            storedJudgment("brief", j, BRIEF_QUESTIONS, ctx.now().toISOString(), "review"),
-          ],
+          judgments: [storedJudgment("brief", j, questions, ctx.now().toISOString(), "review")],
         },
       });
       continue;
@@ -429,37 +579,60 @@ async function revise(
   return trim(out, config.maxChars);
 }
 
-const briefData = (items: Item[]): Brief => ({
+/** A brief's items and the corrections it carries. */
+export interface Content {
+  items: Item[];
+  corrections: BriefCorrection[];
+}
+
+export const briefData = ({ items, corrections }: Content): Brief => ({
   items: items.map((i, n) => ({ ...i, rank: n + 1 })),
+  ...(corrections.length ? { corrections } : {}),
 });
 
-/** Whether writing `items` would add, supersede or retire a brief. */
+/** Whether writing `content` would add, supersede or retire a brief. */
 function briefChanges(
   level: Level,
-  items: Item[],
+  content: Content,
   current: MemoryWithMount | undefined,
   briefs: MemoryWithMount[],
   read: MemoryWithMount[]
 ): boolean {
   if (!current) return read.length > 0;
   if (current.level !== level || briefs.some((b) => b.memoryId !== current.memoryId)) return true;
-  // Both sides go through the schema, so they list their keys in the same order.
-  const text = (data: unknown) => JSON.stringify(BriefSchema.safeParse(data).data);
-  return text(current.current.data) !== text(briefData(items));
+  // Both sides go through the schema, so they list their keys in the same order. Counts and
+  // `asOf` say how a version came about, not what it holds.
+  const text = (data: unknown) => {
+    const d = BriefSchema.safeParse(data).data;
+    return JSON.stringify({ items: d?.items, corrections: d?.corrections ?? [] });
+  };
+  return text(current.current.data) !== text(briefData(content));
 }
 
 async function writeBrief(
   ctx: DreamContext,
   namespace: string,
   { level, store }: { level: Level; store?: string },
-  items: Item[],
+  content: Content,
   current: MemoryWithMount | undefined,
-  briefs: MemoryWithMount[],
-  read: MemoryWithMount[]
+  {
+    briefs,
+    read,
+    counts,
+  }: { briefs: MemoryWithMount[]; read: MemoryWithMount[]; counts?: Brief["counts"] }
 ): Promise<void> {
   // Written even with no items once memories were read, so the next dream does not read them again.
   if (!current && !read.length) return;
-  const data = briefData(items);
+  // The owner may have corrected the brief while the Writer was at work.
+  const latest = current && (await ctx.ynm.find(current.memoryId));
+  const late = latest
+    ? correctionsOf([latest]).filter(
+        (c) => !correctionsOf([current]).some((o) => o.at === c.at && o.was === c.was)
+      )
+    : [];
+  const corrections = [...content.corrections, ...late];
+  const items = uncorrected(content.items, late);
+  const data = { ...briefData({ items, corrections }), ...(counts ? { counts } : {}) };
   const fields = {
     content: renderBrief(items),
     summary: `Brief of ${namespace}`.slice(0, 280),
@@ -470,7 +643,7 @@ async function writeBrief(
   let written: string;
   if (current && current.level === level) {
     written = current.memoryId;
-    if (briefChanges(level, items, current, [], read))
+    if (briefChanges(level, { items, corrections }, latest ?? current, [], read))
       await ctx.ynm.supersede({ memoryId: written, ...fields });
   } else {
     // A personal brief goes where the newest personal memory it was made from lives.

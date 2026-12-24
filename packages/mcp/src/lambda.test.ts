@@ -241,7 +241,7 @@ describe("Lambda handler over Function URL events (ADR-009)", () => {
             fetch: viaLambda(handler, { base64 }),
           })
         );
-        expect((await client.listTools()).tools).toHaveLength(11);
+        expect((await client.listTools()).tools).toHaveLength(12);
         const r = data<{ mount: string }>(
           await client.callTool({
             name: "memory_remember",

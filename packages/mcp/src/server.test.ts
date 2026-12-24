@@ -82,7 +82,7 @@ describe("loopback serve uses the local token (ADR-017)", () => {
 });
 
 describe("ynm MCP server over JSON-RPC (ADR-008)", () => {
-  it("lists the eleven tools, three resources and three prompts", async () => {
+  it("lists the twelve tools, three resources and three prompts", async () => {
     const { client, close } = await connected(await createRepo(1));
     const tools = await client.listTools();
     expect(tools.tools.map((t) => t.name).sort()).toEqual([...MCP_TOOLS].sort());
