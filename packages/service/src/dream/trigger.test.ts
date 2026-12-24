@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -210,22 +211,30 @@ describe("a failed run", () => {
 });
 
 describe("who may turn the trigger on", () => {
-  function load(global: object, repo: object) {
+  function load(global: object, repo: object, file = "config.json") {
     const home = mkdtempSync(join(tmpdir(), "ynm-home-"));
     const dir = mkdtempSync(join(tmpdir(), "ynm-repo-"));
     mkdirSync(join(dir, ".ynm"));
     writeFileSync(join(home, "config.json"), JSON.stringify(global));
-    writeFileSync(join(dir, ".ynm", "config.json"), JSON.stringify(repo));
+    writeFileSync(join(dir, ".ynm", file), JSON.stringify(repo));
+    // Force-added, so the file travels with a clone.
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    execFileSync("git", ["add", "-f", join(".ynm", file)], { cwd: dir });
     return loadConfig({ home, repo: dir }, {}).config.dream.brief.trigger.namespaces;
   }
   const on = (ns: string) => ({ dream: { brief: { trigger: { namespaces: [ns] } } } });
 
-  it("ignores a repository's committed config", () => {
-    expect(load({}, on("user/u"))).toEqual([]);
-    expect(load(on("mine"), on("theirs"))).toEqual(["mine"]);
-  });
+  describe.each(["config.json", "config.local.json"])("a tracked .ynm/%s", (file) => {
+    it("neither sets nor removes the trigger", () => {
+      expect(load({}, on("user/u"), file)).toEqual([]);
+      expect(load(on("mine"), on("theirs"), file)).toEqual(["mine"]);
+      expect(load(on("mine"), { dream: { brief: { trigger: { namespaces: [] } } } }, file)).toEqual(
+        ["mine"]
+      );
+    });
 
-  it("keeps the user's trigger when a repository sets other dream settings", () => {
-    expect(load(on("mine"), { dream: { rerank: false } })).toEqual(["mine"]);
+    it("keeps the user's trigger when it sets other dream settings", () => {
+      expect(load(on("mine"), { dream: { rerank: false } }, file)).toEqual(["mine"]);
+    });
   });
 });

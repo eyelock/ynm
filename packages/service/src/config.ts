@@ -230,8 +230,8 @@ function briefTrigger(layer: Record<string, unknown>): unknown {
 
 /**
  * The automatic brief sends memory to a model and nobody asked for that run, so only the user's own
- * config turns it on: what a repository's config says of it is dropped, and a repository's `dream`
- * block, which replaces the user's whole block, does not turn the user's trigger off.
+ * config.json sets it: what a file in a repository's .ynm folder says of it is dropped, and such a
+ * file's `dream` block, which replaces the user's whole block, does not turn the user's trigger off.
  */
 function keepOwnTrigger(merged: Record<string, unknown>, trigger: unknown): void {
   if (trigger === undefined && briefTrigger(merged) === undefined) return;
@@ -259,7 +259,7 @@ export function loadConfig(src: ConfigSources, env: NodeJS.ProcessEnv = process.
     if (layer) {
       // The repository's config is committed and shared: it cannot send a user's personal memory out.
       if (file === paths.repo) dropHostedJudgePersonal(layer);
-      else trigger = briefTrigger(layer) ?? trigger;
+      if (file === paths.global) trigger = briefTrigger(layer);
       merged = { ...merged, ...layer };
       files.push(file);
     }

@@ -19,8 +19,8 @@ ynm reads up to three JSON files and then the environment. Later layers win:
 Layers are merged one top-level key at a time: a key set in a later layer replaces the whole
 value from an earlier one. A `dream` block in `<repo>/.ynm/config.json` therefore replaces the
 `dream` block from `~/.ynm/config.json` rather than merging into it; the one exception is
-`dream.brief.trigger`, which a repository's committed config never sets or removes. Unknown keys
-are an error.
+`dream.brief.trigger`, which only `~/.ynm/config.json` sets: nothing in a repository's `.ynm` folder
+sets or removes it. Unknown keys are an error.
 
 `ynm init` writes `<repo>/.ynm/config.json` with the anchor and excludes the whole of `.ynm/` in
 `.git/info/exclude`, so it stays in your clone; to share it (mounts, redaction settings) with a
@@ -157,7 +157,7 @@ Models and consolidation thresholds, under the `dream` key. See
 | `dream.brief.qualifyTags` | array of string (max 64) | `[]` | A memory with one of these tags can make a rule by itself |
 | `dream.brief.flagAt` | number 0..1 | `0.7` | A check question at or above this leaves the item out |
 | `dream.brief.trigger` | object |  | When a namespace is briefed without being asked |
-| `dream.brief.trigger.namespaces` | array of string (max 256) | `[]` | Namespaces the client Stop hook briefs by itself, each by its exact name; empty turns it off. Ignored in a repository's .ynm/config.json |
+| `dream.brief.trigger.namespaces` | array of string (max 256) | `[]` | Namespaces the client Stop hook briefs by itself, each by its exact name; empty turns it off. Set only in `~/.ynm/config.json` |
 | `dream.brief.trigger.newMemories` | integer >= 1 | `20` | New or changed memories that make a namespace due |
 | `dream.brief.trigger.maxAgeDays` | integer >= 1 | `14` | Days since the last brief after which one new memory makes it due |
 | `dream.occurrenceRetention` | string or null | `P90D` | How long the expire pass keeps memories tagged `occurrence`, as an ISO 8601 duration since their last change; `null` keeps them forever. Occurrences the newest reflection on their subject links to, or a brief item rests on, are always kept |
@@ -199,8 +199,8 @@ brief, for want of a writer for instance, is a failed one: `ynm status` shows it
 namespace is not tried again for an hour. Locks and outcomes are kept in `$YNM_HOME/dream/`.
 
 The trigger sends memory to the configured writer with nobody asking for that run, so only your
-own config turns it on: `~/.ynm/config.json` or `.ynm/config.local.json`. It is ignored in a
-repository's committed `.ynm/config.json`.
+own `~/.ynm/config.json` (`$YNM_HOME/config.json`) sets it. It is ignored in a repository's
+`.ynm/config.json` and `.ynm/config.local.json`.
 
 ## Environment variables
 

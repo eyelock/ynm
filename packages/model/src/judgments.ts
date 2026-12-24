@@ -102,7 +102,7 @@ export const DreamConfigSchema = z
               .array(z.string().min(1).max(256))
               .default([])
               .describe(
-                "Namespaces the client Stop hook briefs by itself, each by its exact name; empty turns it off. Ignored in a repository's .ynm/config.json"
+                "Namespaces the client Stop hook briefs by itself, each by its exact name; empty turns it off. Set only in `~/.ynm/config.json`"
               ),
             newMemories: z
               .number()
