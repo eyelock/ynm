@@ -62,7 +62,7 @@ After merging, three keys get runtime defaults when still unset:
 | `context.size` | string |  | Context block size: small, medium or large; overridden by --size and AGENT_MEMORY_SIZE |
 | `context.tags` | array of object | `[]` | Tags listed first, in this order |
 | `context.tags[].tag` | string |  | A tag whose newest memories go in after the pinned ones |
-| `context.tags[].limit` | integer >= 1 |  | How many of them to show |
+| `context.tags[].limit` | integer >= 1 or `"since-start"` |  | How many of them to show, or "since-start" for all written since this namespace's last session start on this machine |
 <!-- /gen:config-keys -->
 
 `anchor` is a full commit id (40 hex characters, or 64 for SHA-256 repositories).

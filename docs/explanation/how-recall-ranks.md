@@ -65,7 +65,9 @@ superseding or annotating a memory makes it recent again.
 A pinned memory gets the pinned part of the score, which nudges it up in recall. Its real effect
 is on the context block: `memory_context` takes the pinned memories first, then, in a block with
 a size or named namespaces, the newest memories with the tags config lists, then fills the rest
-of its budget with the best-ranked ones. A line that does not fit is passed over for the
+of its budget with the best-ranked ones. With named namespaces, each one's brief is printed too:
+the shared ones (all but the first named) before the tagged memories, the first named one's after,
+and a namespace with a brief item standing lists no other memories by rank. A line that does not fit is passed over for the
 next that does, and a memory whose `validTo` has passed is never in the block. That is the always-in-context tier, for the few
 things an agent should never start without. A memory tagged `occurrence`, one event in a series,
 is left out of the block even when pinned; recall still finds it. Pin sparingly; everything pinned spends budget in
