@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Times ynm commands, hooks and the stdio MCP server against throwaway stores
 // (docs/reference/performance.md). Everything is written under one temporary folder: HOME,
-// YNM_HOME, YNR_SPOOL, XDG_STATE_HOME and TMPDIR all point into it, and the only remote is a bare
-// repository in it, so nothing reaches the network or your own memory.
+// YNM_HOME, XDG_STATE_HOME and TMPDIR all point into it, as does YNR_SPOOL in the telemetry runs
+// that set it, and the only remote is a bare repository in it, so nothing reaches the network or
+// your own memory.
 //
 //   make build
 //   node scripts/perf.mjs --bin release=/path/to/ynm --bin develop=/path/to/other/ynm
@@ -229,7 +230,16 @@ const cases = [
   },
   { name: "hook stop", args: () => ["hook", "stop"], input: hook("Stop") },
 ];
-const telemetryCases = ["version", "status", "recall", "remember", "hook session-start", "serve"];
+const telemetryCases = [
+  "version",
+  "status",
+  "recall",
+  "remember",
+  "sync, nothing to send",
+  "sync, one new memory",
+  "hook session-start",
+  "serve",
+];
 const wanted = (name) => !opts.only || name.includes(opts.only);
 
 const median = (xs) => {
@@ -248,7 +258,7 @@ function once(b, c, extra) {
   const cwd = join(dir, "project");
   const env = envFor(dir, extra);
   c.before?.(dir);
-  if (c.beforeRun) run(b.path, c.beforeRun(), { cwd, env });
+  if (c.beforeRun) run(b.path, c.beforeRun(), { cwd, env: envFor(dir) });
   return run(b.path, c.args(), { cwd, env, input: c.input });
 }
 
@@ -305,6 +315,7 @@ for (const name of telemetryCases.filter(wanted)) {
     const spool = join(dir, "spool");
     const settings = { off: {}, spool: { OTEL_SDK_DISABLED: undefined, YNR_SPOOL: spool } };
     const times = { off: [], spool: [] };
+    if (c?.prepare) once(b, { args: () => [c.prepare] });
     for (let i = 0; i <= RUNS; i++)
       for (const [k, extra] of Object.entries(settings))
         times[k].push(

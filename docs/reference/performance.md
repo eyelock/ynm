@@ -7,8 +7,9 @@ compared with this one ([ynm #258](https://github.com/eyelock/ynm/issues/258)).
 
 [`scripts/perf.mjs`](https://github.com/eyelock/ynm/blob/develop/scripts/perf.mjs) builds
 throwaway stores in a temporary folder and times commands against a copy of them for each binary.
-`HOME`, `YNM_HOME`, `YNR_SPOOL`, `XDG_STATE_HOME` and `TMPDIR` all point into that folder, and the
-only remote is a bare repository in it, so nothing reaches the network or a real store.
+`HOME`, `YNM_HOME`, `XDG_STATE_HOME` and `TMPDIR` all point into that folder, as does `YNR_SPOOL`
+in the telemetry runs that set it, and the only remote is a bare repository in it, so nothing
+reaches the network or a real store.
 
 ```bash
 make build
@@ -88,10 +89,16 @@ Time with telemetry off (`OTEL_SDK_DISABLED=true`) and writing to a spool (`YNR_
 | `ynm status` | 232 / 250 ms | 234 / 252 ms | 3.6 kB |
 | `ynm recall` | 226 / 247 ms | 226 / 246 ms | 3.6 kB |
 | `ynm remember` | 307 / 325 ms | 309 / 329 ms | 5.5 kB |
+| `ynm sync`, nothing to send | 485 / 505 ms | 492 / 507 ms | 7.1 kB |
+| `ynm sync`, one new memory | 1438 / 1470 ms | 1441 / 1468 ms | 7.4 kB |
 | `ynm hook session-start` | 199 / 198 ms | 211 / 211 ms | nothing |
 | `ynm serve`, until it exits | 238 / 256 ms | 234 / 251 ms | 4.1 kB |
 
-Writing to the spool adds about 20 ms to a command. Hooks send no telemetry.
+Writing to the spool adds 15 to 32 ms to a command that sends telemetry. Hooks send none.
+
+The `sync` rows are from a later pass of their own (`--only sync --runs 15`, load average 5 to 6),
+so their times with telemetry off are lower than those under [Commands](#commands). Compare them
+with each other, not across the tables.
 
 ## Where the time goes
 
