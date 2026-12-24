@@ -110,6 +110,21 @@ export function runIndexConformance(name: string, create: () => Promise<MemoryIn
       await ix.close();
     });
 
+    it("matches a namespace and its children when the name holds LIKE wildcards or a backslash", async () => {
+      const ix = await create();
+      for (const ns of ["org/my_proj", "org/100%", "org/a\\b"]) {
+        const own = doc({ namespace: ns });
+        const child = doc({ namespace: `${ns}/sub` });
+        // A sibling that would match if `_`, `%` or `\\` were read as anything but itself.
+        const sibling = doc({ namespace: `${ns.replace(/[_%\\]/, "x")}/sub` });
+        await ix.upsert([own, child, sibling]);
+        const hits = await ix.search({ namespace: ns, limit: 10 });
+        expect(hits.map((h) => h.memoryId).sort(), ns).toEqual(
+          [own.memoryId, child.memoryId].sort()
+        );
+      }
+    });
+
     it("leaves out memories that ended at or before validAt, whatever the offset", async () => {
       const ix = await create();
       const ends = (validTo: string | null | undefined) =>
