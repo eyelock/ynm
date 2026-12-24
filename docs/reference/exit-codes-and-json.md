@@ -148,7 +148,8 @@ is worked out when the command runs, not stored.
 | `rank` | ranked high enough |
 
 A brief is in `reasons` but not in `included`, because its items are printed as lines, not as a
-memory. A hosted store too old to send `reasons` has its memories in `included` only.
+memory. The line that says what changed in a brief is not one of its items, so a block that prints
+only that line does not list the brief. A hosted store too old to send `reasons` has its memories in `included` only.
 
 With named namespaces the block is compared with what each one's last session start on this machine
 saw, exactly as `ynm hook session-start` would print it now, and nothing is recorded. So with the

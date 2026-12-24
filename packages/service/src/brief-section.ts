@@ -28,16 +28,24 @@ export function briefSections(
   writtenAt: Map<string, string>;
   /** The hashes of each namespace's standing items. */
   hashes: Map<string, string[]>;
+  /** The brief each item's entry comes from; the line about what changed comes from none. */
+  sources: Map<string, IndexedMemory>;
 } {
   const sections: BriefSection[] = [];
   const writtenAt = new Map<string, string>();
   const hashes = new Map<string, string[]>();
+  const sources = new Map<string, IndexedMemory>();
   for (const namespace of namespaces) {
     const mine = briefs.filter((b) => b.namespace === namespace);
     for (const b of mine)
       if (b.updatedAt > (writtenAt.get(namespace) ?? "")) writtenAt.set(namespace, b.updatedAt);
     const items = mine
-      .flatMap((b) => BriefSchema.safeParse(b.state?.current.data).data?.items ?? [])
+      .flatMap((from) =>
+        (BriefSchema.safeParse(from.state?.current.data).data?.items ?? []).map((i) => ({
+          ...i,
+          from,
+        }))
+      )
       .filter((i) => !i.validTo || Date.parse(i.validTo) > Date.parse(now))
       .sort((a, b) => a.rank - b.rank);
     const current = new Set(items.map((i) => hash(i.text)));
@@ -55,7 +63,9 @@ export function briefSections(
     });
     const entries: Packable[] = items.map((i, n) => {
       const isNew = before && !before.has(hash(i.text)) ? "new, " : "";
-      return entry(String(n), `- (${isNew}${i.kind}) ${i.text.replace(/\s*[\r\n]+\s*/g, " ")}`);
+      const e = entry(String(n), `- (${isNew}${i.kind}) ${i.text.replace(/\s*[\r\n]+\s*/g, " ")}`);
+      sources.set(e.memoryId, i.from);
+      return e;
     });
     if (added || removed) {
       const line = `- Brief of ${namespace} since the last start here: ${added} new, ${removed} removed.`;
@@ -64,5 +74,5 @@ export function briefSections(
     }
     if (entries.length || mine.length) sections.push({ namespace, entries });
   }
-  return { sections, writtenAt, hashes };
+  return { sections, writtenAt, hashes, sources };
 }

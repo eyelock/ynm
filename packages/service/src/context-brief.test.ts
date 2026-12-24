@@ -9,11 +9,16 @@ import { IndexManager } from "./indexing.js";
 import { readLastStarts } from "./last-start.js";
 import { Ynm, type YnmOptions } from "./ynm.js";
 
-function store(contextTags: ContextTag[] = [], lastStarts?: YnmOptions["lastStarts"]) {
+function store(
+  contextTags: ContextTag[] = [],
+  lastStarts?: YnmOptions["lastStarts"],
+  more: YnmOptions["mounts"] = []
+) {
   let t = Date.parse("2026-09-29T00:00:00.000Z");
   return new Ynm({
     mounts: [
       { id: "personal", level: "personal", location: "mem", log: new MemoryLog("p", "personal") },
+      ...more,
     ],
     actor: "t",
     userId: "u",
@@ -242,6 +247,65 @@ describe("why each memory is in the block", () => {
       expect(lines(block.markdown)).toHaveLength(block.included.length + 4);
     }
   );
+
+  it("does not list a brief none of whose items is printed", async () => {
+    const ynm = store([], (names) => readLastStarts(home, names));
+    const soon = "2026-09-29T00:30:00.000Z";
+    await writeBrief(ynm, "user/u", [
+      { text: "first", validTo: soon },
+      { text: "second", validTo: soon },
+    ]);
+    await sessionStartHook(ynm, {}, ["user/u"], "large", home);
+    // Past the items' end: only the line that says what changed is printed.
+    // The store's clock gains a minute each time it is read.
+    for (let i = 0; i < 30; i++) await say(ynm, `tick ${i}`, { namespace: "other" });
+    const block = await ynm.context({ namespace: ["user/u"] });
+    expect(lines(block.markdown)).toEqual([
+      "Brief of user/u since the last start here: 0 new, 2 removed.",
+    ]);
+    expect(block.reasons).toEqual([]);
+  });
+
+  it("lists only the store's brief whose item is printed", async () => {
+    const ynm = store([], undefined, [
+      {
+        id: "team",
+        level: "distributed",
+        location: "mem2",
+        log: new MemoryLog("t", "distributed"),
+      },
+    ]);
+    await writeBrief(ynm, "user/u", ["standing"]);
+    const text = "ended";
+    const ended = await ynm.remember({
+      type: "reflective",
+      level: "distributed",
+      namespace: "user/u",
+      subject: briefSubject("user/u"),
+      content: text,
+      data: {
+        items: [
+          {
+            kind: "fact",
+            text,
+            sources: ["01M0000000000000000000BBBB"],
+            rank: 1,
+            validTo: "2026-09-01T00:00:00.000Z",
+          },
+        ],
+      },
+      dataSchema: BRIEF_DATA_SCHEMA,
+    });
+    const briefs = (await ynm.list({ namespace: "user/u" })).filter(
+      (m) => m.subject === briefSubject("user/u")
+    );
+    expect(briefs).toHaveLength(2);
+    const block = await ynm.context({ namespace: ["user/u"] });
+    expect(lines(block.markdown)).toEqual(["standing"]);
+    const standing = briefs.find((m) => m.memoryId !== ended.memoryId);
+    expect(standing?.memoryId).toBeDefined();
+    expect(block.reasons).toEqual([{ id: standing?.memoryId, reason: "brief" }]);
+  });
 
   it("ranks all but the pinned where there is no brief", async () => {
     const ynm = store();

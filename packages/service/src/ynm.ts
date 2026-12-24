@@ -804,26 +804,19 @@ export class Ynm {
           }
         : local;
     // Brief lines are not memories: they are kept out of `included`, and counted on their own.
-    const printed = first.filter((m) => m.line !== undefined);
-    const lines = printed.map((m) => m.memoryId);
-    // A line stands for the briefs of its namespace.
-    const briefsOf = new Map(
-      printed.map((m) => [
-        m.memoryId,
-        [...briefMemories.values()].filter((b) => b.namespace === m.namespace),
-      ])
-    );
+    const lines = first.filter((m) => m.line !== undefined).map((m) => m.memoryId);
+    const isLine = new Set(lines);
     // A remote says why for its own memories; one too old to say leaves them out of `reasons`.
     const told = new Map(remote.flatMap((b) => b.reasons ?? []).map((r) => [r.id, r]));
     const away = new Set(remote.flatMap((b) => b.included));
     const reasons = (included: string[]) => {
       const out = new Map<string, Included>();
       for (const id of included) {
-        const briefs = briefsOf.get(id);
         const theirs = told.get(id);
-        if (briefs)
-          for (const b of briefs) out.set(b.memoryId, { id: b.memoryId, reason: "brief" });
-        else if (theirs) out.set(id, theirs);
+        if (isLine.has(id)) {
+          const brief = briefs.sources.get(id)?.memoryId;
+          if (brief) out.set(brief, { id: brief, reason: "brief" });
+        } else if (theirs) out.set(id, theirs);
         else if (!away.has(id)) out.set(id, { id, ...(why.get(id) ?? { reason: "rank" }) });
       }
       return [...out.values()];
@@ -831,7 +824,7 @@ export class Ynm {
     const done = (block: ContextBlock) => ({
       block: {
         ...block,
-        included: block.included.filter((id) => !briefsOf.has(id)),
+        included: block.included.filter((id) => !isLine.has(id)),
         reasons: reasons(block.included),
       },
       seen,
