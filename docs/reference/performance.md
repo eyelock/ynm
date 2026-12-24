@@ -104,7 +104,7 @@ with each other, not across the tables.
 
 Two cases are slow.
 
-- **Start-up of the released binary.** Node alone, as a single executable, starts in 27 ms;
+- **Start-up of the released binary** ([ynm #277](https://github.com/eyelock/ynm/issues/277)). Node alone, as a single executable, starts in 27 ms;
   `ynm --version` takes 131 ms and a prompt hook, which has nothing to do, 122 ms (separate passes
   of 15 runs each, as are the other figures in this item). From a
   checkout (`packages/cli/bin/run.js`), where the hook loads only its own modules, the same hook
@@ -115,7 +115,7 @@ Two cases are slow.
   whole release bundle run the same way. Separately, the binary is built with `useCodeCache`
   off; turning it on takes `--version` from 131 to 106 ms and the prompt hook from 122 to 97 ms.
   Every command and the MCP server pay this start-up.
-- **`sync` with something to send.** After a push, `sync` records what the remote holds with one
+- **`sync` with something to send** ([ynm #278](https://github.com/eyelock/ynm/issues/278)). After a push, `sync` records what the remote holds with one
   `git update-ref` process for every ref it named, changed or not: 96 processes for 96 shards,
   about 10 ms each, in a sync that sends one memory. The cost grows with the number of shards.
   With nothing to send, the sync takes 27 `git` processes, 14 of them `for-each-ref` at about
