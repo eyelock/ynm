@@ -29,20 +29,26 @@ export function briefSections(
   writtenAt: Map<string, string>;
   /** The hashes of each namespace's standing items. */
   hashes: Map<string, string[]>;
+  /** The brief each item's entry comes from; the line about what changed comes from none. */
+  sources: Map<string, IndexedMemory>;
 } {
   const sections: BriefSection[] = [];
   const writtenAt = new Map<string, string>();
   const hashes = new Map<string, string[]>();
+  const sources = new Map<string, IndexedMemory>();
   for (const namespace of namespaces) {
     const mine = briefs.filter((b) => b.namespace === namespace);
-    const data = mine.map((b) => BriefSchema.safeParse(b.state?.current.data).data);
+    const read = mine.map((from) => ({
+      from,
+      brief: BriefSchema.safeParse(from.state?.current.data).data,
+    }));
     // A correction changes a brief without reading anything, so it does not move this on.
-    for (const [n, b] of mine.entries()) {
-      const at = data[n]?.asOf ?? b.updatedAt;
+    for (const { from, brief } of read) {
+      const at = brief?.asOf ?? from.updatedAt;
       if (at > (writtenAt.get(namespace) ?? "")) writtenAt.set(namespace, at);
     }
-    const items = data
-      .flatMap((d) => d?.items ?? [])
+    const items = read
+      .flatMap(({ from, brief }) => (brief?.items ?? []).map((i) => ({ ...i, from })))
       .filter((i) => !i.validTo || Date.parse(i.validTo) > Date.parse(now))
       .sort((a, b) => a.rank - b.rank);
     const current = new Set(items.map((i) => briefItemId(i.text)));
@@ -60,7 +66,9 @@ export function briefSections(
     });
     const entries: Packable[] = items.map((i, n) => {
       const isNew = before && !before.has(briefItemId(i.text)) ? "new, " : "";
-      return entry(String(n), `- (${isNew}${i.kind}) ${i.text.replace(/\s*[\r\n]+\s*/g, " ")}`);
+      const e = entry(String(n), `- (${isNew}${i.kind}) ${i.text.replace(/\s*[\r\n]+\s*/g, " ")}`);
+      sources.set(e.memoryId, i.from);
+      return e;
     });
     if (added || removed) {
       const line = `- Brief of ${namespace} since the last start here: ${added} new, ${removed} removed.`;
@@ -69,5 +77,5 @@ export function briefSections(
     }
     if (entries.length || mine.length) sections.push({ namespace, entries });
   }
-  return { sections, writtenAt, hashes };
+  return { sections, writtenAt, hashes, sources };
 }
