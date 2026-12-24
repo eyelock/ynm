@@ -121,7 +121,7 @@ async function answer(event: string, input: HookInput, flags: HookFlags): Promis
       env: process.env[CONTEXT_SIZE_ENV],
       config: loaded.config.context.size,
     });
-    return sessionStartHook(ynm, input, flags.namespace, size);
+    return sessionStartHook(ynm, input, flags.namespace, size, loaded.home);
   }
   const out = await stopHook(ynm, input);
   if (worktree.isGitRepo)

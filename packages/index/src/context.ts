@@ -2,6 +2,9 @@ import { OCCURRENCE_TAG, summarize } from "@ynm/model";
 import { estimateTokens } from "./tokens.js";
 import type { IndexedMemory, Ranked } from "./types.js";
 
+/** An entry of a block: a memory, or a line already written (a brief's item) that stands as it is. */
+export type Packable = IndexedMemory & { line?: string };
+
 export interface ContextBlock {
   markdown: string;
   included: string[];
@@ -59,7 +62,8 @@ function fullText(m: IndexedMemory): string[] {
  * One item of a block. Lines after the first are indented under it, so none of them can be read as
  * an item or a heading of the block.
  */
-function item(m: IndexedMemory, full: boolean): string {
+function item(m: Packable, full: boolean): string {
+  if (m.line !== undefined) return m.line;
   const tags = m.tags.length ? ` [${m.tags.join(", ")}]` : "";
   const [first = "", ...rest] = full ? fullText(m) : [m.summary || m.content.split("\n")[0] || ""];
   const head = `- (${m.type}${m.pinned ? ", pinned" : ""}) ${first}${tags}`;
@@ -78,7 +82,7 @@ function item(m: IndexedMemory, full: boolean): string {
  * its own words.
  */
 export function buildContext(
-  pinned: IndexedMemory[],
+  pinned: Packable[],
   ranked: Ranked[],
   byId: Map<string, IndexedMemory>,
   budgetTokens: number,
@@ -92,7 +96,7 @@ export function buildContext(
   const lines: string[] = [];
   const included: string[] = [];
   let truncated = false;
-  const push = (m: IndexedMemory): void => {
+  const push = (m: Packable): void => {
     if (m.tags.includes(OCCURRENCE_TAG)) return;
     const l = item(m, !!opts.full);
     // A character budget counts the newline too; the token estimate never has.

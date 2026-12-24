@@ -83,7 +83,19 @@ a size (`small` 3,000, `medium` 6,000 or `large` 10,000 characters; named namesp
 `large` unless a token budget is given) is filled in a fixed order: pinned memories, then the newest
 memories with each tag `context.tags` lists, then the rest. Each item is the whole content, or the
 summary its writer gave; one that does not fit is left out, and the last line says how many were and
-names `ynm recall`. A hosted store's section is asked for by token budget, one namespace a call, so
+names `ynm recall`.
+
+With named namespaces, the first is the reader's own and the rest are shared, and each one's brief
+(ADR-006) is printed item by item, in this order: pinned memories; the shared namespaces' briefs;
+each listed tag's newest; the reader's own brief by rank; then end-dated memories written since that
+namespace's brief (pinned ones are already at the top). The other memories of a namespace with a
+brief are not listed, and count as left out; a namespace with no brief has its memories listed by
+rank, after all of these. A brief item past its end date is not printed. A tag whose `limit` is
+`since-start` lists all written since the namespace's last session start on this machine, and the
+last line counts those that did not fit. The session-start hook keeps, under `starts/` in ynm's
+home, the time of each namespace's last start and a hash of each brief item (never its text), marks
+items new since then, and says how many were added and removed. `ynm context` and `memory_context`
+keep and compare nothing. No model is called and nothing is ranked beyond what recall already does. A hosted store's section is asked for by token budget, one namespace a call, so
 it has one line per memory and is not ordered by tag.
 
 ## Alternatives considered
@@ -108,6 +120,9 @@ it has one line per memory and is not ordered by tag.
 
 ## History
 
+- 2026-12-24: a block with named namespaces prints each one's brief in a fixed order, the
+  session-start hook says what changed in it since the last start on this machine, and a
+  `context.tags` limit may be `since-start`.
 - 2026-12-23: the context block has three sizes in characters, chosen by `--size`, else
   `AGENT_MEMORY_SIZE`, else `context.size`, else `large` when namespaces are named. A block with a
   size or named namespaces has a fixed order (pinned, each `context.tags` tag's newest, the rest),
