@@ -50,7 +50,7 @@ describe("ynm hook", () => {
 
   it("context --json lists the hook's memories for the same namespaces and size, with why", () => {
     const dir = mkdtempSync(join(tmpdir(), "ynm-hook-why-"));
-    const args = ["--namespace", "project/why", "--size", "small"];
+    const args = ["--namespace", "project/why", "--memory", "small"];
     expect(
       ynm(
         dir,
@@ -117,19 +117,28 @@ describe("ynm hook", () => {
     writeFileSync(join(dir, ".ynm", "config.local.json"), '{"context":{"size":"small"}}');
     near(block({}).length, 3000);
     near(block({ AGENT_MEMORY_SIZE: "medium" }).length, 6000);
-    near(block({ AGENT_MEMORY_SIZE: "medium" }, "--size", "small").length, 3000);
-    near(block({ AGENT_MEMORY_SIZE: "medium" }, "--size=large").length, 10_000);
-    const bad = block({ AGENT_MEMORY_SIZE: "medium" }, "--size", "huge");
+    near(block({ AGENT_MEMORY_SIZE: "medium" }, "--memory", "small").length, 3000);
+    near(block({ AGENT_MEMORY_SIZE: "medium" }, "--memory=large").length, 10_000);
+    const bad = block({ AGENT_MEMORY_SIZE: "medium" }, "--memory", "huge");
     near(bad.length, 6000);
-    expect(bad.stderr).toContain('--size "huge"');
+    expect(bad.stderr).toContain('--memory "huge"');
 
     const context = ynmWith(dir, { env: { AGENT_MEMORY_SIZE: "medium" } }, "context", ...ns);
     near(context.stdout.trimEnd().length + 1, 6000);
-    near(ynm(dir, "context", ...ns, "--size", "large").stdout.trimEnd().length + 1, 10_000);
+    near(ynm(dir, "context", ...ns, "--memory", "large").stdout.trimEnd().length + 1, 10_000);
     // An explicit token budget stands against a size from config or the environment.
     const tokens = ynm(dir, "context", ...ns, "--budget-tokens", "200");
     expect(tokens.stdout.length).toBeLessThanOrEqual(801);
-    expect(ynm(dir, "context", "--size", "small", "--budget-tokens", "200").status).toBe(2);
+    expect(ynm(dir, "context", "--memory", "small", "--budget-tokens", "200").status).toBe(2);
+
+    // The old name is not a flag: context refuses it, and a hook answers nothing without failing.
+    expect(ynm(dir, "context", "--size", "small").status).not.toBe(0);
+    for (const args of [["--size", "small"], ["--size=small"]]) {
+      const old = ynmWith(dir, { input }, "hook", "session-start", ...ns, ...args);
+      expect(old.status).toBe(0);
+      expect(old.stdout).toBe("{}\n");
+      expect(old.stderr).toContain("--size");
+    }
   });
 
   it("session-start and context take --namespace more than once", () => {

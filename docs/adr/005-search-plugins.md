@@ -129,7 +129,7 @@ ended items included.
 - 2026-12-24: a block with named namespaces prints each one's brief in a fixed order, the
   session-start hook says what changed in it since the last start on this machine, and a
   `context.tags` limit may be `since-start`.
-- 2026-12-23: the context block has three sizes in characters, chosen by `--size`, else
+- 2026-12-23: the context block has three sizes in characters, chosen by `--memory`, else
   `AGENT_MEMORY_SIZE`, else `context.size`, else `large` when namespaces are named. A block with a
   size or named namespaces has a fixed order (pinned, each `context.tags` tag's newest, the rest),
   prints each item in full, and ends by saying how many memories were left out.
