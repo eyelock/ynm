@@ -1,6 +1,6 @@
 ---
-"@ynm/service": minor
-"@ynm/cli": minor
+"@ynm/service": patch
+"@ynm/cli": patch
 ---
 
 The `ynm-memory` skill and ynh harness are renamed `ynm-agent`, and the skill moves to
