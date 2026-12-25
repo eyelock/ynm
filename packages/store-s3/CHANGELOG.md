@@ -1,5 +1,13 @@
 # @ynm/store-s3
 
+## 0.3.10
+
+### Patch Changes
+
+- Updated dependencies [`eed2b9c`, `1afb5c6`, `325518d`]:
+  - @ynm/model@0.3.3
+  - @ynm/store@0.4.9
+
 ## 0.3.9
 
 ### Patch Changes
