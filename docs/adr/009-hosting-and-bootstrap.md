@@ -55,7 +55,7 @@ repo and optionally serves it over git:// with `YNM_GIT_DAEMON=1`) and a compose
 the container). The release workflow publishes the image to ghcr.io.
 
 **`ynm init`** (project): detect repo and worktree; create a root commit if none; write
-`.ynm/config.json` (anchor, mounts, index, redaction, dream thresholds); add
+`.ynm/config.json` (anchor, index, extra redaction patterns, dream thresholds); add
 `remote.<r>.fetch +refs/notes/ynm/shared/*:refs/notes/ynm-remote/<r>/shared/*` and
 `remote.<r>.push refs/notes/ynm/shared/*` (prepending `HEAD` to the push refspecs when none
 exist, because an explicit push refspec otherwise replaces git's default and plain `git push`

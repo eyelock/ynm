@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { claudeCliCwd, resolveModels } from "@ynm/models";
 import { addRedaction, traceEnv } from "@ynm/telemetry";
+import { isCommitted } from "./committed.js";
 import { DEFAULT_REDACTION, loadConfig, loadEnvFile, ynmHome } from "./config.js";
 import { defaultIndexLocator, IndexManager } from "./indexing.js";
 import { readLastStarts } from "./last-start.js";
@@ -23,8 +25,10 @@ export async function openYnm(opts: OpenOptions = {}) {
   const env = opts.env ?? process.env;
   const worktree = await detectWorktree(cwd);
   // Secrets: ~/.ynm/env first, then a gitignored .env at the repo root; never overriding set values.
+  // A committed .env is not the user's: its variables could choose where memory is sent.
   loadEnvFile(ynmHome(env), env);
-  if (worktree.isGitRepo) loadEnvFile(worktree.mainRepoPath, env, ".env");
+  if (worktree.isGitRepo && !isCommitted(join(worktree.mainRepoPath, ".env")))
+    loadEnvFile(worktree.mainRepoPath, env, ".env");
   const loaded = loadConfig(
     {
       home: ynmHome(env),

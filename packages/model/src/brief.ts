@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { IsoDateTimeSchema, type MemoryType, UlidSchema } from "./record.js";
+import { IsoDateTimeSchema, MAX_NAMESPACE_LENGTH, type MemoryType, UlidSchema } from "./record.js";
 
 /** The name a brief's `data` carries in `dataSchema`. */
 export const BRIEF_DATA_SCHEMA = "ynm.brief/v1";
@@ -58,7 +58,11 @@ export const BriefCorrectInputSchema = z
     action: z
       .enum(["list", "remove", "rewrite"])
       .describe("list the items with their sources, or remove or rewrite one"),
-    namespace: z.string().min(1).describe("The namespace whose brief it is"),
+    namespace: z
+      .string()
+      .min(1)
+      .max(MAX_NAMESPACE_LENGTH)
+      .describe("The namespace whose brief it is"),
     item: z.string().optional().describe("Item id from list (remove and rewrite)"),
     text: z.string().trim().min(1).max(500).optional().describe("The item's new text (rewrite)"),
     reason: z.string().trim().min(1).max(500).optional().describe("Why (remove and rewrite)"),

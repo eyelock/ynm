@@ -152,6 +152,7 @@ export async function main(argv: readonly string[]): Promise<void> {
     redaction: DEFAULT_REDACTION,
     bridgeConsole: true,
     recheck: true,
+    server: true,
     exportTimeoutMs: args.mode === "stdio" ? 2000 : undefined,
   });
   const opts = { cwd: args.cwd, noPersonal: args.noPersonal };

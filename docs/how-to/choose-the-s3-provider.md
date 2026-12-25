@@ -28,8 +28,8 @@ that asks for it fails with `this build of ynm does not include the s3 provider`
 
 ## Turn it on
 
-Add a mount to the `config.json` the server reads: the served repository's `.ynm/config.json`,
-or `~/.ynm/config.json`.
+Add a mount to `~/.ynm/config.json`, or to an untracked `.ynm/config.local.json` in the served
+repository.
 
 ```json
 {

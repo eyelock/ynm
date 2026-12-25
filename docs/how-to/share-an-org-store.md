@@ -19,8 +19,9 @@ which is the anchor every mount of this store must use. Keep it.
 
 ## Mount it
 
-Add the store to `mounts` in `.ynm/config.json` of each project that should see it (or once, in
-`~/.ynm/config.json` for every project on your machine):
+Add the store to `mounts` in `~/.ynm/config.json`, for every project on your machine, or in a
+project's untracked `.ynm/config.local.json`. Mounts in a
+[committed file](../reference/configuration.md#committed-files) are ignored:
 
 ```json
 {

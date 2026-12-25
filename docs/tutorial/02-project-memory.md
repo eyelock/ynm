@@ -91,7 +91,7 @@ git status --short
 
 Expected: no output.
 
-If your team wants to share settings, such as mounts or redaction rules, in `.ynm/config.json`,
+If your team wants to share settings, such as extra redaction patterns, in `.ynm/config.json`,
 add the file on purpose with `git add -f .ynm/config.json`; ynm reads a committed one. If init
 finds a client file that git already tracks, it leaves the file alone and prints a `left` line
 saying so.

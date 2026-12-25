@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,13 +8,14 @@ import { ExportResultCode } from "@opentelemetry/core";
 import { InMemoryLogRecordExporter } from "@opentelemetry/sdk-logs";
 import { AggregationTemporality, InMemoryMetricExporter } from "@opentelemetry/sdk-metrics";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
 import { compilePatterns, logBody, REDACTED, redactText } from "./redact.js";
 import {
   ATTR_YNM_OUTCOME,
   EVENT_YNM_TOOL_STARTED,
   METRIC_YNM_TOOL_CALL_DURATION,
 } from "./registry.gen.js";
+import { FULL_METRICS_MS } from "./spool-metrics.js";
 import {
   addRedaction,
   beginSpan,
@@ -365,7 +366,7 @@ describe("the ynr spool", () => {
     ).toEqual({ kind: "off" });
   });
 
-  it("writes spans, events and metrics as OTLP JSON lines, joining TRACEPARENT", async () => {
+  it("writes a command's spans and events, and no metrics, joining TRACEPARENT", async () => {
     const dir = join(scratch(), "local");
     const env = { YNR_SPOOL: dir, TRACEPARENT: traceparent };
     expect(await startTelemetry({ version: "1", env })).toBe(true);
@@ -382,13 +383,7 @@ describe("the ynr spool", () => {
       expect.objectContaining({ name: "ynm remember", traceId: TRACE, parentSpanId: PARENT }),
     ]);
     expect(spooled.events).toContain("ynm.command.started");
-    expect(spooled.metrics).toEqual(
-      expect.arrayContaining([
-        "ynm.telemetry.export.failures",
-        "ynm.telemetry.spool.dropped",
-        "ynm.telemetry.spool.errors",
-      ])
-    );
+    expect(spooled.metrics).toEqual([]);
   });
 
   it("never fails or blocks when the spool cannot be written", async () => {
@@ -405,6 +400,59 @@ describe("the ynr spool", () => {
     await shutdownTelemetry();
     expect(Date.now() - began).toBeLessThan(5000);
     expect(telemetryEnabled()).toBe(false);
+  });
+});
+
+describe("metrics written to the spool", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const call = () =>
+    withSpan("work", { metric: METRIC_YNM_TOOL_CALL_DURATION }, async () => undefined);
+
+  it("a command writes a failure counter that is not zero, and nothing else", async () => {
+    const block = join(scratch(), "blocked");
+    writeFileSync(block, "");
+    const dir = join(block, "local");
+    expect(await startTelemetry({ version: "1", env: { YNR_SPOOL: dir } })).toBe(true);
+    await call();
+    await flushTelemetry(5000); // nothing can be written yet, which the writer counts
+    rmSync(block);
+    await shutdownTelemetry(5000);
+    const names = [...new Set(readSpool(dir).metrics)].sort();
+    expect(names).toEqual(["ynm.telemetry.spool.dropped", "ynm.telemetry.spool.errors"]);
+  });
+
+  it("an idle server writes nothing between its 12-hour writes of the full set", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const dir = join(scratch(), "local");
+    await startTelemetry({ version: "1", env: { YNR_SPOOL: dir }, server: true });
+    const written = async () => {
+      await flushTelemetry(5000);
+      return readSpool(dir).metrics;
+    };
+    expect(await written()).toEqual([]);
+
+    await call();
+    const first = await written();
+    expect(first).toEqual(["ynm.tool.call.duration"]); // the failure counters are zero
+    expect(await written()).toEqual(first);
+    expect(await written()).toEqual(first);
+    await call();
+    expect(await written()).toEqual([...first, ...first]);
+
+    vi.setSystemTime(Date.now() + FULL_METRICS_MS);
+    const full = (await written()).slice(2);
+    expect(full.sort()).toEqual([
+      "ynm.telemetry.export.failures",
+      "ynm.telemetry.spool.dropped",
+      "ynm.telemetry.spool.errors",
+      "ynm.tool.call.duration",
+    ]);
+    expect((await written()).length).toBe(6);
+    vi.setSystemTime(Date.now() + FULL_METRICS_MS);
+    expect((await written()).length).toBe(10);
   });
 });
 

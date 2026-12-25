@@ -291,6 +291,7 @@ async function candidatePairs(
       type: [m.type],
       namespace: ctx.namespace,
       mount: m.mount,
+      level: [m.level], // the query is the memory's own text: a personal one asks no hosted store
       rerank: false, // candidates come from the index only; the judge sees pairs, not queries
       // No more neighbours than one run can judge, so a memory can always be finished.
       limit: Math.min(ctx.config.candidatesPerMemory, ctx.maxPairs) + 1,

@@ -176,14 +176,15 @@ describe("a remote mount: a hosted ynm over MCP (ADR-004, ADR-017)", () => {
     });
     const edited = await y.supersede({
       memoryId: shared.memoryId,
+      mount: "team",
       content: "The staging URL is stage.example.com",
     });
     expect(edited.mount).toBe("team");
     const server = await hosted.getYnm();
     expect((await server.find(shared.memoryId))?.current.content).toMatch(/stage\.example/);
-    await expect(y.forget({ memoryId: "01M40000000000000000000000" })).rejects.toThrow(
-      /unknown memory/
-    );
+    await expect(
+      y.forget({ memoryId: "01M40000000000000000000000", mount: "team" })
+    ).rejects.toThrow(/unknown memory/);
 
     const personal = await y.remember({
       type: "procedural",
