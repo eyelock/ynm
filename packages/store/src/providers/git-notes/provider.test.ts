@@ -427,25 +427,21 @@ describe("sync between clones (ADR-003, ADR-007)", () => {
   it("records the other refs when git refuses one of the batch", async () => {
     const { logA } = await pair();
     const repo = (logA as unknown as { repo: string }).repo;
-    await logA.append([distributed({ namespace: "held" }), distributed({ namespace: "free" })]);
-    const refs = (await fx(repo, "for-each-ref", "--format=%(refname)", "refs/notes/ynm/"))
-      .split("\n")
-      .filter(Boolean);
-    const tracked = refs.map((r) => r.replace("refs/notes/ynm/", "refs/notes/ynm-remote/origin/"));
-    const held = tracked.findIndex((r) => r.includes("/held/"));
+    // Documents, not notes: git push records a notes tracking ref by itself through the
+    // configured fetch line, so only sync's own recording writes these.
+    await logA.writeDocument("held", "{}", null);
+    await logA.writeDocument("free", "{}", null);
+    const tracking = "refs/ynm-remote/origin/distributed/documents";
     // A lock left by another process: git refuses to update this one ref.
-    const lock = join(repo, ".git", `${tracked[held]}.lock`);
+    const lock = join(repo, ".git", `${tracking}/held.lock`);
     await mkdir(dirname(lock), { recursive: true });
     await writeFile(lock, "");
     expect((await logA.sync()).conflicts).toEqual([]);
-    const recorded = await fx(
-      repo,
-      "for-each-ref",
-      "--format=%(refname)",
-      "refs/notes/ynm-remote/"
+    const recorded = (await fx(repo, "for-each-ref", "--format=%(refname)", `${tracking}/`)).split(
+      "\n"
     );
-    expect(recorded.split("\n")).toContain(tracked[1 - held]);
-    expect(recorded.split("\n")).not.toContain(tracked[held]);
+    expect(recorded).toContain(`${tracking}/free`);
+    expect(recorded).not.toContain(`${tracking}/held`);
   });
 
   it("syncs a bare store with a bare remote under safe.bareRepository=explicit (ynm #112)", async () => {
