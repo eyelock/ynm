@@ -135,11 +135,28 @@ function kebab(s: string): string {
   return s.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 }
 
-/** Turns a params object into ynm CLI flags (mirrors the CLI's schema-derived flags). */
+// Where a command's line differs from the tool's params: these are positional, in this order, and
+// these flags go by another name.
+const POSITIONAL: Record<string, string[]> = {
+  brief: ["action", "namespace", "item"],
+  people: ["action"],
+  session: ["action", "sessionId"],
+};
+const RENAMED: Record<string, Record<string, string>> = { context: { size: "memory" } };
+
+/** Turns a params object into a ynm CLI command line: positionals first, then flags. */
 export function argsFor(command: string, params: Record<string, unknown>): string[] {
   const args = [command, "--json"];
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null) continue;
+  const positional = POSITIONAL[command] ?? [];
+  for (const key of positional) {
+    const value = params[key];
+    // The rest would move up a place, so stop and let the CLI say what is missing.
+    if (value === undefined || value === null) break;
+    args.push(String(value));
+  }
+  for (const [name, value] of Object.entries(params)) {
+    if (value === undefined || value === null || positional.includes(name)) continue;
+    const key = RENAMED[command]?.[name] ?? name;
     const flag = \`--\${kebab(key)}\`;
     if (typeof value === "boolean") args.push(value ? flag : \`--no-\${kebab(key)}\`);
     else if (Array.isArray(value) && value.every((v) => typeof v === "string")) for (const v of value) args.push(flag, v);

@@ -792,7 +792,7 @@ ynm sync [flags]
 | `--remote <value>` | string |  |  | Remote name (default from config) |
 | `--[no-]push` | boolean |  | `true` | Push after merging |
 | `--[no-]pull` | boolean |  | `true` | Fetch and merge first |
-| `--dry-run` | boolean |  | `false` | Report what would change |
+| `--[no-]dry-run` | boolean |  | `false` | Report what would change |
 | `--mount <value>` | string |  |  | Only this mount (required to sync personal) |
 | `--quiet` | boolean |  | `false` | No output unless something fails |
 
