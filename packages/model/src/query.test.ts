@@ -1,5 +1,6 @@
+import { BriefCorrectInputSchema } from "./brief.js";
 import { ContextQuerySchema, parseNamespaceShares, RecallQuerySchema } from "./query.js";
-import { RecordFilterSchema, RememberInputSchema } from "./record.js";
+import { MAX_NAMESPACE_LENGTH, RecordFilterSchema, RememberInputSchema } from "./record.js";
 import { SessionStartInputSchema } from "./session.js";
 
 describe("query schemas (ADR-005)", () => {
@@ -74,5 +75,14 @@ describe("context namespaces", () => {
   it("keeps a single prefix as it was", () => {
     expect(ContextQuerySchema.parse({ namespace: "factory/" }).namespace).toBe("factory");
     expect(ContextQuerySchema.parse({ namespace: "" }).namespace).toBe("");
+  });
+});
+
+describe("BriefCorrectInputSchema", () => {
+  it("bounds the namespace", () => {
+    const parse = (length: number) =>
+      BriefCorrectInputSchema.safeParse({ action: "list", namespace: "a".repeat(length) }).success;
+    expect(parse(MAX_NAMESPACE_LENGTH)).toBe(true);
+    expect(parse(MAX_NAMESPACE_LENGTH + 1)).toBe(false);
   });
 });

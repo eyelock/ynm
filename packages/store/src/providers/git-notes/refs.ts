@@ -1,5 +1,5 @@
 import type { Level, MemoryType } from "@ynm/model";
-import { MEMORY_TYPES } from "@ynm/model";
+import { MEMORY_TYPES, normaliseNamespacePrefix } from "@ynm/model";
 import { BUCKET_PATTERN, type ShardKey } from "../../log.js";
 
 export const NOTES_PREFIX = "refs/notes/ynm";
@@ -32,7 +32,7 @@ export function refFor(key: ShardKey): string {
 }
 
 export function refPrefixFor(level: Level, namespace?: string): string {
-  const ns = namespace?.replace(/\/+$/, "");
+  const ns = namespace && normaliseNamespacePrefix(namespace);
   return `${NOTES_PREFIX}/${levelDir(level)}/${ns ? `${ns}/` : ""}`;
 }
 

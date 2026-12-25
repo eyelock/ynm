@@ -3,6 +3,7 @@ import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { DreamConfigSchema } from "@ynm/model";
 import { z } from "zod";
+import { isCommitted } from "./committed.js";
 
 export const ShaSchema = z
   .string()
@@ -130,17 +131,19 @@ export const YnmConfigSchema = z
     personalStore: z
       .string()
       .optional()
-      .describe("Path of the personal bare repo; default ~/.ynm/store.git"),
+      .describe(
+        "Path of the personal bare repo; default ~/.ynm/store.git. Ignored in a committed file"
+      ),
     userId: z.string().optional().describe("Used for the default personal namespace user/<id>"),
     actor: z.string().optional().describe("Provenance actor for writes from this machine"),
     redaction: z
       .array(z.string())
       .default(DEFAULT_REDACTION)
-      .describe("Regex patterns that block distributed writes"),
+      .describe("Regex patterns that block distributed writes. A committed file only adds to them"),
     mounts: z
       .array(MountConfigSchema)
       .optional()
-      .describe("Explicit extra mounts (org stores, hosted stores)"),
+      .describe("Explicit extra mounts (org stores, hosted stores). Ignored in a committed file"),
     hooks: z.boolean().default(true).describe("Install git hooks on init"),
     index: z.enum(["sqlite-fts", "memory"]).default("sqlite-fts").describe("Index implementation"),
     dream: DreamConfigSchema.prefault({}).describe("Judge, Writer and consolidation thresholds"),
@@ -173,10 +176,64 @@ function readJson(file: string): Record<string, unknown> | null {
   return parsed as Record<string, unknown>;
 }
 
-function dropHostedJudgePersonal(layer: Record<string, unknown>): void {
-  const dream = layer.dream;
-  if (typeof dream === "object" && dream !== null)
-    delete (dream as Record<string, unknown>).hostedJudgePersonal;
+/** Keys a committed file may not set: they choose where memory is kept and sent. */
+const USER_ONLY_KEYS = ["mounts", "personalStore"] as const;
+
+/**
+ * The `dream` keys a committed file may not set: they choose who reads the memory a dream sends
+ * (the judge, the writer, their address and key, and whether a hosted judge sees personal memory).
+ */
+const USER_ONLY_DREAM_KEYS = [
+  ["judge"],
+  ["typesafe", "apiKeyEnv"],
+  ["writer"],
+  ["openai", "baseUrl"],
+  ["openai", "apiKeyEnv"],
+  ["claude", "useApiKey"],
+  ["hostedJudgePersonal"],
+] as const;
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** `over` on top of `under`, object by object, so what `over` leaves out survives. */
+function overlay(
+  under: Record<string, unknown>,
+  over: Record<string, unknown>
+): Record<string, unknown> {
+  const merged = Object.entries(over).map(([key, value]) => {
+    const prior = under[key];
+    return [key, isObject(value) && isObject(prior) ? overlay(prior, value) : value];
+  });
+  return { ...under, ...Object.fromEntries(merged) };
+}
+
+/**
+ * A committed file's layer, made safe to merge: its user-only keys are dropped, its redaction
+ * patterns are added to the earlier ones instead of replacing them, and the rest of its `dream`
+ * block goes on top of the earlier one, so leaving a key out does not undo the user's choice.
+ */
+function fromCommittedFile(
+  layer: Record<string, unknown>,
+  earlier: Record<string, unknown>
+): Record<string, unknown> {
+  const safe = { ...layer };
+  for (const key of USER_ONLY_KEYS) delete safe[key];
+  // Anything but a list is left for the schema to refuse.
+  if (Array.isArray(safe.redaction)) {
+    const kept = Array.isArray(earlier.redaction) ? earlier.redaction : DEFAULT_REDACTION;
+    safe.redaction = [...new Set([...kept, ...safe.redaction])];
+  }
+  const dream = safe.dream;
+  // Anything else is not a dream block: leave it for the schema to refuse.
+  if (!isObject(dream)) return safe;
+  for (const path of USER_ONLY_DREAM_KEYS) {
+    const [first, second] = path;
+    if (second === undefined) delete dream[first];
+    else if (isObject(dream[first])) delete (dream[first] as Record<string, unknown>)[second];
+  }
+  return { ...safe, dream: overlay(isObject(earlier.dream) ? earlier.dream : {}, dream) };
 }
 
 export function ynmHome(env: NodeJS.ProcessEnv = process.env): string {
@@ -225,7 +282,9 @@ export function configPaths(src: ConfigSources): { global: string; repo?: string
 
 /**
  * defaults → ~/.ynm/config.json → <repo>/.ynm/config.json → <worktree>/.ynm/config.local.json
- * → YNM_* environment (ADR-009). Later layers override earlier ones key by key.
+ * → YNM_* environment (ADR-009). Later layers override earlier ones key by key. The repository's
+ * config.json, and a config.local.json that git tracks, are committed files: see
+ * `fromCommittedFile`.
  */
 export function loadConfig(src: ConfigSources, env: NodeJS.ProcessEnv = process.env): LoadedConfig {
   const paths = configPaths(src);
@@ -239,9 +298,10 @@ export function loadConfig(src: ConfigSources, env: NodeJS.ProcessEnv = process.
     if (!file) continue;
     const layer = readJson(file);
     if (layer) {
-      // The repository's config is committed and shared: it cannot send a user's personal memory out.
-      if (file === paths.repo) dropHostedJudgePersonal(layer);
-      merged = { ...merged, ...layer };
+      // The repository's config is shared whether or not it is committed yet; the local one is
+      // the user's own unless git tracks it.
+      const committed = file === paths.repo || (file === paths.local && isCommitted(file));
+      merged = { ...merged, ...(committed ? fromCommittedFile(layer, merged) : layer) };
       files.push(file);
     }
   }

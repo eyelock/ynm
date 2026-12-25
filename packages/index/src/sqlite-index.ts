@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { normaliseNamespacePrefix } from "@ynm/model";
 import { tokenize } from "./tokens.js";
 import type { Hit, IndexCapabilities, IndexedMemory, IndexQuery, MemoryIndex } from "./types.js";
 
@@ -189,7 +190,7 @@ export class SqliteIndex implements MemoryIndex {
       clauses.push(`m.level IN (${q.level.map(() => "?").join(",")})`);
       params.push(...q.level);
     }
-    const nsPrefix = q.namespace?.replace(/\/+$/, "");
+    const nsPrefix = q.namespace && normaliseNamespacePrefix(q.namespace);
     if (nsPrefix) {
       // SQLite's LIKE has no escape character until the query names one.
       clauses.push("(m.namespace = ? OR m.namespace LIKE ? ESCAPE '\\')");

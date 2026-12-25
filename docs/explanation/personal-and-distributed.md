@@ -40,7 +40,7 @@ Distributed memory is shared, so it is checked before it is written. Every distr
 and every write a consolidation pass makes, is matched against a list of patterns: private key
 headers, cloud and forge tokens, API keys, bearer tokens. A match refuses the write with the
 pattern that fired; nothing is silently dropped or rewritten. The list is configuration
-(`redaction`), so a team can add its own.
+(`redaction`), so a team can add its own; a committed file cannot remove any.
 
 Personal writes are not matched against the patterns, because a personal memory is never shared:
 the store stays on your machine unless you push it somewhere yourself. That does not mean no model

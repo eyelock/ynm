@@ -28,13 +28,13 @@ export const DreamConfigSchema = z
       .enum(["auto", "heuristic", "typesafe", "writer-emulated"])
       .default("auto")
       .describe(
-        "Judge seam. `auto`: TypeSafe when its key is set, else emulated over the Writer, else heuristic"
+        "Judge seam. `auto`: TypeSafe when its key is set, else emulated over the Writer, else heuristic. Ignored in a committed file"
       ),
     writer: z
       .enum(["auto", "none", "claude-cli", "openai-compatible"])
       .default("auto")
       .describe(
-        "Writer seam. `auto`: the `claude` CLI when installed, else an OpenAI-compatible endpoint when a key or `YNM_OPENAI_BASE_URL` is set, else none"
+        "Writer seam. `auto`: the `claude` CLI when installed, else an OpenAI-compatible endpoint when a key or `YNM_OPENAI_BASE_URL` is set, else none. Ignored in a committed file"
       ),
     judgeOnWrite: z
       .boolean()
@@ -126,7 +126,7 @@ export const DreamConfigSchema = z
       .boolean()
       .default(false)
       .describe(
-        "Let a hosted judge (TypeSafe) see personal memories and recall queries over them. Off by default; setting `judge` does not turn it on. Ignored in a repository's .ynm/config.json"
+        "Let a hosted judge (TypeSafe) see personal memories and recall queries over them. Off by default; setting `judge` does not turn it on. Ignored in a committed file"
       ),
     rerankTopK: z
       .number()
@@ -141,7 +141,7 @@ export const DreamConfigSchema = z
         apiKeyEnv: z
           .string()
           .default("TYPESAFE_API_KEY")
-          .describe("Environment variable holding the key"),
+          .describe("Environment variable holding the key. Ignored in a committed file"),
       })
       .prefault({})
       .describe("TypeSafe judge settings"),
@@ -150,7 +150,9 @@ export const DreamConfigSchema = z
         baseUrl: z
           .string()
           .default("http://localhost:11434/v1")
-          .describe("Endpoint base URL (`YNM_OPENAI_BASE_URL` overrides under `auto`)"),
+          .describe(
+            "Endpoint base URL (`YNM_OPENAI_BASE_URL` overrides under `auto`). Ignored in a committed file"
+          ),
         model: z
           .string()
           .default("qwen3:latest")
@@ -158,7 +160,7 @@ export const DreamConfigSchema = z
         apiKeyEnv: z
           .string()
           .default("OPENAI_API_KEY")
-          .describe("Environment variable holding the key"),
+          .describe("Environment variable holding the key. Ignored in a committed file"),
       })
       .prefault({})
       .describe("OpenAI-compatible writer settings"),
@@ -172,7 +174,7 @@ export const DreamConfigSchema = z
           .boolean()
           .default(false)
           .describe(
-            "Keep `ANTHROPIC_API_KEY` for the CLI. By default it is removed so the CLI uses your Claude Code login"
+            "Keep `ANTHROPIC_API_KEY` for the CLI. By default it is removed so the CLI uses your Claude Code login. Ignored in a committed file"
           ),
       })
       .prefault({})

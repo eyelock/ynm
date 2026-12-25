@@ -1,3 +1,4 @@
+import type { Level } from "@ynm/model";
 import type { Ynm } from "./ynm.js";
 
 export interface SimilarMemory {
@@ -49,11 +50,15 @@ export function overlapCoefficient(a: string, b: string): number {
  * owner, so its memories are never a duplicate to supersede. Empty without an index, or when the
  * write did not say its namespace. Never refuses; it only informs, so a caller can point at
  * `supersede` instead of leaving a duplicate.
+ *
+ * The recall is held to the mount and level just written, because its text is the new memory's
+ * own: without them it would go to every hosted store, including after a personal write. The
+ * level is what keeps a hosted mount that shares a local mount's id out.
  */
 export async function similarMemories(
   ynm: Ynm,
   content: string,
-  written: { memoryId: string; namespace?: string }
+  written: { memoryId: string; namespace?: string; mount: string; level?: Level }
 ): Promise<SimilarMemory[]> {
   if (!ynm.index || written.namespace === undefined) return [];
   const exceptId = written.memoryId;
@@ -61,6 +66,9 @@ export async function similarMemories(
   const hits = await ynm.recall({
     text: content.slice(0, 200),
     namespace: written.namespace,
+    mount: written.mount,
+    // A hosted store running an older ynm leaves the level out of its answer.
+    level: written.level ? [written.level] : undefined,
     limit: 4,
   });
   return hits

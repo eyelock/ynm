@@ -15,7 +15,7 @@ import {
   type PutObjectCommandOutput,
 } from "@aws-sdk/client-s3";
 import type { Level, MemoryRecord } from "@ynm/model";
-import { LEVELS, MEMORY_TYPES, ulid } from "@ynm/model";
+import { LEVELS, MEMORY_TYPES, normaliseNamespacePrefix, trimSurrounding, ulid } from "@ynm/model";
 import {
   type AppendResult,
   assertLevel,
@@ -172,7 +172,7 @@ export class S3Log implements RecordLog {
   ) {
     this.client = options.client;
     this.bucket = options.bucket;
-    this.prefix = (options.prefix ?? "").replace(/^\/+|\/+$/g, "");
+    this.prefix = trimSurrounding(options.prefix ?? "", "/");
     this.root = this.prefix ? `${this.prefix}/` : "";
   }
 
@@ -221,7 +221,7 @@ export class S3Log implements RecordLog {
   private listPrefix(filter?: ShardFilter): string | null {
     if (filter?.level && filter.level !== this.level) return null;
     const base = `${this.root}${this.level}/`;
-    const ns = filter?.namespace?.replace(/\/+$/, "");
+    const ns = filter?.namespace && normaliseNamespacePrefix(filter.namespace);
     return ns ? `${base}${ns}/` : base;
   }
 

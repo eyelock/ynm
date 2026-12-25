@@ -14,12 +14,16 @@ export default class Pin extends YnmCommand {
   static override flags = {
     ...YnmCommand.baseFlags,
     unpin: Flags.boolean({ description: "Remove the pin", default: false }),
+    mount: Flags.string({
+      description:
+        "Mount that holds the memory, as recall shows it; required for a memory in a hosted store",
+    }),
   };
 
   async run(): Promise<void> {
     const { args, flags } = await this.parse(Pin);
     const { ynm } = await this.open(flags);
-    const r = await ynm.pin(args.memoryId, !flags.unpin);
+    const r = await ynm.pin(args.memoryId, !flags.unpin, flags.mount);
     this.emit(flags.json, r, () => `${flags.unpin ? "unpinned" : "pinned"} ${r.memoryId}`);
   }
 }

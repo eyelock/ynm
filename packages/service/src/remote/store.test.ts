@@ -230,16 +230,26 @@ describe("remote mounts in the service (ADR-004)", () => {
       namespace: "common",
       content: "Staging is staging.example.com",
     });
-    expect(
-      (await y.supersede({ memoryId: shared.memoryId, content: "Staging is stage.example.com" }))
-        .mount
-    ).toBe("team");
-    expect((await y.annotate({ memoryId: shared.memoryId, tags: ["env"] })).mount).toBe("team");
+    const at = { memoryId: shared.memoryId, mount: "team" };
+    // Unnamed, an id no local mount holds is sent nowhere.
+    await expect(y.supersede({ memoryId: shared.memoryId, content: "Private" })).rejects.toThrow(
+      /name its mount \(team\)/
+    );
+    await expect(y.annotate({ memoryId: shared.memoryId, tags: ["env"] })).rejects.toThrow(/team/);
+    await expect(y.forget({ memoryId: shared.memoryId })).rejects.toThrow(/team/);
+    expect((await hosted.find(shared.memoryId))?.current.content).toMatch(/staging\.example/);
+    expect((await y.supersede({ ...at, content: "Staging is stage.example.com" })).mount).toBe(
+      "team"
+    );
+    expect((await y.annotate({ ...at, tags: ["env"] })).mount).toBe("team");
     expect((await hosted.find(shared.memoryId))?.tags).toContain("env");
-    expect((await y.forget({ memoryId: shared.memoryId, reason: "moved" })).mount).toBe("team");
+    await expect(y.pin(shared.memoryId)).rejects.toThrow(/name its mount \(team\)/);
+    expect((await y.pin(shared.memoryId, true, "team")).mount).toBe("team");
+    expect((await hosted.find(shared.memoryId))?.pinned).toBe(true);
+    expect((await y.forget({ ...at, reason: "moved" })).mount).toBe("team");
     expect((await hosted.find(shared.memoryId))?.tombstoned).toBe(true);
     await expect(
-      y.annotate({ memoryId: "01M40000000000000000000000", tags: ["x"] })
+      y.annotate({ memoryId: "01M40000000000000000000000", mount: "team", tags: ["x"] })
     ).rejects.toThrow(/unknown memory/);
 
     const personal = await y.remember({
