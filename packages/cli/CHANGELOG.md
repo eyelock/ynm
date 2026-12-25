@@ -4,6 +4,8 @@
 
 ### Patch Changes
 
+- Pi extension: `memory_context` with a size, `memory_brief`, `memory_session`, `memory_people` and `memory_sync` with `dryRun: false` no longer fail on arguments the CLI refuses (ynm [#285](https://github.com/eyelock/ynm/issues/285)). `ynm sync` takes `--no-dry-run`. Run `ynm client install pi` again to get the fixed extension.
+
 - `ynm brief list|remove|rewrite` and the `memory_brief` tool show a namespace's brief with each item's sources and correct it, with a reason. A later dream does not write a corrected item back unless a newer memory supports it, and each version of a brief a dream writes records how many items it added, dropped and found corrected (ynm [#246](https://github.com/eyelock/ynm/issues/246)).
 
 - A context block with named namespaces prints each namespace's brief: pinned memories, the shared namespaces' briefs (all but the first named), each `context.tags` tag's newest, the first namespace's own brief, then end-dated memories written since a brief. A namespace with a brief item standing lists no other memories by rank. `ynm hook session-start` says how many brief items are new or removed since that namespace's last start on this machine, and a `context.tags` limit may be `since-start` (ynm [#245](https://github.com/eyelock/ynm/issues/245)).
