@@ -213,7 +213,7 @@ CLI: `ynm brief`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `action` | `list` \| `remove` \| `rewrite` | yes |  | list the items with their sources, or remove or rewrite one |
-| `namespace` | string | yes |  | The namespace whose brief it is |
+| `namespace` | string (max 512) | yes |  | The namespace whose brief it is |
 | `item` | string |  |  | Item id from list (remove and rewrite) |
 | `text` | string (max 500) |  |  | The item's new text (rewrite) |
 | `reason` | string (max 500) |  |  | Why (remove and rewrite) |
