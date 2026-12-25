@@ -85,7 +85,7 @@ CLI: `ynm recall`.
 | `text` | string (max 2000) |  |  | Free text; omit to filter and rank by recency and importance only |
 | `type` | array of `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Restrict to these memory types |
 | `level` | array of `personal` \| `distributed` |  |  | Restrict to these levels |
-| `namespace` | string |  |  | Namespace prefix |
+| `namespace` | string (max 512) |  |  | Namespace prefix |
 | `subject` | string |  |  | Exact subject key |
 | `tags` | array of string |  |  | All of these tags must be present |
 | `dataKey` | string |  |  | Only memories whose data has this key |
@@ -100,17 +100,18 @@ CLI: `ynm recall`.
 
 ### memory_context
 
-The user's memory for this session: pinned memories first, then the most relevant, packed to a token budget. Read it at the start of a task and before answering about the user's preferences, the project or past decisions.
+The user's memory for this session: pinned memories first, then the most relevant, packed to a size or token budget. Read it at the start of a task and before answering about the user's preferences, the project or past decisions.
 
 CLI: `ynm context`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `namespace` | string or array of string |  |  | Namespace prefix, or a list of them to load only those, each as &lt;namespace> or &lt;namespace>=&lt;percent>% of the budget |
+| `namespace` | string (max 517) or array of string (max 517) |  |  | Namespace prefix, or a list of them to load only those, each as &lt;namespace> or &lt;namespace>=&lt;percent>% of the budget |
 | `level` | array of `personal` \| `distributed` |  |  | Restrict to these levels |
 | `type` | array of `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Restrict to these memory types |
 | `text` | string (max 2000) |  |  | Optional focus text for the ranked part |
-| `budgetTokens` | integer 1..50000 |  | `1500` | Approximate token budget |
+| `size` | `small` \| `medium` \| `large` |  |  | Block size in characters: small 3000, medium 6000, large 10000. Large when namespaces are listed and neither this nor budgetTokens is given |
+| `budgetTokens` | integer 1..50000 |  |  | Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed |
 | `mount` | string |  |  | Only this mount |
 
 ### memory_supersede
@@ -137,6 +138,7 @@ CLI: `ynm supersede`.
 | `links[].rel` | `supersedes` \| `derives-from` \| `contradicts` \| `supports` \| `about` \| `in-session` | yes |  |  |
 | `links[].to` | string | yes |  | memoryId of the target |
 | `memoryId` | string | yes |  | Memory to supersede |
+| `mount` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 
 ### memory_annotate
 
@@ -147,6 +149,7 @@ CLI: `ynm annotate`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `memoryId` | string | yes |  | Memory to annotate |
+| `mount` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 | `tags` | array of string (max 64) |  |  | Tags to add |
 | `links` | array of object |  |  | Links to add |
 | `links[].rel` | `supersedes` \| `derives-from` \| `contradicts` \| `supports` \| `about` \| `in-session` | yes |  |  |
@@ -168,6 +171,7 @@ CLI: `ynm forget`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `memoryId` | string | yes |  | Memory to tombstone |
+| `mount` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 | `reason` | string (max 1000) |  |  | Why |
 | `session` | string |  |  | Session id for provenance |
 
@@ -181,7 +185,7 @@ CLI: `ynm session`.
 |---|---|---|---|---|
 | `action` | `start` \| `end` | yes |  | start or end a session |
 | `sessionId` | string |  |  | Session id (required for end) |
-| `namespace` | string |  |  | Namespace prefix for the context block |
+| `namespace` | string (max 512) |  |  | Namespace prefix for the context block |
 | `budgetTokens` | integer 1..50000 |  | `1500` | Context block budget |
 | `ttl` | string |  | `PT8H` | Default working-memory TTL |
 | `expire` | boolean |  | `true` | On end: tombstone expired working memory |
@@ -195,7 +199,7 @@ CLI: `ynm dream`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `passes` | array of `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise` \| `brief` |  | `["expire","promote","dedupe","contradict","reflect","normalise","brief"]` | Passes to run |
-| `namespace` | string |  |  | Restrict to a namespace prefix |
+| `namespace` | string (max 512) |  |  | Restrict to a namespace prefix |
 | `dryRun` | boolean |  | `false` | Report the candidates each pass would consider, calling no model |
 | `judge` | boolean |  | `false` | With dryRun, judge the candidates and report what would change (calls the model) |
 | `maxPairs` | integer >= 1 |  |  | Cap on judged pairs this run |
