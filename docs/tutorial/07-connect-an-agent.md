@@ -325,11 +325,11 @@ find .pi -type f | sort
 ```
 
 Expected: two `wrote` lines, each ending in what the file is for (`Pi extension exposing
-memory_* tools over the ynm CLI`, `ynm-memory skill`), then the two files:
+memory_* tools over the ynm CLI`, `ynm-agent skill`), then the two files:
 
 ```text
 .pi/extensions/ynm.ts
-.pi/skills/ynm-memory/SKILL.md
+.pi/skills/ynm-agent/SKILL.md
 ```
 
 `ynm.ts` is generated; its first line says so. Every `memory_*`
@@ -371,7 +371,7 @@ then the check to run:
 
 ```text
 ynh:
-wrote /tmp/ynm-tutorial/harness/.agents/harness/plugin.json: harness manifest: mcp_servers.ynm; include of the ynm-memory skill; env_passthrough; hooks on_session_start, before_prompt, on_stop; $schema
+wrote /tmp/ynm-tutorial/harness/.agents/harness/plugin.json: harness manifest: mcp_servers.ynm; include of the ynm-agent skill; env_passthrough; hooks on_session_start, before_prompt, on_stop; $schema
 next: ynm validate
 ```
 
@@ -385,7 +385,7 @@ find . -type f | sort
 Expected: the manifest gained the schema reference, the server, an include of ynm's memory
 skill, an `env_passthrough` list and three hooks under ynh's canonical event names, which ynh translates per vendor (for
 Claude Code: `SessionStart`, `UserPromptSubmit`, `Stop`). The skill is an include, not a copy:
-ynh fetches `skills/ynm-memory` from `integrations/` in ynm's repository and keeps it current, so nothing is
+ynh fetches `skills/ynm-agent` from `.agents/` in ynm's repository and keeps it current, so nothing is
 written into the harness's own `skills/`, and the manifest is the only file:
 
 ```text
@@ -404,9 +404,9 @@ written into the harness's own `skills/`, and the manifest is the only file:
   "includes": [
     {
       "git": "https://github.com/eyelock/ynm",
-      "path": "integrations",
+      "path": ".agents",
       "pick": [
-        "skills/ynm-memory"
+        "skills/ynm-agent"
       ]
     }
   ],
@@ -456,7 +456,7 @@ include, the environment pass-through, the hooks, and `ynm` itself on the PATH:
 ynh: valid
   ok    manifest  /tmp/ynm-tutorial/harness/.agents/harness/plugin.json
   ok    server    mcp_servers.ynm runs `ynm serve`
-  ok    guidance  includes https://github.com/eyelock/ynm path integrations pick skills/ynm-memory
+  ok    guidance  includes https://github.com/eyelock/ynm path .agents pick skills/ynm-agent
   ok    env       env_passthrough carries YNM_HOME
   ok    hooks     on_session_start runs `ynm hook session-start`; before_prompt runs `ynm hook prompt`; on_stop runs `ynm hook stop`
   ok    ynm       on PATH
@@ -479,7 +479,7 @@ ynh:
 already in place, nothing changed:
   manifest  /tmp/ynm-tutorial/harness/.agents/harness/plugin.json
   server    mcp_servers.ynm runs `ynm serve`
-  guidance  includes https://github.com/eyelock/ynm path integrations pick skills/ynm-memory
+  guidance  includes https://github.com/eyelock/ynm path .agents pick skills/ynm-agent
   env       env_passthrough carries YNM_HOME
   hooks     on_session_start runs `ynm hook session-start`; before_prompt runs `ynm hook prompt`; on_stop runs `ynm hook stop`
 ```
