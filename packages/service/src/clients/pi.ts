@@ -185,7 +185,7 @@ ${(TOOL_SPECS as readonly ToolSpec[]).map(toolSource).join("\n")}
 /** The Pi skill is ynm's one skill (skill.ts). */
 export const piSkill = ynmSkill;
 
-/** SHA-256 of every `ynm-memory` skill a release wrote for Pi: v0.1.x, then v0.2.0 to v0.6.5. */
+/** SHA-256 of every `ynm-memory` skill a release wrote for Pi: v0.1.x, then v0.2.0 to v0.6.6. */
 export const OLD_PI_SKILLS = [
   "159e61a874cc14225c86631a95cfb603408bb2ebaa718b2697b01bbb99048433",
   "16bf71d9dfb7d0c4bf018bd415f71d29b826ad30a2df36ce3a0767f2c360f316",
@@ -194,7 +194,7 @@ export const OLD_PI_SKILLS = [
 export function piDirs(t: Pick<InstallTarget, "cwd" | "home" | "scope">): {
   extension: string;
   skill: string;
-  /** Where releases up to v0.6.5 wrote the skill, under its old name. */
+  /** Where releases up to v0.6.6 wrote the skill, under its old name. */
   oldSkill: string;
 } {
   const base = t.scope === "user" ? join(t.home, ".pi", "agent") : join(t.cwd, ".pi");

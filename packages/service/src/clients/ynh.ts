@@ -13,7 +13,7 @@ import { detectBySignals } from "./types.js";
 export const YNH_HARNESS_NAME = "ynm-agent";
 /** The first name it installed under; its launcher shadows the CLI. */
 export const YNH_LEGACY_HARNESS_NAME = "ynm";
-/** The name it installed under up to v0.6.5; it includes the skill from a path that is gone. */
+/** The name it installed under up to v0.6.6; it includes the skill from a path that is gone. */
 export const YNH_OLD_HARNESS_NAME = "ynm-memory";
 
 export const YNH_SCHEMA = "https://eyelock.github.io/ynh/schema/plugin.schema.json";
@@ -454,7 +454,7 @@ export const ynh: ClientAdapter = {
     const why =
       under === YNH_LEGACY_HARNESS_NAME
         ? `, whose launcher ~/.ynh/bin/${under} shadows the ynm CLI`
-        : " (its name up to v0.6.5)";
+        : " (its name up to v0.6.6)";
     const problem = `the harness is installed under its old name \`${under}\`${why}`;
     const fix = `run \`ynh uninstall ${id}\`, then ${reinstall}`;
     return { ...has, detail: `${problem}; ${fix}`, problem, fix };

@@ -233,9 +233,9 @@ install it and run it as `ynm-agent`: ynh writes its launcher to `~/.ynh/bin/ynm
 it never takes the `ynm` name from the CLI. `ynh uninstall`, `ynh update` and `ynh trust` take the
 harness's id, which `ynh ls` shows; for this install it is `github.com/eyelock/ynm/ynm-agent`.
 
-#### Upgrading from v0.6.5 or earlier: the skill is now `ynm-agent`
+#### Upgrading from v0.6.6 or earlier: the skill is now `ynm-agent`
 
-Up to v0.6.5 the skill was called `ynm-memory` and lived in `integrations/skills/`, and ynm's
+Up to v0.6.6 the skill was called `ynm-memory` and lived in `integrations/skills/`, and ynm's
 harness had the same name. Both are now `ynm-agent`, and the skill is at
 `.agents/skills/ynm-agent`. ynh reads ynm's default branch, so for ynh the change applies as soon
 as it is merged there, whether or not a new ynm release is out. What to do depends on what you have.
@@ -250,9 +250,9 @@ Error: assembling config: pick path not found: skills/ynm-memory (stat .../integ
 
 Upgrade ynm, run `ynm client install ynh` in the harness directory, which replaces the include,
 then accept the changed harness with `ynh trust accept <id>`. To stay on the old skill for now, pin
-the include with `"ref": "v0.6.5"`.
+the include with `"ref": "v0.6.6"`.
 
-A ynm of v0.6.5 or earlier still writes the old include when it adds ynm to a harness, so upgrade
+A ynm of v0.6.6 or earlier still writes the old include when it adds ynm to a harness, so upgrade
 ynm before you run `ynm client install ynh`.
 
 **ynm's harness, installed as `ynm-memory`.** `ynh update github.com/eyelock/ynm/ynm-memory` brings

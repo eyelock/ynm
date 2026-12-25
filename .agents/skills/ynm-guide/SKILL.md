@@ -69,7 +69,7 @@ person decide.
 - **A ynh harness is not a project.** Add ynm to it with `ynm client install ynh` in the harness
   folder, not with `ynm init`. If the harness does not pass `YNM_HOME` through, ynm silently uses
   `~/.ynm`.
-- **Upgrading from v0.6.5 or earlier.** The `ynm-memory` skill and harness are now `ynm-agent`.
+- **Upgrading from v0.6.6 or earlier.** The `ynm-memory` skill and harness are now `ynm-agent`.
   See the upgrade section of the install page.
 - **Never print secrets.** API keys live in `~/.ynm/env`. Do not read it out.
 

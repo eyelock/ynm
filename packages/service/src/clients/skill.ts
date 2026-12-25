@@ -3,11 +3,11 @@ import { TOOL_SPECS, type ToolSpec } from "../tools.js";
 
 /** The skill's name, and the folder that holds it wherever it is installed. */
 export const SKILL_NAME = "ynm-agent";
-/** Its name up to v0.6.5. Old installs still carry it; ynm never writes it. */
+/** Its name up to v0.6.6. Old installs still carry it; ynm never writes it. */
 export const OLD_SKILL_NAME = "ynm-memory";
 /** Where the skill lives in ynm's repository, for includes (`.agents/skills/ynm-agent`). */
 export const SKILLS_PATH = ".agents";
-/** Where it lived up to v0.6.5 (`integrations/skills/ynm-memory`). */
+/** Where it lived up to v0.6.6 (`integrations/skills/ynm-memory`). */
 export const OLD_SKILLS_PATH = "integrations";
 
 /**
