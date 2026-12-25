@@ -1,5 +1,6 @@
+import { Flags } from "@oclif/core";
 import { ConsolidateInputSchema } from "@ynm/model";
-import { Lifecycle } from "@ynm/service";
+import { Lifecycle, runAutoDream } from "@ynm/service";
 import { YnmCommand } from "../lib/base.js";
 import { flagsFromSchema, inputFromFlags } from "../lib/flags.js";
 
@@ -14,11 +15,21 @@ export default class Dream extends YnmCommand {
     "<%= config.bin %> <%= command.id %> --dry-run --json",
     "<%= config.bin %> <%= command.id %> --dry-run --judge",
   ];
-  static override flags = { ...YnmCommand.baseFlags, ...flagsFromSchema(ConsolidateInputSchema) };
+  static override flags = {
+    ...YnmCommand.baseFlags,
+    ...flagsFromSchema(ConsolidateInputSchema),
+    auto: Flags.boolean({
+      description:
+        "The run the Stop hook starts (dream.brief.trigger): the brief pass over exactly --namespace, one at a time, its outcome shown by status",
+      dependsOn: ["namespace"],
+      exclusive: ["dry-run", "judge", "max-pairs"],
+    }),
+  };
 
   async run(): Promise<void> {
     const { flags } = await this.parse(Dream);
-    const { json, cwd, ...rest } = flags;
+    const { json, cwd, auto, ...rest } = flags;
+    if (auto) return this.runAuto(json, cwd, (rest as { namespace: string }).namespace);
     const input = inputFromFlags(ConsolidateInputSchema, rest);
     const { ynm } = await this.open({ cwd });
     const report = await new Lifecycle(ynm).consolidate(input);
@@ -44,5 +55,18 @@ export default class Dream extends YnmCommand {
             : []),
         ].join("\n") || "no passes ran"
     );
+  }
+
+  private async runAuto(json: boolean, cwd: string | undefined, namespace: string): Promise<void> {
+    const { ynm, loaded, worktree } = await this.open({ cwd });
+    const result = await runAutoDream(ynm, namespace, {
+      home: loaded.home,
+      repo: worktree.mainRepoPath,
+    });
+    this.emit(json, { namespace, ...result }, () => {
+      if (result.running) return `${namespace}: a dream is already running`;
+      return result.error ? `${namespace}: failed: ${result.error}` : `${namespace}: dreamed`;
+    });
+    if (!result.running && result.error) process.exitCode = 1;
   }
 }

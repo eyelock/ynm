@@ -34,6 +34,8 @@ export interface DreamOptions {
   writer: Writer;
   config: DreamConfig;
   now?: () => Date;
+  /** The brief pass takes the input's namespace by its exact name, not as a prefix. */
+  exact?: boolean;
 }
 
 /**
@@ -119,6 +121,7 @@ async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promi
     dryRun: input.dryRun,
     judging: !input.dryRun || input.judge,
     namespace: input.namespace,
+    exact: opts.exact,
     maxPairs: input.maxPairs ?? opts.config.maxPairsPerRun,
     pairsJudged: { n: 0 },
     unbilled: { inputTokens: 0 },

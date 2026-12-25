@@ -57,6 +57,8 @@ export interface DreamContext {
   /** Whether the model-backed steps run: always for a real run, only on request for a dry one. */
   judging: boolean;
   namespace?: string;
+  /** The brief pass takes `namespace` by its exact name, not as a prefix. */
+  exact?: boolean;
   maxPairs: number;
   /** Input tokens spent on a judge other than the configured one, which costs nothing there. */
   unbilled: { inputTokens: number };

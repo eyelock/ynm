@@ -234,3 +234,4 @@ but guidance or hooks are missing.
   paragraph and its tracked-files and guidance paragraphs were rewritten to match (the former
   statement that init applies the project-scope server entry, guidance block and hooks no longer
   holds). Accepted.
+- 2026-12-24: the Stop hook can also brief a namespace in the background. For each namespace listed in `dream.brief.trigger` that is due, it starts `ynm dream --auto` detached ([configuration](../reference/configuration.md#the-automatic-brief)).

@@ -18,7 +18,9 @@ ynm reads up to three JSON files and then the environment. Later layers win:
 
 Layers are merged one top-level key at a time: a key set in a later layer replaces the whole
 value from an earlier one. A `dream` block in `<repo>/.ynm/config.json` therefore replaces the
-`dream` block from `~/.ynm/config.json` rather than merging into it. Unknown keys are an error.
+`dream` block from `~/.ynm/config.json` rather than merging into it; the one exception is
+`dream.brief.trigger`, which only `~/.ynm/config.json` sets: nothing in a repository's `.ynm` folder
+sets or removes it. Unknown keys are an error.
 
 `ynm init` writes `<repo>/.ynm/config.json` with the anchor and excludes the whole of `.ynm/` in
 `.git/info/exclude`, so it stays in your clone; to share it (mounts, redaction settings) with a
@@ -154,6 +156,10 @@ Models and consolidation thresholds, under the `dream` key. See
 | `dream.brief.qualifyImportance` | number 0..1 | `0.9` | A memory at or above this importance can make a rule by itself |
 | `dream.brief.qualifyTags` | array of string (max 64) | `[]` | A memory with one of these tags can make a rule by itself |
 | `dream.brief.flagAt` | number 0..1 | `0.7` | A check question at or above this leaves the item out |
+| `dream.brief.trigger` | object |  | When a namespace is briefed without being asked |
+| `dream.brief.trigger.namespaces` | array of string (max 256) | `[]` | Namespaces the client Stop hook briefs by itself, each by its exact name; empty turns it off. Set only in `~/.ynm/config.json` |
+| `dream.brief.trigger.newMemories` | integer >= 1 | `20` | New or changed memories that make a namespace due |
+| `dream.brief.trigger.maxAgeDays` | integer >= 1 | `14` | Days since the last brief after which one new memory makes it due |
 | `dream.occurrenceRetention` | string or null | `P90D` | How long the expire pass keeps memories tagged `occurrence`, as an ISO 8601 duration since their last change; `null` keeps them forever. Occurrences the newest reflection on their subject links to, or a brief item rests on, are always kept |
 | `dream.maxPairsPerRun` | integer >= 1 | `2000` | Cap on judged pairs per dream run |
 | `dream.candidatesPerMemory` | integer 1..20 | `5` | Nearest neighbours considered per memory |
@@ -174,6 +180,27 @@ Models and consolidation thresholds, under the `dream` key. See
 
 An uncalibrated judge (`heuristic`, `writer-emulated`) never reaches the act band: at or above
 `act` it flags for review instead.
+
+### The automatic brief
+
+With namespaces listed in `dream.brief.trigger.namespaces`, the Stop hook starts
+`ynm dream --auto --namespace=<namespace>` in the background for each one that is due: it holds
+`newMemories` memories no brief has read, or at least one and `maxAgeDays` days have passed since
+it was last briefed (if never, since the oldest of them was written). The name is exact: a
+namespace below a listed one is not briefed by it, and `session/` namespaces never are.
+
+```json
+{ "dream": { "brief": { "trigger": { "namespaces": ["user/ada"] } } } }
+```
+
+The hook never waits for the run. One run of a namespace goes at a time; a lock left by a run
+that crashed is taken over once its process is gone or it is an hour old. A run that writes no
+brief, for want of a writer for instance, is a failed one: `ynm status` shows it, and the
+namespace is not tried again for an hour. Locks and outcomes are kept in `$YNM_HOME/dream/`.
+
+The trigger sends memory to the configured writer with nobody asking for that run, so only your
+own `~/.ynm/config.json` (`$YNM_HOME/config.json`) sets it. It is ignored in a repository's
+`.ynm/config.json` and `.ynm/config.local.json`.
 
 ## Environment variables
 
@@ -284,6 +311,7 @@ a spool. `ynm hook` never sends telemetry.
 | Variable | Effect |
 |---|---|
 | `YNM_SYNC_IN_PROGRESS` | Set by sync on its own git calls; the pre-push hook exits when it sees it |
+| `YNM_DREAM_IN_PROGRESS` | Set on the dream the Stop hook starts; a hook that sees it starts no other |
 
 ### Evals and development
 
