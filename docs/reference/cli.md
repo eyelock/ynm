@@ -166,7 +166,7 @@ ynm context [flags]
 | `--text <value>` | string (max 2000) |  |  | Optional focus text for the ranked part |
 | `--budget-tokens <value>` | integer 1..50000 |  |  | Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed |
 | `--mount <value>` | string |  |  | Only this mount |
-| `--size <value>` | `small` \| `medium` \| `large` |  |  | Block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
+| `--memory <value>` | string |  |  | Block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
 
 Common flags: `--json`, `--cwd`.
 
@@ -176,7 +176,7 @@ Examples:
 
 ```bash
 ynm context
-ynm context --size small
+ynm context --memory small
 ynm context --text "release" --budget-tokens 800
 ynm context --namespace user/sam --namespace project/api=25%
 ```
@@ -292,7 +292,7 @@ ynm hook [event] [flags]
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `--namespace <value>` | string, repeatable |  |  | session-start only: load only these namespaces (repeatable), each as &lt;namespace> or &lt;namespace>=&lt;percent>% |
-| `--size <value>` | string |  |  | session-start only: block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
+| `--memory <value>` | string |  |  | session-start only: block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
 | `--cwd <value>` | string |  |  | Run as if from this directory |
 
 Examples:
@@ -300,7 +300,7 @@ Examples:
 ```bash
 echo '{"session_id":"abc","cwd":"."}' | ynm hook session-start
 ynm hook session-start --namespace user/sam --namespace project/api=25% < /dev/null
-ynm hook session-start --size small < /dev/null
+ynm hook session-start --memory small < /dev/null
 echo '{"prompt":"remember I prefer tabs"}' | ynm hook prompt
 ynm hook stop < /dev/null
 ```

@@ -188,13 +188,13 @@ A block can be given one of three sizes, in characters of markdown: `small` (3,0
 (6,000) or `large` (10,000).
 
 ```bash
-ynm context --size small
+ynm context --memory small
 ```
 
-The size is taken from `--size`, else the `AGENT_MEMORY_SIZE` environment variable, else
+The size is taken from `--memory`, else the `AGENT_MEMORY_SIZE` environment variable, else
 [`context.size` in config](../reference/configuration.md#keys), else, when namespaces are named,
 `large`. A value that is not one of the three is reported on stderr and passed over.
-`--budget-tokens` still gives a budget in tokens; it can't be combined with `--size`, and it stands
+`--budget-tokens` still gives a budget in tokens; it can't be combined with `--memory`, and it stands
 against a size from the environment or config. With no namespace, size or config size, the block
 keeps its 1,500-token budget.
 

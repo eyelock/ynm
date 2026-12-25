@@ -113,7 +113,7 @@ export const ContextConfigSchema = z
       .string()
       .optional()
       .describe(
-        "Context block size: small, medium or large; overridden by --size and AGENT_MEMORY_SIZE"
+        "Context block size: small, medium or large; overridden by --memory and AGENT_MEMORY_SIZE"
       ),
     tags: z.array(ContextTagSchema).default([]).describe("Tags listed first, in this order"),
   })
