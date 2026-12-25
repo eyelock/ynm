@@ -1,5 +1,18 @@
 # @ynm/evals
 
+## 0.3.10
+
+### Patch Changes
+
+- Updated dependencies [`eed2b9c`, `1afb5c6`, `a12059a`, `325518d`, `2a5aadc`, `252d68a`]:
+  - @ynm/model@0.3.3
+  - @ynm/models@0.4.5
+  - @ynm/service@0.6.5
+  - @ynm/index@0.3.10
+  - @ynm/store@0.4.9
+  - @ynm/store-s3@0.3.10
+  - @ynm/wiki@0.3.10
+
 ## 0.3.9
 
 ### Patch Changes
