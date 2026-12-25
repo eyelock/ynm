@@ -1,6 +1,6 @@
 ---
-name: ynm-memory
-description: Use persistent memory (ynm) deliberately - recall before answering, remember decisions and preferences, supersede rather than duplicate. The memory_* tools come from ynm's MCP server (in Pi, from its extension); every one is also `ynm <command> --json`.
+name: ynm-agent
+description: Persistent memory (ynm) for the working agent. Use whenever the user says something worth keeping, such as "remember", "don't forget", "note that", "from now on", "always", "never" or "call me"; asks what was decided, learned or preferred before; corrects, forgets or shares something they told you; or before work that earlier sessions may know about. Guidance to follow yourself, not a subagent to call. Not for installing, connecting or debugging ynm itself. The memory_* tools come from ynm's MCP server (in Pi, from its extension); every one is also `ynm <command> --json`.
 ---
 
 # Using memory in this session

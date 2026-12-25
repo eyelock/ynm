@@ -232,3 +232,4 @@ but guidance or hooks are missing.
   paragraph and its tracked-files and guidance paragraphs were rewritten to match (the former
   statement that init applies the project-scope server entry, guidance block and hooks no longer
   holds). Accepted.
+- 2026-12-24: the skill is renamed `ynm-agent`. The include in the Decision is now `{ "git": "https://github.com/eyelock/ynm", "path": ".agents", "pick": ["skills/ynm-agent"] }`, and ynm's harness installs as `ynm-agent`. An include of the old path with no tag or commit ref no longer resolves, so installing replaces it; a pinned one and a user's other includes of the ynm repository are kept. Accepted.

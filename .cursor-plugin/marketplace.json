@@ -1,0 +1,21 @@
+{
+  "name": "ynm",
+  "owner": {
+    "name": "eyelock"
+  },
+  "metadata": {
+    "description": "Use ynm, persistent memory for coding agents, or contribute to ynm."
+  },
+  "plugins": [
+    {
+      "name": "ynm-guide",
+      "source": "./",
+      "description": "Use ynm, persistent memory for coding agents: install it, connect your agents, remember, recall, share and fix. One skill."
+    },
+    {
+      "name": "ynm-dev",
+      "source": "./.agents",
+      "description": "Contribute to ynm itself: where code lives, the build, test and eval loop, deploy and release."
+    }
+  ]
+}

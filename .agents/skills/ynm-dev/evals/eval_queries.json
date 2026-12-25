@@ -1,0 +1,18 @@
+[
+  { "query": "add a new MCP tool to ynm with a matching CLI command", "should_trigger": true },
+  { "query": "where does the business logic live in this repo, and where should my new feature go?", "should_trigger": true },
+  { "query": "I want to write a new store provider for ynm, what does it have to pass?", "should_trigger": true },
+  { "query": "what does my change to packages/index need to ship with?", "should_trigger": true },
+  { "query": "the CLI and MCP parity test is failing after I added a flag", "should_trigger": true },
+  { "query": "add a client adapter for another agent to this codebase", "should_trigger": true },
+  { "query": "change what the prompt hook prints in the ynm source", "should_trigger": true },
+  { "query": "implement recall filtering by author in ynm", "should_trigger": true },
+  { "query": "how do I install ynm on my Mac?", "should_trigger": false },
+  { "query": "connect ynm to Claude Code in my project", "should_trigger": false },
+  { "query": "remember that the staging database is on port 5433", "should_trigger": false },
+  { "query": "my teammate can't see the memories I saved, why?", "should_trigger": false },
+  { "query": "deploy the ynm hosted server to Lambda", "should_trigger": false },
+  { "query": "cut the next ynm release", "should_trigger": false },
+  { "query": "add a new endpoint to our billing service", "should_trigger": false },
+  { "query": "write unit tests for my React component", "should_trigger": false }
+]
