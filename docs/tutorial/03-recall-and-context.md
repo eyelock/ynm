@@ -154,7 +154,8 @@ Expected: the two staging memories.
 - (episodic) Staging deploy failed on Monday because the migration lock was held. [deploy, incident]
 ```
 
-`--budget-tokens` is an approximate cap. Squeeze it and lines are dropped from the bottom:
+`--budget-tokens` is an approximate cap. A line that does not fit is left out, and a later,
+shorter one that does is still packed. Squeeze it:
 
 ```bash
 ynm context --budget-tokens 40
@@ -164,7 +165,20 @@ Expected: the heading and a single line. Which memory it is depends on how the n
 memories rank; it is not necessarily the runbook.
 
 A memory tagged `occurrence`, one event in a series that dreaming reflects on, never appears in
-the context block. Recall and list still return it.
+the context block. Recall and list still return it. Nor does a memory whose end date
+(`--valid-to`) has passed.
+
+To load some namespaces and no others, name each with `--namespace`: your own first, then the
+shared ones. `=<percent>%` holds one to that share of the budget, and keeps the room from the
+namespaces that have no share:
+
+```bash
+ynm context --namespace user/sam --namespace project/api=25%
+```
+
+Named this way, a pinned memory from any other namespace stays out. No name may repeat or sit
+inside another one named, and the shares add up to 100% or less. The session-start hook takes the
+same flag: `ynm hook session-start --namespace user/sam --namespace project/api=25%`.
 
 ## Pin a memory
 

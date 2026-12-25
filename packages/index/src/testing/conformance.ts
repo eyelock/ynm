@@ -110,6 +110,28 @@ export function runIndexConformance(name: string, create: () => Promise<MemoryIn
       await ix.close();
     });
 
+    it("leaves out memories that ended at or before validAt, whatever the offset", async () => {
+      const ix = await create();
+      const ends = (validTo: string | null | undefined) =>
+        doc({ content: "dated root", state: { current: { validTo } } as IndexedMemory["state"] });
+      const open = [ends(undefined), ends(null), ends("2026-09-02T00:00:00.000Z"), doc()];
+      // 2026-09-01T23:00Z, though it reads as the 2nd.
+      const ended = [ends("2026-09-02T01:00:00+02:00"), ends("2026-09-01T23:30:00.000Z")];
+      await ix.upsert([...open, ...ended]);
+      const at = "2026-09-01T23:30:00.000Z";
+      const ids = async (q: Parameters<MemoryIndex["search"]>[0]) =>
+        (await ix.search(q)).map((h) => h.memoryId).sort();
+      expect(await ids({ validAt: at, limit: 20 })).toEqual(open.map((m) => m.memoryId).sort());
+      expect(await ids({ validAt: at, text: "root", limit: 20 })).toEqual(
+        open
+          .slice(0, 3)
+          .map((m) => m.memoryId)
+          .sort()
+      );
+      expect((await ids({ limit: 20 })).length).toBe(6);
+      await ix.close();
+    });
+
     it("hides tombstoned memories unless asked", async () => {
       const ix = await create();
       const t = doc({ tombstoned: true, content: "gone root" });

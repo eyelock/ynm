@@ -1,5 +1,5 @@
 import { OCCURRENCE_TAG } from "@ynm/model";
-import { buildContext } from "./context.js";
+import { allowances, buildContext } from "./context.js";
 import { doc } from "./testing/conformance.js";
 
 describe("buildContext", () => {
@@ -81,5 +81,46 @@ describe("buildContext", () => {
   it("returns empty markdown when there is no memory at all", () => {
     const block = buildContext([], [], new Map(), 1000);
     expect(block).toEqual({ markdown: "", included: [], tokens: 0, truncated: false });
+  });
+});
+
+describe("lines that do not fit, and namespace shares", () => {
+  it("passes over a line that does not fit and packs the next one that does", () => {
+    const big = doc({ pinned: true, summary: "x".repeat(400) });
+    const pinned = doc({ pinned: true, summary: "pinned after" });
+    const huge = doc({ summary: "y".repeat(400) });
+    const small = doc({ summary: "ranked after" });
+    const block = buildContext(
+      [big, pinned],
+      [
+        { memoryId: huge.memoryId, score: 2 },
+        { memoryId: small.memoryId, score: 1 },
+      ],
+      new Map([huge, small].map((m) => [m.memoryId, m])),
+      40
+    );
+    expect(block.included).toEqual([pinned.memoryId, small.memoryId]);
+    expect(block.truncated).toBe(true);
+  });
+
+  it("holds a shared namespace to its share and keeps that room from the others", () => {
+    const line = "z".repeat(60);
+    const own = Array.from({ length: 10 }, () => doc({ namespace: "user/a", summary: line }));
+    const team = Array.from({ length: 10 }, () => doc({ namespace: "team/x/y", summary: line }));
+    const all = [...own, ...team];
+    const held = allowances([{ namespace: "user/a" }, { namespace: "team/x", share: 25 }], 200);
+    const block = buildContext(
+      [],
+      all.map((m) => ({ memoryId: m.memoryId, score: 1 })),
+      new Map(all.map((m) => [m.memoryId, m])),
+      200,
+      "Memory",
+      held
+    );
+    const from = (list: typeof all) =>
+      list.filter((m) => block.included.includes(m.memoryId)).length;
+    expect(from(team)).toBe(2);
+    expect(from(own)).toBe(7);
+    expect(block.tokens).toBeLessThanOrEqual(200);
   });
 });

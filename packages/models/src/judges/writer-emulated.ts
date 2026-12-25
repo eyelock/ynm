@@ -36,6 +36,7 @@ function answerSchema(q: Question): z.ZodType {
 export class WriterEmulatedJudge implements Judge {
   readonly name: string;
   readonly calibrated = false;
+  readonly hosted = false;
   constructor(private readonly writer: Writer) {
     this.name = `writer-emulated:${writer.name}`;
   }

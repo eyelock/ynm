@@ -1,5 +1,6 @@
 import { Args, Flags } from "@oclif/core";
 import { YnmCommand } from "../lib/base.js";
+import { withRecency } from "../lib/recency.js";
 
 export default class Review extends YnmCommand {
   static override description = "List memories flagged for review, or clear a flag after deciding";
@@ -18,7 +19,10 @@ export default class Review extends YnmCommand {
   };
   static override flags = {
     ...YnmCommand.baseFlags,
-    mount: Flags.string({ description: "Only this mount" }),
+    mount: Flags.string({
+      description:
+        "list: only this mount. clear: the mount that holds the memory; required for a hosted store",
+    }),
   };
 
   async run(): Promise<void> {
@@ -28,6 +32,7 @@ export default class Review extends YnmCommand {
       if (!args.memoryId) this.error("memoryId required", { exit: 2 });
       const r = await ynm.annotate({
         memoryId: args.memoryId,
+        mount: flags.mount,
         needsReview: false,
         reason: "reviewed",
       });
@@ -36,7 +41,7 @@ export default class Review extends YnmCommand {
     }
     const q = await ynm.reviewQueue(flags.mount);
     const authors = await Promise.all(q.map((m) => ynm.authorOf(m.current.provenance.actor)));
-    this.emit(flags.json, q, () =>
+    this.emit(flags.json, withRecency(q), () =>
       q.length
         ? q
             .map(

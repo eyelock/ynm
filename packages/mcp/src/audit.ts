@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { appendFile, mkdir, rename, stat } from "node:fs/promises";
 import { dirname } from "node:path";
-import { ulid } from "@ynm/model";
+import { trimSurrounding, ulid } from "@ynm/model";
 import { loadStoreS3 } from "@ynm/service";
 import {
   ATTR_HTTP_REQUEST_METHOD,
@@ -295,7 +295,7 @@ export interface AuditDefaults {
 
 type StoreS3Audit = Pick<Awaited<ReturnType<typeof loadStoreS3>>, "s3AuditSink">;
 
-const trimSlashes = (p: string): string => p.replace(/^\/+|\/+$/g, "");
+const trimSlashes = (p: string): string => trimSurrounding(p, "/");
 
 function parseConfig(raw: string): AuditConfig {
   const usage = `YNM_AUDIT must be JSON like {"sink":"stdout"}, with sink one of ${SINKS.join(", ")}`;

@@ -40,15 +40,18 @@ Distributed memory is shared, so it is checked before it is written. Every distr
 and every write a consolidation pass makes, is matched against a list of patterns: private key
 headers, cloud and forge tokens, API keys, bearer tokens. A match refuses the write with the
 pattern that fired; nothing is silently dropped or rewritten. The list is configuration
-(`redaction`), so a team can add its own.
+(`redaction`), so a team can add its own; a committed file cannot remove any.
 
-Personal writes are not matched against the patterns, because they never leave your machine
-unless you push your own store somewhere yourself.
+Personal writes are not matched against the patterns, because a personal memory is never shared:
+the store stays on your machine unless you push it somewhere yourself. That does not mean no model
+reads it; see [what is sent](../how-to/configure-judge-and-writer.md#what-is-sent-when-and-to-whom).
 
-With a calibrated Judge configured there is a second layer, and it covers every new memory,
-personal included: the judge is asked whether the content contains a secret, credential or
+With a calibrated Judge configured there is a second layer for a distributed memory you `remember`
+into a local store: the judge is asked whether the content contains a secret, credential or
 personal data, and a confident yes refuses the write the same way a pattern does. Patterns catch
-the shapes you know; the judge catches the ones you did not list.
+the shapes you know; the judge catches the ones you did not list. A personal write does not get
+this check from a hosted judge (TypeSafe), which is not shown personal memory unless you turn on
+`dream.hostedJudgePersonal`. So by default a secret in a personal memory is not refused.
 
 ## Sync respects the boundary
 

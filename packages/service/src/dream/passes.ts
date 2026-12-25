@@ -1,5 +1,7 @@
 import { OCCURRENCE_TAG } from "@ynm/model";
+import type { JsonValue, Judge, Judgment, Question } from "@ynm/models";
 import { z } from "zod";
+import { judgeFor } from "../judge-gate.js";
 import { durationMs } from "../lifecycle.js";
 import type { MemoryWithMount } from "../ynm.js";
 import {
@@ -29,12 +31,62 @@ function brief(m: MemoryWithMount) {
   };
 }
 
+/** Judges `state`, made of `memories`, with the judge the gate allows for their levels. */
+async function ask<Q extends Record<string, Question>>(
+  ctx: DreamContext,
+  memories: MemoryWithMount[],
+  state: JsonValue,
+  questions: Q
+): Promise<{ j: Judgment<Q>; judge: Judge }> {
+  const judge = judgeFor(
+    ctx,
+    ctx.config,
+    memories.map((m) => m.level)
+  );
+  const j = await judge.judge(state, questions);
+  if (judge !== ctx.judge) ctx.unbilled.inputTokens += j.usage?.inputTokens ?? 0;
+  return { j, judge };
+}
+
 /**
  * A memory its writer marked as one occurrence of an event: dedupe and contradiction leave it
  * alone, on either side of a pair, so repeats survive for reflection to count.
  */
 function isOccurrence(m: MemoryWithMount): boolean {
   return m.tags.includes(OCCURRENCE_TAG);
+}
+
+interface Validity {
+  validFrom?: string;
+  validTo?: string;
+}
+
+/**
+ * A memory's event times, for the write that replaces it: a new version or a promoted copy states
+ * only what it is given, so one written without them would never end.
+ */
+function validity(m: MemoryWithMount): Validity {
+  return { validFrom: m.current.validFrom, validTo: m.current.validTo ?? undefined };
+}
+
+/**
+ * The event times of two duplicates merged into one: the widest span either states, from the
+ * earliest start to the latest end. A side with no start or no end leaves the merged one without
+ * it, so a merge never ends a fact that one of the two still holds open.
+ */
+function mergedValidity(a: MemoryWithMount, b: MemoryWithMount): Validity {
+  const x = validity(a);
+  const y = validity(b);
+  const pick = (p: string | undefined, q: string | undefined, sign: 1 | -1) =>
+    p === undefined || q === undefined
+      ? undefined
+      : sign * (Date.parse(p) - Date.parse(q)) >= 0
+        ? p
+        : q;
+  return {
+    validFrom: pick(x.validFrom, y.validFrom, -1),
+    validTo: pick(x.validTo, y.validTo, 1),
+  };
 }
 
 async function flag(
@@ -135,7 +187,7 @@ export async function promote(ctx: DreamContext): Promise<PassReport> {
         ctx.deferred.add(m.memoryId);
         continue;
       }
-      const j = await ctx.judge.judge({ memory: brief(m) }, PROMOTE_QUESTIONS);
+      const { j, judge } = await ask(ctx, [m], { memory: brief(m) }, PROMOTE_QUESTIONS);
       ctx.pairsJudged.n += 1;
       r.judged += 1;
       addUsage(r.usage, j.usage);
@@ -143,7 +195,7 @@ export async function promote(ctx: DreamContext): Promise<PassReport> {
       decision = band(p, ctx.config.thresholds.promote, j.calibrated);
       const kind = (j.answers.kind as { choice: string }).choice;
       if (kind === "semantic" || kind === "procedural" || kind === "reference") target = kind;
-      noteJudge(r, ctx, j);
+      noteJudge(r, judge, j);
       judgmentData = { judgments: [storedJudgment("promote", j, PROMOTE_QUESTIONS, at, decision)] };
     }
     if (decision === "act") {
@@ -159,6 +211,7 @@ export async function promote(ctx: DreamContext): Promise<PassReport> {
           tags: m.tags.filter((t) => t !== "promote"),
           importance: m.importance,
           links: [{ rel: "derives-from", to: m.memoryId }],
+          ...validity(m),
         });
         await ctx.ynm.forget({ memoryId: m.memoryId, reason: `promoted to ${created.memoryId}` });
         if (judgmentData)
@@ -228,6 +281,7 @@ async function candidatePairs(
       type: [m.type],
       namespace: ctx.namespace,
       mount: m.mount,
+      level: [m.level], // the query is the memory's own text: a personal one asks no hosted store
       rerank: false, // candidates come from the index only; the judge sees pairs, not queries
       // No more neighbours than one run can judge, so a memory can always be finished.
       limit: Math.min(ctx.config.candidatesPerMemory, ctx.maxPairs) + 1,
@@ -261,17 +315,34 @@ export async function dedupe(ctx: DreamContext, pairsOut?: Pair[]): Promise<Pass
   ]);
   r.candidates = pairs.length;
   if (!ctx.judging) return r;
-  for (const { a, b, owner } of pairs) {
+  // The pairs were built before any merge. A side merged since stands for the memory that
+  // absorbed it, as that one now reads: writing a merged memory again would bring it back.
+  const absorbed = new Map<string, string>();
+  const rewritten = new Map<string, MemoryWithMount>();
+  const survivorOf = (id: string): string => {
+    const next = absorbed.get(id);
+    return next ? survivorOf(next) : id;
+  };
+  const latest = (m: MemoryWithMount) => rewritten.get(survivorOf(m.memoryId)) ?? m;
+  const compared = new Set<string>();
+  for (const pair of pairs) {
+    const x = latest(pair.a);
+    const y = latest(pair.b);
+    const key = [x.memoryId, y.memoryId].sort().join(":");
+    if (x.memoryId === y.memoryId || compared.has(key)) continue;
+    const [a, b] = x.updatedAt <= y.updatedAt ? [x, y] : [y, x];
+    const owner = survivorOf(pair.owner);
     if (ctx.pairsJudged.n >= ctx.maxPairs) {
       r.skipped += 1;
       ctx.deferred.add(owner);
       continue;
     }
-    const j = await ctx.judge.judge({ a: brief(a), b: brief(b) }, PAIR_QUESTIONS);
+    compared.add(key);
+    const { j, judge } = await ask(ctx, [a, b], { a: brief(a), b: brief(b) }, PAIR_QUESTIONS);
     ctx.pairsJudged.n += 1;
     r.judged += 1;
     addUsage(r.usage, j.usage);
-    noteJudge(r, ctx, j);
+    noteJudge(r, judge, j);
     const same = (j.answers.sameFact as { noul: number }).noul;
     const contradicts = (j.answers.contradicts as { noul: number }).noul;
     if (contradicts >= ctx.config.thresholds.contradict.review) pairsOut?.push({ a, b, owner });
@@ -299,6 +370,7 @@ export async function dedupe(ctx: DreamContext, pairsOut?: Pair[]): Promise<Pass
             r.fallback = true;
           }
         } else r.fallback = true;
+        const span = mergedValidity(a, b);
         if (merged)
           await ctx.ynm.supersede({
             memoryId: b.memoryId,
@@ -306,8 +378,25 @@ export async function dedupe(ctx: DreamContext, pairsOut?: Pair[]): Promise<Pass
             summary: merged.summary,
             tags: a.tags,
             links: [{ rel: "derives-from", to: a.memoryId }],
+            ...span,
           });
-        else
+        else {
+          // An annotate cannot move event times: when the span differs from the survivor's own,
+          // it takes a new version with the same text.
+          const own = validity(b);
+          if (span.validFrom !== own.validFrom || span.validTo !== own.validTo)
+            await ctx.ynm.supersede({
+              memoryId: b.memoryId,
+              content: b.current.content ?? "",
+              summary: b.current.summary,
+              data: b.current.data,
+              dataSchema: b.current.dataSchema,
+              importance: b.importance,
+              confidence: b.confidence,
+              tags: [],
+              links: [],
+              ...span,
+            });
           await ctx.ynm.annotate({
             memoryId: b.memoryId,
             links: [{ rel: "derives-from", to: a.memoryId }],
@@ -315,8 +404,13 @@ export async function dedupe(ctx: DreamContext, pairsOut?: Pair[]): Promise<Pass
             data,
             reason: "duplicate merged",
           });
+        }
         await ctx.ynm.forget({ memoryId: a.memoryId, reason: `duplicate of ${b.memoryId}` });
+        // Its age stays the one it had before this run, which is what picks a later survivor.
+        const written = (await ctx.ynm.find(b.memoryId)) as MemoryWithMount;
+        rewritten.set(b.memoryId, { ...written, updatedAt: b.updatedAt });
       }
+      absorbed.set(a.memoryId, b.memoryId);
       r.changed.push(a.memoryId);
     } else if (decision === "review") {
       await flag(ctx, [a.memoryId, b.memoryId], data, "possible duplicate");
@@ -371,11 +465,11 @@ export async function contradict(ctx: DreamContext, extra: Pair[] = []): Promise
       continue;
     }
     const questions = { contradicts: PAIR_QUESTIONS.contradicts, ...SUPERSEDE_QUESTION };
-    const j = await ctx.judge.judge({ a: brief(a), b: brief(b) }, questions);
+    const { j, judge } = await ask(ctx, [a, b], { a: brief(a), b: brief(b) }, questions);
     ctx.pairsJudged.n += 1;
     r.judged += 1;
     addUsage(r.usage, j.usage);
-    noteJudge(r, ctx, j);
+    noteJudge(r, judge, j);
     const c = (j.answers.contradicts as { noul: number }).noul;
     const decision = band(c, ctx.config.thresholds.contradict, j.calibrated);
     if (decision === "ignore") continue;
@@ -474,10 +568,15 @@ export async function reflect(ctx: DreamContext): Promise<PassReport> {
       continue;
     }
     const sources = sample.map((s) => `[${s.date}] ${s.summary}: ${s.content}`).join("\n");
-    const j = await ctx.judge.judge({ summary: written.content, sources }, VERIFY_QUESTIONS);
+    const { j, judge } = await ask(
+      ctx,
+      list,
+      { summary: written.content, sources },
+      VERIFY_QUESTIONS
+    );
     r.judged += 1;
     addUsage(r.usage, j.usage);
-    noteJudge(r, ctx, j);
+    noteJudge(r, judge, j);
     const flags = Object.entries(j.answers)
       .filter(([, a]) => (a as { noul: number }).noul >= ctx.config.thresholds.reflect.flagAt)
       .map(([k]) => k);
@@ -566,6 +665,7 @@ export async function normalise(ctx: DreamContext): Promise<PassReport> {
         summary: m.current.summary,
         tags: [],
         links: [],
+        ...validity(m),
       });
     r.changed.push(m.memoryId);
   }

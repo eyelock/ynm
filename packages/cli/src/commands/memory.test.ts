@@ -37,12 +37,27 @@ describe("ynm memory commands, human output", () => {
     expect(ynm(dir, "pin", id).stdout.trim()).toBe(`pinned ${id}`);
     expect(ynm(dir, "pin", id, "--unpin").stdout.trim()).toBe(`unpinned ${id}`);
     expect(ynm(dir, "pin", id).status).toBe(0);
+    // --mount reaches the edit: naming a mount that does not hold the memory is refused.
+    for (const args of [
+      ["pin", id],
+      ["review", "clear", id],
+    ]) {
+      expect(ynm(dir, ...args, "--mount", "personal").status).toBe(0);
+      const wrong = ynm(dir, ...args, "--mount", "project");
+      expect(wrong.status).not.toBe(0);
+      expect(unwrapped(wrong.stderr)).toMatch(/no mount "project"/);
+    }
 
     const listed = ynm(dir, "list");
     expect(listed.status, listed.stderr).toBe(0);
     expect(listed.stdout).toMatch(
       new RegExp(`^${id}\\s+semantic\\s+personal\\s+\\S+\\s+\\* Indent`)
     );
+
+    // The JSON also says how much weight recall gives the memory for its age.
+    const [memory] = JSON.parse(ynm(dir, "list", "--json").stdout) as { recency: number }[];
+    expect(memory?.recency).toBeGreaterThan(0.99);
+    expect(memory?.recency).toBeLessThanOrEqual(1);
 
     const hits = ynm(dir, "recall", "--text", "tabs", "--explain");
     expect(hits.status, hits.stderr).toBe(0);
@@ -90,6 +105,7 @@ describe("ynm memory commands, human output", () => {
     expect(q.stdout).toMatch(new RegExp(`^${id}\\s+semantic\\s+personal\\s+Indent with tabs`));
     const json = JSON.parse(ynm(dir, "review", "list", "--mount", "personal", "--json").stdout);
     expect(json).toHaveLength(1);
+    expect(json[0].recency).toBeGreaterThan(0.99);
 
     const missing = ynm(dir, "review", "clear");
     expect(missing.status).toBe(2);

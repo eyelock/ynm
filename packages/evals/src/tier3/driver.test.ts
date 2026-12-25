@@ -28,6 +28,7 @@ class EchoWriter implements Writer {
 class ContainsJudge implements Judge {
   readonly name = "contains-judge";
   readonly calibrated = true;
+  readonly hosted = false;
   readonly seen: Array<{ state: Record<string, string>; instructions: string }> = [];
   limits(): JudgeLimits {
     return { stateTokens: 1_000_000, requestTokens: 1_000_000, maxChoices: 8 };

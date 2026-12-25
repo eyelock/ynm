@@ -1,8 +1,9 @@
+import { normaliseNamespacePrefix } from "@ynm/model";
 import type { IndexedMemory, IndexQuery } from "./types.js";
 
 /** Whole-segment namespace prefix match, shared with the store. */
 export function namespaceMatches(namespace: string, prefix: string | undefined): boolean {
-  const p = prefix?.replace(/\/+$/, "");
+  const p = prefix && normaliseNamespacePrefix(prefix);
   if (!p) return true;
   return namespace === p || namespace.startsWith(`${p}/`);
 }
@@ -20,5 +21,7 @@ export function matches(m: IndexedMemory, q: IndexQuery): boolean {
   if (q.since && m.updatedAt < q.since) return false;
   if (q.until && m.updatedAt > q.until) return false;
   if (q.pinnedOnly && !m.pinned) return false;
+  const validTo = q.validAt ? m.state?.current.validTo : undefined;
+  if (validTo && Date.parse(validTo) <= Date.parse(q.validAt as string)) return false;
   return true;
 }

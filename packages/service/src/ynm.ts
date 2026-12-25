@@ -1,4 +1,6 @@
 import {
+  type Allowances,
+  allowances,
   buildContext,
   type ContextBlock,
   type Hit,
@@ -15,6 +17,7 @@ import type {
   Login,
   MemoryRecord,
   MemoryType,
+  NamespaceShare,
   PeopleDoc,
   PurgeInput,
   RecallQuery,
@@ -36,6 +39,7 @@ import {
   PEOPLE_DOCUMENT,
   PersonIdSchema,
   PurgeInputSchema,
+  parseNamespaceShares,
   parsePeople,
   personOfActor,
   RecallQuerySchema,
@@ -59,9 +63,10 @@ import {
 } from "@ynm/store";
 import { RERANK_QUESTION, WRITE_QUESTIONS } from "./dream/questions.js";
 import type { FreshnessReport, IndexManager } from "./indexing.js";
+import { judgeFor } from "./judge-gate.js";
 import type { Mount } from "./mounts.js";
 import { findRedactions, RedactionError } from "./redaction.js";
-import { type RemoteStore, RemoteToolError } from "./remote/store.js";
+import type { RemoteStore } from "./remote/store.js";
 
 export interface YnmOptions {
   mounts: Mount[];
@@ -490,7 +495,8 @@ export class Ynm {
         try {
           const hits = await r.call<RecallHit[]>("memory_recall", query);
           this.remoteIssues.delete(r.id);
-          return (hits ?? []).map((h) => ({ ...h, mount: r.id }));
+          // A hosted store holds only distributed memory; an older one leaves the level out.
+          return (hits ?? []).map((h) => ({ ...h, mount: r.id, level: "distributed" as const }));
         } catch (err) {
           this.remoteIssues.set(r.id, (err as Error).message);
           return [];
@@ -505,8 +511,14 @@ export class Ynm {
    * answers the query; skipped without a calibrated judge or when disabled.
    */
   private async rerank(q: RecallQuery, ranked: RecallHit[]): Promise<RecallHit[]> {
-    const judge = this.models?.judge;
     const cfg = this.dreamConfig;
+    const judge =
+      this.models &&
+      judgeFor(
+        this.models,
+        cfg,
+        ranked.map((h) => h.level)
+      );
     if (!q.text || !judge?.calibrated || !cfg?.rerank || q.rerank === false)
       return ranked.slice(0, q.limit);
     const top = ranked.slice(0, Math.max(q.limit, cfg.rerankTopK));
@@ -537,6 +549,13 @@ export class Ynm {
   /** Pinned plus top memories packed to a token budget, as markdown (ADR-005). */
   async context(raw: ContextQuery | Record<string, unknown>): Promise<ContextBlock> {
     const q = ContextQuerySchema.parse(raw);
+    const named =
+      Array.isArray(q.namespace) || q.namespace?.includes("=")
+        ? parseNamespaceShares([q.namespace].flat())
+        : undefined;
+    const prefixes = named?.map((n) => n.namespace) ?? [q.namespace as string | undefined];
+    const held = named && allowances(named, q.budgetTokens);
+    const validAt = this.now().toISOString();
     const index = this.requireIndex();
     const pinned: IndexedMemory[] = [];
     const lists: Hit[][] = [];
@@ -545,23 +564,27 @@ export class Ynm {
       const ix = await index.ensureFresh(mount);
       // Occurrences never reach the block (buildContext drops them too); leaving them out of the
       // search keeps a long run of repeats from crowding out the candidates that can.
-      const base = {
-        namespace: q.namespace,
-        level: q.level,
-        type: q.type,
-        excludeTags: [OCCURRENCE_TAG],
-      };
-      const p = await ix.search({ ...base, pinnedOnly: true, limit: 200 });
-      for (const m of (await ix.get(p.map((h) => h.memoryId))).values()) pinned.push(m);
-      const hits = await ix.search({ ...base, text: q.text, limit: 100 });
-      lists.push(hits);
-      for (const [id, m] of await ix.get(hits.map((h) => h.memoryId))) byId.set(id, m);
+      // Each named namespace is searched on its own, so none crowds out another's candidates.
+      for (const namespace of prefixes) {
+        const base = {
+          namespace,
+          level: q.level,
+          type: q.type,
+          excludeTags: [OCCURRENCE_TAG],
+          validAt,
+        };
+        const p = await ix.search({ ...base, pinnedOnly: true, limit: 200 });
+        for (const m of (await ix.get(p.map((h) => h.memoryId))).values()) pinned.push(m);
+        const hits = await ix.search({ ...base, text: q.text, limit: 100 });
+        lists.push(hits);
+        for (const [id, m] of await ix.get(hits.map((h) => h.memoryId))) byId.set(id, m);
+      }
     }
     const ranked: Ranked[] = rank([lists.flat()], byId, { hasText: !!q.text, now: this.now() });
     pinned.sort((a, b) => b.importance - a.importance || (a.updatedAt < b.updatedAt ? 1 : -1));
-    const remote = await this.remoteContext(q);
+    const remote = await this.remoteContext(q, named, held);
     const used = remote.reduce((n, b) => n + b.tokens, 0);
-    const local = buildContext(pinned, ranked, byId, q.budgetTokens - used);
+    const local = buildContext(pinned, ranked, byId, q.budgetTokens - used, "Memory", held);
     if (!remote.length) return local;
     return {
       // An empty personal section has empty markdown, so it drops out here.
@@ -574,39 +597,73 @@ export class Ynm {
 
   /**
    * Each remote's own context section, within its share of the budget and a short timeout, so a
-   * slow or unreachable hosted store never holds up a session; it is noted and left out.
+   * slow or unreachable hosted store never holds up a session; it is noted and left out. A remote
+   * takes one namespace a call, so named namespaces are asked for one by one, each out of its own
+   * allowance, and their lines join under one heading.
    */
-  private async remoteContext(q: {
-    mount?: string;
-    level?: Level[];
-    namespace?: string;
-    text?: string;
-    budgetTokens: number;
-  }): Promise<ContextBlock[]> {
+  private async remoteContext(
+    q: {
+      mount?: string;
+      level?: Level[];
+      namespace?: string | string[];
+      text?: string;
+      budgetTokens: number;
+    },
+    named?: NamespaceShare[],
+    held?: Allowances
+  ): Promise<ContextBlock[]> {
     const remotes = this.remotesFor(q);
     if (!remotes.length) return [];
-    const share = Math.floor((q.budgetTokens * REMOTE_CONTEXT_SHARE) / remotes.length);
+    const portion = REMOTE_CONTEXT_SHARE / remotes.length;
+    const unshared = named?.filter((n) => n.share === undefined).length ?? 0;
+    const asks =
+      named && held
+        ? named.map(({ namespace, share }) => {
+            const bucket = held.bucket(namespace);
+            const room = (held.left[bucket] ?? 0) / (share === undefined ? unshared : 1);
+            return { namespace, bucket, budgetTokens: Math.floor(room * portion) };
+          })
+        : [
+            {
+              namespace: q.namespace as string | undefined,
+              bucket: 0,
+              budgetTokens: Math.floor(q.budgetTokens * portion),
+            },
+          ];
     const blocks = await Promise.all(
       remotes.map(async (r) => {
-        try {
-          const block = await r.context(
-            { namespace: q.namespace, text: q.text, budgetTokens: share },
-            REMOTE_CONTEXT_TIMEOUT_MS
-          );
-          this.remoteIssues.delete(r.id);
-          return block.included.length
-            ? {
-                ...block,
-                markdown: block.markdown.replace(/^## Memory\n/, `## Shared memory (${r.id})\n`),
+        let failed: Error | undefined;
+        const parts = await Promise.all(
+          asks
+            .filter((a) => !named || a.budgetTokens > 0)
+            .map(async ({ namespace, bucket, budgetTokens }) => {
+              try {
+                const block = await r.context(
+                  { namespace, text: q.text, budgetTokens },
+                  REMOTE_CONTEXT_TIMEOUT_MS
+                );
+                if (held) held.left[bucket] = (held.left[bucket] ?? 0) - block.tokens;
+                return block;
+              } catch (err) {
+                failed = err as Error;
+                return undefined;
               }
-            : undefined;
-        } catch (err) {
-          this.remoteIssues.set(r.id, (err as Error).message);
-          return undefined;
-        }
+            })
+        );
+        if (failed) this.remoteIssues.set(r.id, failed.message);
+        else this.remoteIssues.delete(r.id);
+        const found = parts.filter((b): b is ContextBlock => !!b?.included.length);
+        if (!found.length) return undefined;
+        const lines = found.map((b) => b.markdown.replace(/^## Memory\n/, "")).join("");
+        return {
+          markdown: `## Shared memory (${r.id})\n${lines}`,
+          included: found.flatMap((b) => b.included),
+          tokens: found.reduce((n, b) => n + b.tokens, 0),
+          truncated: found.some((b) => b.truncated),
+        };
       })
     );
-    return blocks.filter((b): b is ContextBlock => !!b);
+    return blocks.filter((b): b is NonNullable<typeof b> => !!b);
   }
 
   async reindex(mountId?: string): Promise<Record<string, number>> {
@@ -620,8 +677,8 @@ export class Ynm {
     return out;
   }
 
-  async pin(memoryId: string, pinned = true): Promise<WriteResult> {
-    return this.annotate({ memoryId, pinned, reason: pinned ? "pinned" : "unpinned" });
+  async pin(memoryId: string, pinned = true, mount?: string): Promise<WriteResult> {
+    return this.annotate({ memoryId, mount, pinned, reason: pinned ? "pinned" : "unpinned" });
   }
 
   /** Physical removal with an audit marker (ADR-002). History stays unless forgetHistory. */
@@ -676,9 +733,10 @@ export class Ynm {
    * (only if the caller left the default) and refuse content it flags as sensitive.
    */
   private async judgeOnWrite(
-    input: RememberInput
+    input: RememberInput,
+    level: Level
   ): Promise<{ importance?: number; judgment?: Record<string, unknown> }> {
-    const judge = this.models?.judge;
+    const judge = this.models && judgeFor(this.models, this.dreamConfig, [level]);
     if (!judge?.calibrated || this.dreamConfig?.judgeOnWrite === false) return {};
     try {
       const j = await judge.judge(
@@ -739,7 +797,7 @@ export class Ynm {
     const namespace = this.namespaceFor(level, input.namespace);
     const mount = this.routeFor(level, mountId);
     this.guard(level, Ynm.recordTexts(input));
-    const judged = await this.judgeOnWrite(input);
+    const judged = await this.judgeOnWrite(input, level);
     const record = this.stamp({
       memoryId: "",
       op: "create",
@@ -796,24 +854,38 @@ export class Ynm {
   }
 
   /**
-   * An edit (supersede, annotate, forget) of a memory no local mount holds goes to the remotes,
-   * in order, until one has it.
+   * The hosted store an edit (supersede, annotate, forget) goes to, or undefined for a memory a
+   * local mount holds. Only the store the caller named is sent anything: an id this machine does
+   * not hold may be a personal memory from elsewhere or a typing slip, so it is never tried on
+   * the hosted stores in turn.
    */
-  private async editRemote(
-    memoryId: string,
-    tool: string,
-    args: Record<string, unknown>
-  ): Promise<WriteResult> {
-    this.guard("distributed", [JSON.stringify(args)]);
-    for (const remote of this.remotes) {
-      try {
-        return await this.onRemote(remote, tool, args);
-      } catch (err) {
-        if (err instanceof RemoteToolError && /unknown memory/.test(err.message)) continue;
-        throw err;
-      }
+  private async editTarget(memoryId: string, mount?: string): Promise<RemoteStore | undefined> {
+    this.requireMount(mount);
+    const local = await this.find(memoryId);
+    if (local) {
+      if (mount && mount !== local.mount)
+        throw new Error(`memory ${memoryId} is in mount ${local.mount}, not ${mount}`);
+      return;
     }
-    throw new Error(`unknown memory ${memoryId}`);
+    const remote = this.remotes.find((r) => r.id === mount);
+    if (remote) return remote;
+    const hosted = this.remotes.map((r) => r.id).join(", ");
+    throw new Error(
+      mount || !hosted
+        ? `unknown memory ${memoryId}`
+        : `unknown memory ${memoryId} in the local mounts; to edit one in a hosted store, name its mount (${hosted})`
+    );
+  }
+
+  /** An edit on a hosted store. `mount` is this machine's name for it, so it is not sent. */
+  private async editRemote(
+    remote: RemoteStore,
+    tool: string,
+    input: Record<string, unknown> & { mount?: string }
+  ): Promise<WriteResult> {
+    const { mount: _, ...args } = input;
+    this.guard("distributed", [JSON.stringify(args)]);
+    return this.onRemote(remote, tool, args);
   }
 
   /** The distributed mount that keeps the people document, when its provider can. */
@@ -971,8 +1043,8 @@ export class Ynm {
 
   async supersede(raw: SupersedeInput | Record<string, unknown>): Promise<WriteResult> {
     const input = SupersedeInputSchema.parse(raw);
-    if (this.remotes.length && !(await this.find(input.memoryId)))
-      return this.editRemote(input.memoryId, "memory_supersede", input);
+    const remote = await this.editTarget(input.memoryId, input.mount);
+    if (remote) return this.editRemote(remote, "memory_supersede", input);
     const prior = await this.existing(input.memoryId);
     const mount = this.mount(prior.mount);
     this.guard(prior.level, Ynm.recordTexts({ ...input, subject: input.subject ?? undefined }));
@@ -1000,8 +1072,8 @@ export class Ynm {
 
   async annotate(raw: AnnotateInput | Record<string, unknown>): Promise<WriteResult> {
     const input = AnnotateInputSchema.parse(raw);
-    if (this.remotes.length && !(await this.find(input.memoryId)))
-      return this.editRemote(input.memoryId, "memory_annotate", input);
+    const remote = await this.editTarget(input.memoryId, input.mount);
+    if (remote) return this.editRemote(remote, "memory_annotate", input);
     const prior = await this.existing(input.memoryId);
     const record = this.stamp({
       memoryId: prior.memoryId,
@@ -1024,8 +1096,8 @@ export class Ynm {
 
   async forget(raw: ForgetInput | Record<string, unknown>): Promise<WriteResult> {
     const input = ForgetInputSchema.parse(raw);
-    if (this.remotes.length && !(await this.find(input.memoryId)))
-      return this.editRemote(input.memoryId, "memory_forget", input);
+    const remote = await this.editTarget(input.memoryId, input.mount);
+    if (remote) return this.editRemote(remote, "memory_forget", input);
     const prior = await this.existing(input.memoryId);
     const record = this.stamp({
       memoryId: prior.memoryId,

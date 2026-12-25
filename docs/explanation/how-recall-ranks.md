@@ -63,8 +63,9 @@ superseding or annotating a memory makes it recent again.
 ## Pinning
 
 A pinned memory gets the pinned part of the score, which nudges it up in recall. Its real effect
-is on the context block: `memory_context` takes every pinned memory first, then fills the rest
-of its token budget with the best-ranked ones. That is the always-in-context tier, for the few
+is on the context block: `memory_context` takes the pinned memories first, then fills the rest
+of its token budget with the best-ranked ones. A line that does not fit is passed over for the
+next that does, and a memory whose `validTo` has passed is never in the block. That is the always-in-context tier, for the few
 things an agent should never start without. A memory tagged `occurrence`, one event in a series,
 is left out of the block even when pinned; recall still finds it. Pin sparingly; everything pinned spends budget in
 every session.
@@ -78,7 +79,11 @@ probability, blended 0.7 with the judge and 0.3 with the prior score, and the li
 It catches the memory that uses none of the query's words but answers it anyway.
 
 The reranker is skipped without a calibrated judge, for queries without text, when `dream.rerank`
-is off, or when a query passes `rerank: false`. If a judgment fails, that candidate keeps its
+is off, or when a query passes `rerank: false`. A hosted judge (TypeSafe) also skips it when any
+candidate is a personal memory, since the query would go with it. If you keep personal memories,
+that is often the case, and the order stays the weighted one unless
+`dream.hostedJudgePersonal` is on
+([what is sent](../how-to/configure-judge-and-writer.md#what-is-sent-when-and-to-whom)). If a judgment fails, that candidate keeps its
 prior score. Rerank judgments are not stored; they are about one query, not about the memory.
 
 ## What never ranks

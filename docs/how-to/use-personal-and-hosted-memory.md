@@ -1,6 +1,6 @@
 # Use personal memory with a hosted store
 
-Goal: keep your own memory private on your machine while also reading, and deliberately sharing
+Goal: keep your own memory private while also reading, and deliberately sharing
 into, a team's hosted store. Memory is personal by default; sharing is something you choose, one
 memory at a time.
 
@@ -32,7 +32,9 @@ to one ynm, which reaches the hosted store for you over MCP, signed in as you.
 ## What happens
 
 - **"Remember this" stays personal.** A memory that names no level goes to your personal store
-  and never leaves your machine.
+  and is never shared. A hosted judge does not see it either, unless you allow that; see
+  [what is sent](configure-judge-and-writer.md#what-is-sent-when-and-to-whom) for what your model
+  calls receive.
 - **Sharing is a request.** A memory with `level: distributed` goes to the hosted store when there
   is no project store to take it (name the mount, `team`, to choose it over a project store).
   There it is attributed to you and audited, like any write to the hosted store. To share
@@ -41,8 +43,15 @@ to one ynm, which reaches the hosted store for you over MCP, signed in as you.
 - **Recall and context read both.** Results from your personal store and the hosted store come
   back as one list, ranked together, each labelled with its mount. The context block at the start
   of a session has your memory first and a `Shared memory (team)` section after it.
+- **A search goes to every store it reads.** To answer from the hosted store too, a recall or
+  context call that names no level and no mount sends it the query: the search text and its
+  filters, or the context block's namespaces and focus text. That includes text taken from your own
+  memory, if you search for it. To keep a search on this machine, give `level: personal`
+  (`--level personal`) or name a local mount. The check for similar memories that follows a write
+  asks only the store the memory was written to.
 - **Edits go where the memory is.** Superseding, annotating or forgetting a memory by id works on
-  the hosted store's memories too.
+  the hosted store's memories too, when you name its mount (`--mount team`), as recall shows it.
+  Without a mount, an id no local mount holds is sent to no hosted store.
 - **Offline is fine.** If the hosted store cannot be reached, or you are not signed in, reads
   answer from personal memory and say the shared store was left out; session start waits at most
   three seconds for it. A shared write fails with the reason rather than landing somewhere else.

@@ -26,8 +26,14 @@ const GENERATED_NOTE =
 // Shared rendering helpers
 
 const code = (s) => `\`${String(s).replace(/`/g, "'")}\``;
+// GitHub drops a bare <placeholder> as an HTML tag, so escape `<` outside code spans.
+const escapeTags = (s) =>
+  s
+    .split(/(`[^`]*`)/)
+    .map((part, i) => (i % 2 ? part : part.replace(/</g, "&lt;")))
+    .join("");
 const cell = (s) =>
-  String(s ?? "")
+  escapeTags(String(s ?? ""))
     .replace(/\|/g, "\\|")
     .replace(/\n/g, " ");
 const table = (head, rows) =>
@@ -71,6 +77,7 @@ function typeText(raw) {
   const s = unwrap(raw);
   let t;
   if (s.enum) t = s.enum.map((v) => code(v)).join(" | ");
+  else if (s.anyOf) t = s.anyOf.map(typeText).join(" or ");
   else if (s.const !== undefined) t = code(JSON.stringify(s.const));
   else if (s.type === "array") {
     const item = unwrap(s.items);
@@ -286,12 +293,12 @@ async function mcpReference() {
     "Sent to the client in the `initialize` result, and built from the levels the server",
     "actually serves. A local server with a personal store sends:",
     "",
-    ...instructions.split("\n").map((l) => `> ${l}`),
+    ...instructions.split("\n").map((l) => `> ${escapeTags(l)}`),
     "",
     "A hosted server (`--no-personal`) has only the distributed level, which is then the default",
     "when a tool call names none, and its last line reads:",
     "",
-    `> ${serverInstructions(["distributed"]).split("\n").at(-1)}`,
+    `> ${escapeTags(serverInstructions(["distributed"]).split("\n").at(-1))}`,
     "",
     "For a client connected by URL alone, with no hooks, skill or instruction-file block, these",
     "instructions and the tool descriptions below are all the guidance it receives; see",

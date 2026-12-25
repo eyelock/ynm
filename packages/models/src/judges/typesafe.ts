@@ -35,6 +35,7 @@ export const JEV_LIMITS: JudgeLimits = {
 export class TypeSafeJudge implements Judge {
   readonly name = "typesafe";
   readonly calibrated = true;
+  readonly hosted = true;
   readonly guard: SpendGuard;
   constructor(private readonly opts: TypeSafeOptions) {
     if (!opts.apiKey) throw new ModelUnavailableError("typesafe", "no API key (TYPESAFE_API_KEY)");

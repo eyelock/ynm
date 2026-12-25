@@ -48,6 +48,38 @@ describe("ynm hook", () => {
     expect(hso.additionalContext).toContain("called Dee");
   });
 
+  it("session-start and context take --namespace more than once", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ynm-hook-ns-"));
+    for (const [namespace, content] of [
+      ["project/one", "Alpha note"],
+      ["project/two", "Beta note"],
+      ["project/three", "Gamma note"],
+    ] as const)
+      expect(
+        ynm(dir, "remember", "--type", "semantic", "--namespace", namespace, "--content", content)
+          .status
+      ).toBe(0);
+    const flags = ["--namespace", "project/one", "--namespace=project/two=30%"];
+    // --cwd after the event is the fast path; a global flag first goes through oclif.
+    for (const args of [
+      ["hook", "session-start", ...flags],
+      ["hook", "session-start", "--cwd", dir, ...flags],
+    ]) {
+      const r = ynmWithInput(dir, hookJson({ cwd: dir }), ...args);
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("Alpha note");
+      expect(r.stdout).toContain("Beta note");
+      expect(r.stdout).not.toContain("Gamma note");
+    }
+    const context = ynm(dir, "context", ...flags);
+    expect(context.status).toBe(0);
+    expect(context.stdout).toContain("Beta note");
+    expect(context.stdout).not.toContain("Gamma note");
+    expect(ynm(dir, "context", "--namespace", "a=200%").status).toBe(2);
+    const bad = ynmWithInput(dir, "{}", "hook", "session-start", "--namespace=");
+    expect(bad.stdout.trim()).toBe("{}");
+  });
+
   it("prompt nudges on a remember intent and is silent otherwise", () => {
     const yes = hook(
       cwd,

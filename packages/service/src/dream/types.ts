@@ -1,4 +1,4 @@
-import type { DreamConfig, StoredJudgment } from "@ynm/model";
+import type { DreamConfig, Level, StoredJudgment } from "@ynm/model";
 import type { Judge, Judgment, Question, Usage, Writer } from "@ynm/models";
 import type { MemoryWithMount, Ynm } from "../ynm.js";
 
@@ -29,7 +29,10 @@ export interface DreamReport {
    * judged none of them, so `changed` and `flagged` are empty for those passes.
    */
   judged: boolean;
+  /** The configured judge. */
   judge: { name: string; calibrated: boolean };
+  /** The judge each level's memories go to: a hosted judge is kept from personal ones. */
+  judges: Record<Level, { name: string; calibrated: boolean }>;
   writer: string;
   passes: Record<string, PassReport>;
   /** Memories new or changed since a run last finished with them; 0 means only expiry ran. */
@@ -52,6 +55,8 @@ export interface DreamContext {
   judging: boolean;
   namespace?: string;
   maxPairs: number;
+  /** Input tokens spent on a judge other than the configured one, which costs nothing there. */
+  unbilled: { inputTokens: number };
   /** Judgments so far in the current pass; reset by the engine before each pass. */
   pairsJudged: { n: number };
   /** Memories to judge this run: new, or changed since a run last finished with them. */
@@ -92,11 +97,11 @@ export function emptyReport(): PassReport {
 /** Records on `r` what kind of judge answered: uncalibrated, and whether it was the heuristic. */
 export function noteJudge(
   r: PassReport,
-  ctx: Pick<DreamContext, "judge">,
+  judge: Pick<Judge, "name">,
   j: Pick<Judgment, "calibrated">
 ): void {
   if (!j.calibrated) r.uncalibrated = true;
-  if (ctx.judge.name === "heuristic") r.fallback = true;
+  if (judge.name === "heuristic") r.fallback = true;
 }
 
 export function addUsage(into: Usage, u?: Usage): void {

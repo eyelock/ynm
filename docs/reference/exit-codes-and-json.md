@@ -113,10 +113,15 @@ content, in the [record format](record-format.md).
     "createdAt": "2026-09-29T13:58:22.002Z",
     "updatedAt": "2026-09-29T13:58:22.002Z",
     "versions": 1,
-    "mount": "personal"
+    "mount": "personal",
+    "recency": 0.98
   }
 ]
 ```
+
+`recency` is the recency score recall would give the memory now, from 0 to 1: how much it has faded
+with age, by the [half-life of its type](memory-types.md). A type that does not fade is always 1. It
+is worked out when the command runs, not stored.
 
 `review list` prints the same shape, limited to memories with `needsReview`.
 
@@ -171,6 +176,10 @@ This one started on an empty store, so its `context.markdown` is empty; the huma
     "dryRun": true,
     "judged": false,
     "judge": { "name": "heuristic", "calibrated": false },
+    "judges": {
+      "personal": { "name": "heuristic", "calibrated": false },
+      "distributed": { "name": "heuristic", "calibrated": false }
+    },
     "writer": "none",
     "passes": {
       "expire": {
@@ -198,12 +207,19 @@ candidates (their `changed` and `flagged` are empty, `estimatedCostUsd` is 0) an
 output says `N candidates (not judged; add --judge)`. A real run, and `--dry-run --judge`, have it
 true.
 
+`judge` is the configured judge. `judges` is the one the memories of each level go to, and the two
+can differ: a hosted judge (TypeSafe) is not shown personal memory unless
+`dream.hostedJudgePersonal` is on, so `judges.personal` is then `writer-emulated`, or `heuristic`
+without a Writer, while `judge` still reads `typesafe`
+([what is sent](../how-to/configure-judge-and-writer.md#what-is-sent-when-and-to-whom)).
+
 Per pass, `fallback` is true when the pass took its no-model path: the heuristic judge answered,
 or a Writer step was absent, skipped or failed. A pass whose Writer ran and wrote is not a
 fallback. `uncalibrated` is true when an uncalibrated judge (the heuristic, or one emulated by a
 Writer) answered; it can flag for review but never act.
 
-`fresh` counts the memories new or changed since a run with this judge last finished with them;
+`fresh` counts the memories new or changed since a run with the judge for their level last finished
+with them;
 `dreamed` counts the ones this run finished with and marked (always 0 for a dry run, or a run
 limited by `--passes` or `--namespace`). With `fresh` at 0 only `expire` runs, and the plain
 output adds the line `nothing new since the last run; only expiry ran`. Passes appear in the order `expire`, `retention`, `promote`, `dedupe`, `contradict`, `reflect`, `normalise`.

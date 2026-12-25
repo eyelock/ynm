@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { normaliseNamespacePrefix } from "@ynm/model";
 import { tokenize } from "./tokens.js";
 import type { Hit, IndexCapabilities, IndexedMemory, IndexQuery, MemoryIndex } from "./types.js";
 
@@ -189,7 +190,7 @@ export class SqliteIndex implements MemoryIndex {
       clauses.push(`m.level IN (${q.level.map(() => "?").join(",")})`);
       params.push(...q.level);
     }
-    const nsPrefix = q.namespace?.replace(/\/+$/, "");
+    const nsPrefix = q.namespace && normaliseNamespacePrefix(q.namespace);
     if (nsPrefix) {
       clauses.push("(m.namespace = ? OR m.namespace LIKE ?)");
       params.push(nsPrefix, `${nsPrefix.replace(/[%_]/g, "\\$&")}/%`);
@@ -219,6 +220,13 @@ export class SqliteIndex implements MemoryIndex {
       params.push(q.until);
     }
     if (q.pinnedOnly) clauses.push("m.pinned = 1");
+    if (q.validAt) {
+      // Read from the folded state, so an index built before this filter needs no migration.
+      // julianday compares instants, whatever offset each time was written with.
+      const validTo = "json_extract(m.state, '$.current.validTo')";
+      clauses.push(`(${validTo} IS NULL OR julianday(${validTo}) > julianday(?))`);
+      params.push(q.validAt);
+    }
     return clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
   }
 

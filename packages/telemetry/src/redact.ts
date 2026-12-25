@@ -35,5 +35,10 @@ export function redactText(text: string, patterns: readonly RegExp[], max = MAX_
  * error message can quote what it failed to parse, and a request body is content.
  */
 export function logBody(line: string, patterns: readonly RegExp[]): string {
-  return redactText(line.replace(/"(?:[^"\\]|\\.)*"/g, '"…"'), patterns, MAX_LINE);
+  // The closing quote is optional so that a match, once begun, never fails: a line of escaped
+  // quotes with no closing one would otherwise be scanned again from each of them.
+  const masked = line.replace(/"(?:[^"\\]|\\.)*("?)/g, (quoted, closing) =>
+    closing ? '"…"' : quoted
+  );
+  return redactText(masked, patterns, MAX_LINE);
 }

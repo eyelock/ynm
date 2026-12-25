@@ -13,7 +13,9 @@ call, its cost and its latency, in the path of every tool call an agent makes, a
 guesses an agent that usually knows what it meant to remember. ynm's write path never generates
 text. It does two cheap things: it tells the agent when similar memories already exist, so the
 agent can supersede instead of duplicating, and, when a calibrated Judge is available, it scores
-importance and refuses content that looks sensitive. Everything else waits for a dream.
+the importance of a distributed memory and refuses one that looks sensitive. A hosted judge does
+this for a personal memory only if `dream.hostedJudgePersonal` is on. Everything else waits for a
+dream.
 
 Dreaming only ever appends records: a `supersede`, an `annotate`, a `tombstone`. It never edits
 or deletes a line, so it is safe to run on any clone, its results merge with everyone else's,
@@ -44,6 +46,11 @@ A dream runs these in order over one namespace, or over everything:
    reflection on that subject. Occurrences count as episodes like any other.
 6. **Normalise.** Relative dates ("yesterday", "3 days ago") are rewritten as absolute ones,
    counted from when the memory was recorded. No model.
+
+A dream keeps a memory's start and end dates (`validFrom`, `validTo`): a promoted copy and a
+normalised version carry them over. A merge of two duplicates keeps the widest span either one
+states, from the earlier start to the later end. If either has no start, the merged memory has
+none, and the same for the end, so a merge never ends a fact that one of the two still holds open.
 
 Candidate pairs come from the index and are capped per run, so a dream over a large store costs
 a bounded number of judgments.

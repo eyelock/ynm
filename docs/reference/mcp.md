@@ -19,7 +19,7 @@ actually serves. A local server with a personal store sends:
 A hosted server (`--no-personal`) has only the distributed level, which is then the default
 when a tool call names none, and its last line reads:
 
-> - Level: distributed only: everything stored on this server is shared with everyone who uses it, and it can keep nothing private. memory_remember stores nothing unless level is distributed, so before the user's first memory here, tell them it will be shared and ask; if they want it private, it belongs in a local ynm. Leave namespace out and a shared memory is filed as theirs (user/<their person id> once signed in); name one such as common to file it with the team.
+> - Level: distributed only: everything stored on this server is shared with everyone who uses it, and it can keep nothing private. memory_remember stores nothing unless level is distributed, so before the user's first memory here, tell them it will be shared and ask; if they want it private, it belongs in a local ynm. Leave namespace out and a shared memory is filed as theirs (user/&lt;their person id> once signed in); name one such as common to file it with the team.
 
 For a client connected by URL alone, with no hooks, skill or instruction-file block, these
 instructions and the tool descriptions below are all the guidance it receives; see
@@ -55,7 +55,7 @@ CLI: `ynm remember`.
 |---|---|---|---|---|
 | `type` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` | yes |  | Memory type |
 | `level` | `personal` \| `distributed` |  |  | personal (private; the default) or distributed (shared with everyone on the store; only when the user chose to share). A store with no personal level stores nothing unless this is distributed |
-| `namespace` | string (max 512) |  |  | Where it lives; omit for your own: user/<you> (on a hosted store, your person id), else common |
+| `namespace` | string (max 512) |  |  | Where it lives; omit for your own: user/&lt;you> (on a hosted store, your person id), else common |
 | `content` | string (max 65536) | yes |  | Markdown; the memory itself |
 | `summary` | string (max 280) |  |  | One line summary; derived from content if omitted |
 | `subject` | string (max 200) |  |  | Entity or topic key |
@@ -84,7 +84,7 @@ CLI: `ynm recall`.
 | `text` | string (max 2000) |  |  | Free text; omit to filter and rank by recency and importance only |
 | `type` | array of `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Restrict to these memory types |
 | `level` | array of `personal` \| `distributed` |  |  | Restrict to these levels |
-| `namespace` | string |  |  | Namespace prefix |
+| `namespace` | string (max 512) |  |  | Namespace prefix |
 | `subject` | string |  |  | Exact subject key |
 | `tags` | array of string |  |  | All of these tags must be present |
 | `dataKey` | string |  |  | Only memories whose data has this key |
@@ -105,7 +105,7 @@ CLI: `ynm context`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `namespace` | string |  |  | Namespace prefix |
+| `namespace` | string (max 517) or array of string (max 517) |  |  | Namespace prefix, or a list of them to load only those, each as &lt;namespace> or &lt;namespace>=&lt;percent>% of the budget |
 | `level` | array of `personal` \| `distributed` |  |  | Restrict to these levels |
 | `type` | array of `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Restrict to these memory types |
 | `text` | string (max 2000) |  |  | Optional focus text for the ranked part |
@@ -136,6 +136,7 @@ CLI: `ynm supersede`.
 | `links[].rel` | `supersedes` \| `derives-from` \| `contradicts` \| `supports` \| `about` \| `in-session` | yes |  |  |
 | `links[].to` | string | yes |  | memoryId of the target |
 | `memoryId` | string | yes |  | Memory to supersede |
+| `mount` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 
 ### memory_annotate
 
@@ -146,6 +147,7 @@ CLI: `ynm annotate`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `memoryId` | string | yes |  | Memory to annotate |
+| `mount` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 | `tags` | array of string (max 64) |  |  | Tags to add |
 | `links` | array of object |  |  | Links to add |
 | `links[].rel` | `supersedes` \| `derives-from` \| `contradicts` \| `supports` \| `about` \| `in-session` | yes |  |  |
@@ -167,6 +169,7 @@ CLI: `ynm forget`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `memoryId` | string | yes |  | Memory to tombstone |
+| `mount` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 | `reason` | string (max 1000) |  |  | Why |
 | `session` | string |  |  | Session id for provenance |
 
@@ -180,7 +183,7 @@ CLI: `ynm session`.
 |---|---|---|---|---|
 | `action` | `start` \| `end` | yes |  | start or end a session |
 | `sessionId` | string |  |  | Session id (required for end) |
-| `namespace` | string |  |  | Namespace prefix for the context block |
+| `namespace` | string (max 512) |  |  | Namespace prefix for the context block |
 | `budgetTokens` | integer 1..50000 |  | `1500` | Context block budget |
 | `ttl` | string |  | `PT8H` | Default working-memory TTL |
 | `expire` | boolean |  | `true` | On end: tombstone expired working memory |
@@ -194,7 +197,7 @@ CLI: `ynm dream`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `passes` | array of `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise` |  | `["expire","promote","dedupe","contradict","reflect","normalise"]` | Passes to run |
-| `namespace` | string |  |  | Restrict to a namespace prefix |
+| `namespace` | string (max 512) |  |  | Restrict to a namespace prefix |
 | `dryRun` | boolean |  | `false` | Report the candidates each pass would consider, calling no model |
 | `judge` | boolean |  | `false` | With dryRun, judge the candidates and report what would change (calls the model) |
 | `maxPairs` | integer >= 1 |  |  | Cap on judged pairs this run |
@@ -239,7 +242,7 @@ CLI: `ynm people`.
 | `memory://status` | `application/json` | Mounts, shard counts and index freshness |
 | `memory://context` | `text/markdown` | The session-start memory block (pinned first, then ranked) |
 | `memory://{mount}/{memoryId}` | `application/json` | One memory by mount and id, as JSON (template) |
-| `memory://{mount}/wiki/{+path}` | `text/markdown` | A page of the markdown projection: index.md, log.md, memories/<id>.md, entities/<slug>.md, topics/<slug>.md (template) |
+| `memory://{mount}/wiki/{+path}` | `text/markdown` | A page of the markdown projection: index.md, log.md, memories/&lt;id>.md, entities/&lt;slug>.md, topics/&lt;slug>.md (template) |
 
 ## Prompts
 

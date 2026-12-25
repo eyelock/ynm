@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { trimTrailing } from "./trim.js";
 import { ULID_PATTERN } from "./ulid.js";
 
 export const MODEL_SCHEMA_VERSION = 1 as const;
@@ -48,10 +49,12 @@ export type Relation = z.infer<typeof RelationSchema>;
 
 /** Namespaces are unbounded `/`-separated paths; segments are [a-z0-9._-] (ADR-001). */
 export const NAMESPACE_PATTERN = /^[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)*$/;
+/** The longest a namespace, or a filter on one, may be. */
+export const MAX_NAMESPACE_LENGTH = 512;
 export const NamespaceSchema = z
   .string()
   .min(1)
-  .max(512)
+  .max(MAX_NAMESPACE_LENGTH)
   .regex(
     NAMESPACE_PATTERN,
     "namespace segments start with [a-z0-9] and contain [a-z0-9._-], separated by /"
@@ -66,14 +69,17 @@ export const NamespaceSchema = z
 
 /** Strips trailing slashes from a namespace prefix; "/" or "" leaves an empty prefix (no filter). */
 export function normaliseNamespacePrefix(prefix: string): string {
-  return prefix.replace(/\/+$/, "");
+  return trimTrailing(prefix, "/");
 }
 
 /**
  * A namespace prefix used to filter (list, recall, context, export, session, consolidate). Unlike
  * NamespaceSchema it is lenient, and a trailing slash is dropped so "factory/" matches "factory".
  */
-export const NamespaceFilterSchema = z.string().transform(normaliseNamespacePrefix);
+export const NamespaceFilterSchema = z
+  .string()
+  .max(MAX_NAMESPACE_LENGTH)
+  .transform(normaliseNamespacePrefix);
 
 /** Well-known namespaces (ADR-001). */
 export const COMMON_NAMESPACE = "common";
@@ -160,7 +166,9 @@ export const MemoryRecordSchema = z
     pinned: z
       .boolean()
       .optional()
-      .describe("Always included in the context block, unless tagged occurrence"),
+      .describe(
+        "Packed first into the context block, unless tagged occurrence or past its validTo"
+      ),
     needsReview: z.boolean().optional().describe("Flagged by a low-confidence model decision"),
     recordedAt: IsoDateTimeSchema.describe("Transaction time"),
     validFrom: IsoDateTimeSchema.optional().describe("Event time the memory became true"),
@@ -247,6 +255,15 @@ export const RememberInputSchema = RememberFieldsSchema.overwrite((r) =>
 );
 export type RememberInput = z.infer<typeof RememberInputSchema>;
 
+/** Where an edit goes; required for a memory only a hosted store holds. */
+const EditMountSchema = z
+  .string()
+  .min(1)
+  .optional()
+  .describe(
+    "Mount that holds the memory, as recall shows it; required for a memory in a hosted store"
+  );
+
 export const SupersedeInputSchema = RememberFieldsSchema.pick({
   content: true,
   summary: true,
@@ -262,13 +279,14 @@ export const SupersedeInputSchema = RememberFieldsSchema.pick({
   source: true,
   links: true,
 })
-  .extend({ memoryId: UlidSchema.describe("Memory to supersede") })
+  .extend({ memoryId: UlidSchema.describe("Memory to supersede"), mount: EditMountSchema })
   .strict();
 export type SupersedeInput = z.infer<typeof SupersedeInputSchema>;
 
 export const AnnotateInputSchema = z
   .object({
     memoryId: UlidSchema.describe("Memory to annotate"),
+    mount: EditMountSchema,
     tags: z.array(z.string().min(1).max(64)).optional().describe("Tags to add"),
     links: z.array(LinkSchema).optional().describe("Links to add"),
     importance: UnitSchema.optional().describe("New importance"),
@@ -285,6 +303,7 @@ export type AnnotateInput = z.infer<typeof AnnotateInputSchema>;
 export const ForgetInputSchema = z
   .object({
     memoryId: UlidSchema.describe("Memory to tombstone"),
+    mount: EditMountSchema,
     reason: z.string().max(1000).optional().describe("Why"),
     session: z.string().optional().describe("Session id for provenance"),
   })

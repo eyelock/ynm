@@ -109,6 +109,23 @@ describe("a remote mount: a hosted ynm over MCP (ADR-004, ADR-017)", () => {
     expect(block.markdown).toMatch(/Thursdays/);
   });
 
+  it("asks the shared store for each named namespace and joins them under one heading", async () => {
+    const y = local(hosted.handle.url);
+    await y.remember({ type: "semantic", namespace: "user/david", content: "Mine to keep" });
+    for (const [namespace, content] of [
+      ["team/a", "Alpha ships weekly"],
+      ["team/b", "Beta ships monthly"],
+      ["team/c", "Gamma is not asked for"],
+    ] as const)
+      await y.remember({ type: "semantic", level: "distributed", namespace, content });
+    const block = await y.context({ namespace: ["user/david", "team/a=25%", "team/b"] });
+    expect(block.markdown.match(/## Shared memory \(team\)/g)).toHaveLength(1);
+    expect(block.markdown).toMatch(/Mine to keep/);
+    expect(block.markdown).toMatch(/Alpha/);
+    expect(block.markdown).toMatch(/Beta/);
+    expect(block.markdown).not.toMatch(/Gamma|Thursdays/);
+  });
+
   it("edits and promotes through the hosted store", async () => {
     const y = local(hosted.handle.url);
     const shared = await y.remember({
@@ -119,14 +136,15 @@ describe("a remote mount: a hosted ynm over MCP (ADR-004, ADR-017)", () => {
     });
     const edited = await y.supersede({
       memoryId: shared.memoryId,
+      mount: "team",
       content: "The staging URL is stage.example.com",
     });
     expect(edited.mount).toBe("team");
     const server = await hosted.getYnm();
     expect((await server.find(shared.memoryId))?.current.content).toMatch(/stage\.example/);
-    await expect(y.forget({ memoryId: "01M40000000000000000000000" })).rejects.toThrow(
-      /unknown memory/
-    );
+    await expect(
+      y.forget({ memoryId: "01M40000000000000000000000", mount: "team" })
+    ).rejects.toThrow(/unknown memory/);
 
     const personal = await y.remember({
       type: "procedural",

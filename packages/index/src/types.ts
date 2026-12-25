@@ -14,6 +14,8 @@ export interface IndexQuery {
   since?: string;
   until?: string;
   pinnedOnly?: boolean;
+  /** Leave out memories whose validTo is at or before this time. */
+  validAt?: string;
   includeTombstoned?: boolean;
   /** Candidates to return before ranking; the service asks for more than the caller's limit. */
   limit: number;
