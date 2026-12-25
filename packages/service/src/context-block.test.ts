@@ -145,7 +145,7 @@ describe("chooseContextSize", () => {
   it("reports an unknown value and falls through", () => {
     expect(choose({ flag: "huge", env: "toString", config: "small" })).toBe("small");
     expect(warned).toEqual([
-      'ynm: --size "huge" is not small, medium or large; ignored',
+      'ynm: --memory "huge" is not small, medium or large; ignored',
       'ynm: AGENT_MEMORY_SIZE "toString" is not small, medium or large; ignored',
     ]);
   });

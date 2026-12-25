@@ -41,7 +41,7 @@ upgrade with the binary.
   `memory_session start` does) and returns the context block as
   `hookSpecificOutput.additionalContext`, prefixed by one line: use `memory_recall` for more, use
   `memory_remember` to keep facts, not note files. `--namespace`, repeatable, limits the block
-  to the namespaces named. The block's size is taken from `--size`, else `AGENT_MEMORY_SIZE`,
+  to the namespaces named. The block's size is taken from `--memory`, else `AGENT_MEMORY_SIZE`,
   else `context.size` in config, else `large` when namespaces are named; with none of these it
   has the default token budget (ADR-005).
 - `prompt` returns a one-sentence nudge toward `memory_remember` (and `memory_supersede`) when

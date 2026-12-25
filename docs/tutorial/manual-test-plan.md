@@ -62,7 +62,7 @@ Steps marked with a condition need a key or an optional tool and may be skipped.
 | 3.11 | [The context block (2)](03-recall-and-context.md#the-context-block) | `ynm context --text "staging" --budget-tokens 60` |  |
 | 3.12 | [The context block (3)](03-recall-and-context.md#the-context-block) | `ynm context --budget-tokens 40` |  |
 | 3.13 | [The context block (4)](03-recall-and-context.md#the-context-block) | `ynm context --namespace user/sam --namespace project/api=25%` |  |
-| 3.14 | [Sizes](03-recall-and-context.md#sizes) | `ynm context --size small` |  |
+| 3.14 | [Sizes](03-recall-and-context.md#sizes) | `ynm context --memory small` |  |
 | 3.15 | [Pin a memory](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF"` |  |
 | 3.16 | [Pin a memory (2)](03-recall-and-context.md#pin-a-memory) | `ynm recall --pinned-only` |  |
 | 3.17 | [Pin a memory (3)](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF" --unpin` |  |
