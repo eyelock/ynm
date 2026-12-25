@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ContextNamespacesSchema } from "./query.js";
+import { ContextNamespacesSchema, ContextSizeSchema } from "./query.js";
 import { DEFAULT_WORKING_TTL, IsoDurationSchema, NamespaceFilterSchema } from "./record.js";
 
 export const SessionStartInputSchema = z
@@ -13,13 +13,14 @@ export const SessionStartInputSchema = z
     namespace: ContextNamespacesSchema.optional().describe(
       "Namespaces for the context block, as in a context query"
     ),
+    size: ContextSizeSchema.optional().describe("Context block size, as in a context query"),
     budgetTokens: z
       .number()
       .int()
       .positive()
       .max(50_000)
-      .default(1500)
-      .describe("Context block budget"),
+      .optional()
+      .describe("Context block budget, as in a context query"),
     ttl: IsoDurationSchema.default(DEFAULT_WORKING_TTL).describe(
       "Default TTL for working memory in this session"
     ),
@@ -43,6 +44,7 @@ export const CONSOLIDATE_PASSES = [
   "contradict",
   "reflect",
   "normalise",
+  "brief",
 ] as const;
 export const ConsolidateInputSchema = z
   .object({

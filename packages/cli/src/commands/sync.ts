@@ -14,7 +14,11 @@ export default class Sync extends YnmCommand {
     remote: Flags.string({ description: "Remote name (default from config)" }),
     push: Flags.boolean({ description: "Push after merging", default: true, allowNo: true }),
     pull: Flags.boolean({ description: "Fetch and merge first", default: true, allowNo: true }),
-    "dry-run": Flags.boolean({ description: "Report what would change", default: false }),
+    "dry-run": Flags.boolean({
+      description: "Report what would change",
+      default: false,
+      allowNo: true,
+    }),
     mount: Flags.string({ description: "Only this mount (required to sync personal)" }),
     quiet: Flags.boolean({ description: "No output unless something fails", default: false }),
   };

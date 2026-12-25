@@ -5,11 +5,11 @@ import {
   type Change,
   CLIENT_ADAPTERS,
   changeIsNoop,
-  changeTarget,
   clientAdapter,
   clientReports,
   formatClientReport,
   loadConfig,
+  planLines,
   projectClients,
   ynmHome,
 } from "@ynm/service";
@@ -125,7 +125,7 @@ export default class Client extends YnmCommand {
         results
           .flatMap((r) => [
             ...heading(r.client),
-            ...(r.plan.map((c) => `${c.kind.padEnd(10)} ${changeTarget(c)}  (${c.reason})`) || []),
+            ...r.plan.flatMap(planLines),
             ...(r.plan.length ? [] : r.inPlace),
           ])
           .join("\n")

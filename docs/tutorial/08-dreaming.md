@@ -76,7 +76,11 @@ dedupe: 8 candidates (not judged; add --judge)
 contradict: 1 candidates (not judged; add --judge)
 reflect: 0/0 would change
 normalise: 0/0 would change
+brief: 1 candidates (not judged; add --judge)
 ```
+
+`brief` counts one namespace with memories it has not read; it needs a Writer, and here there is
+none.
 
 To see the judge's verdicts without writing anything, add `--judge`. With a real model that
 costs money, which is why it is opt-in; here the judge is the free heuristic:
@@ -95,6 +99,7 @@ dedupe: 0/8 would change
 contradict: 0/1 would change
 reflect: 0/0 would change
 normalise: 0/0 would change
+brief: 0/1 would change
 ```
 
 Nothing would change because there is no model. With no key and no `claude` CLI, ynm judges
@@ -121,7 +126,7 @@ ynm dream
 ynm review list
 ```
 
-Expected: the same seven pass lines with `changed` in place of `would change` and the same
+Expected: the same eight pass lines with `changed` in place of `would change` and the same
 counts (`0/8` and `0/1`), then a review queue of four memories, the two pairs, newest first:
 
 ```text
@@ -226,6 +231,24 @@ earlier and nothing has cleared that flag, so clear it now with `ynm review clea
 like. Each judgment is stored on the memory it changed, with the questions asked, the
 probabilities, the model and its version, so you can see why. Judges advise; the code applies
 thresholds and does the writing.
+
+## Correct a brief
+
+The `brief` pass needs a Writer, so this tutorial's store has no brief yet:
+
+```bash
+ynm brief list user/tutorial
+```
+
+Expected:
+
+```text
+no brief of user/tutorial
+```
+
+With a Writer, the same command lists each item with an id and the memories it was drawn from.
+`ynm brief remove` and `ynm brief rewrite` take that id and a `--reason`, and a later dream does
+not undo them ([correcting a brief](../explanation/dreaming.md#correcting-a-brief)).
 
 ## Cleanup
 

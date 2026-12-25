@@ -1,8 +1,10 @@
+export * from "./brief-correct.js";
 /**
  * @ynm/service: everything MCP and CLI call (ADR-008). Talks to the store and index seams only.
  */
 export * from "./clients/index.js";
 export * from "./config.js";
+export * from "./context-size.js";
 export * from "./doctor.js";
 export * from "./dream/index.js";
 export * from "./hooks/index.js";

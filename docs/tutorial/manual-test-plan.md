@@ -62,11 +62,12 @@ Steps marked with a condition need a key or an optional tool and may be skipped.
 | 3.11 | [The context block (2)](03-recall-and-context.md#the-context-block) | `ynm context --text "staging" --budget-tokens 60` |  |
 | 3.12 | [The context block (3)](03-recall-and-context.md#the-context-block) | `ynm context --budget-tokens 40` |  |
 | 3.13 | [The context block (4)](03-recall-and-context.md#the-context-block) | `ynm context --namespace user/sam --namespace project/api=25%` |  |
-| 3.14 | [Pin a memory](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF"` |  |
-| 3.15 | [Pin a memory (2)](03-recall-and-context.md#pin-a-memory) | `ynm recall --pinned-only` |  |
-| 3.16 | [Pin a memory (3)](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF" --unpin` |  |
-| 3.17 | [Annotate without changing content](03-recall-and-context.md#annotate-without-changing-content) | `ynm annotate --memory-id "$REF" --importance 0.9 --tags favourite` |  |
-| 3.18 | [Cleanup](03-recall-and-context.md#cleanup) | `cd /tmp` |  |
+| 3.14 | [Sizes](03-recall-and-context.md#sizes) | `ynm context --memory small` |  |
+| 3.15 | [Pin a memory](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF"` |  |
+| 3.16 | [Pin a memory (2)](03-recall-and-context.md#pin-a-memory) | `ynm recall --pinned-only` |  |
+| 3.17 | [Pin a memory (3)](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF" --unpin` |  |
+| 3.18 | [Annotate without changing content](03-recall-and-context.md#annotate-without-changing-content) | `ynm annotate --memory-id "$REF" --importance 0.9 --tags favourite` |  |
+| 3.19 | [Cleanup](03-recall-and-context.md#cleanup) | `cd /tmp` |  |
 
 ## [Editing History](04-editing-history.md)
 
@@ -165,7 +166,8 @@ Steps marked with a condition need a key or an optional tool and may be skipped.
 | 8.9 | [Promote to the team](08-dreaming.md#promote-to-the-team) | `THURSDAY=$(ynm review list \| head -1 \| cut -d' ' -f1)` |  |
 | 8.10 | [With a model: dedupe and contradict act](08-dreaming.md#with-a-model-dedupe-and-contradict-act) | `echo '{"dream":{"judge":"auto","hostedJudgePersonal":true}}' > /tmp/y...` | needs `TYPESAFE_API_KEY` |
 | 8.11 | [With a model: dedupe and contradict act (2)](08-dreaming.md#with-a-model-dedupe-and-contradict-act) | `ynm list` | needs `TYPESAFE_API_KEY` |
-| 8.12 | [Cleanup](08-dreaming.md#cleanup) | `cd /tmp` |  |
+| 8.12 | [Correct a brief](08-dreaming.md#correct-a-brief) | `ynm brief list user/tutorial` |  |
+| 8.13 | [Cleanup](08-dreaming.md#cleanup) | `cd /tmp` |  |
 
 ## [Wiki Projection](09-wiki.md)
 

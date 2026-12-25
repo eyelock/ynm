@@ -32,7 +32,7 @@ service configures its own credentials for the scheduled dream worker. Each drea
 specified as Judge questions, an optional Writer step, a no-model fallback and confidence bands;
 the table in ADR-012 is the source for that mapping.
 
-**Consolidate ("dream").** `ynm dream` / `memory_consolidate` runs six passes over one namespace,
+**Consolidate ("dream").** `ynm dream` / `memory_consolidate` runs seven passes over one namespace,
 implemented in `packages/service/src/dream`. Candidate pairs come from the index (each memory's
 nearest neighbours of the same type and mount), capped per pass by `maxPairsPerRun`.
 
@@ -49,6 +49,9 @@ nearest neighbours of the same type and mount), capped per pass by `maxPairsPerR
    after the Noul battery (unsupported claim, lost fact, wrong date) passes.
 6. Normalise: relative dates are rewritten to absolute from `recordedAt` (no model); importance
    re-scored.
+7. Brief: for each namespace (and each shared store holding it), one `reflective` record with the subject `brief:<namespace>`, a
+   ranked list of rules and current facts in its `data` (requires a Writer). Each new item is
+   checked against its sources before it is written.
 
 The wiki projection (ADR-010) is regenerated afterwards if enabled.
 
@@ -115,3 +118,15 @@ None.
   evidence moves forward and old occurrences age out. Retention runs before reflect, so stale
   occurrences no reflection rests on cannot add up to a new one. Tombstone rather than purge:
   space reclamation stays with `ynm purge`.
+- 2026-12-23: the brief pass. It keeps its own `briefed` mark on each memory it has read, so it
+  runs in a partial dream and reads memories that were dreamed before it existed. It never sends a
+  personal source, nor the write of a personal brief, to a hosted judge, whatever
+  `hostedJudgePersonal` says. A namespace other than `user/<id>` that holds shared memory is
+  briefed from shared memory only. A shared brief is made from, written to and follows sources
+  within one shared store, so a namespace held by two stores has a brief in each. With no live
+  brief, everything is read again; several live briefs are carried into one before the rest are
+  retired.
+- 2026-12-24: corrections. The brief's owner lists, removes and rewrites items (`ynm brief`,
+  `memory_brief`). A correction is kept in the brief's `data` against the item's sources, at the
+  brief's own level and in its own store, so a personal one's words reach no shared record. A
+  later dream does not write the item back without a source written since.

@@ -1,18 +1,24 @@
 import { guidance } from "@ynm/model";
 import { TOOL_SPECS, type ToolSpec } from "../tools.js";
 
-/** Where the skill lives in ynm's repository, for includes (`integrations/skills/ynm-memory`). */
-export const SKILLS_PATH = "integrations";
+/** The skill's name, and the folder that holds it wherever it is installed. */
+export const SKILL_NAME = "ynm-agent";
+/** Its name up to v0.6.6. Old installs still carry it; ynm never writes it. */
+export const OLD_SKILL_NAME = "ynm-memory";
+/** Where the skill lives in ynm's repository, for includes (`.agents/skills/ynm-agent`). */
+export const SKILLS_PATH = ".agents";
+/** Where it lived up to v0.6.6 (`integrations/skills/ynm-memory`). */
+export const OLD_SKILLS_PATH = "integrations";
 
 /**
- * The one `ynm-memory` skill, in the Agent Skills format (name and description frontmatter,
+ * The one `ynm-agent` skill, in the Agent Skills format (name and description frontmatter,
  * markdown body), so any harness or client that loads skills can use it: ynh by include, Pi by
  * `ynm client install pi`, Claude Code, Codex, Copilot CLI or OpenCode from a skills directory.
  */
 export function ynmSkill(): string {
   return `---
-name: ynm-memory
-description: Use persistent memory (ynm) deliberately - recall before answering, remember decisions and preferences, supersede rather than duplicate. The memory_* tools come from ynm's MCP server (in Pi, from its extension); every one is also \`ynm <command> --json\`.
+name: ${SKILL_NAME}
+description: Persistent memory (ynm) for the working agent. Use whenever the user says something worth keeping, such as "remember", "don't forget", "note that", "from now on", "always", "never" or "call me"; asks what was decided, learned or preferred before; corrects, forgets or shares something they told you; or before work that earlier sessions may know about. Guidance to follow yourself, not a subagent to call. Not for installing, connecting or debugging ynm itself. The memory_* tools come from ynm's MCP server (in Pi, from its extension); every one is also \`ynm <command> --json\`.
 ---
 
 ${guidance("session-start").trim()}

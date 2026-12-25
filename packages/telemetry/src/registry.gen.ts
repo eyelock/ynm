@@ -34,6 +34,7 @@ export const ATTR_YNM_DREAM_PASS_VALUE_DEDUPE = "dedupe";
 export const ATTR_YNM_DREAM_PASS_VALUE_CONTRADICT = "contradict";
 export const ATTR_YNM_DREAM_PASS_VALUE_REFLECT = "reflect";
 export const ATTR_YNM_DREAM_PASS_VALUE_NORMALISE = "normalise";
+export const ATTR_YNM_DREAM_PASS_VALUE_BRIEF = "brief";
 export const ATTR_YNM_DREAM_DRY_RUN = "ynm.dream.dry_run";
 export const ATTR_YNM_DREAM_JUDGE = "ynm.dream.judge";
 export const ATTR_YNM_DREAM_FRESH = "ynm.dream.fresh";
@@ -332,6 +333,11 @@ export const REGISTRY = {
           "id": "normalise",
           "value": "normalise",
           "brief": "Makes relative times absolute."
+        },
+        {
+          "id": "brief",
+          "value": "brief",
+          "brief": "Writes a ranked brief for each namespace."
         }
       ],
       "brief": "One consolidation pass of a dream run.",

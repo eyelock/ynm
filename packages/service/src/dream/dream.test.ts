@@ -1,4 +1,4 @@
-import { DreamConfigSchema } from "@ynm/model";
+import { DreamConfigSchema, isBrief } from "@ynm/model";
 import type { Judge, Judgment, Question } from "@ynm/models";
 import { HeuristicJudge, NoneWriter, type Writer } from "@ynm/models";
 import { MemoryLog } from "@ynm/store";
@@ -467,8 +467,8 @@ function uncalibrated(inner: Judge): Judge {
 
 const fixedWriter = (value: { summary: string; content: string }): Writer => ({
   name: "fake",
-  write: async <T>() => ({
-    value: value as T,
+  write: async <T>(req: { schemaName?: string }) => ({
+    value: (req.schemaName === "brief" ? { items: [] } : value) as T,
     model: "fake",
     usage: { inputTokens: 5, outputTokens: 5 },
   }),
@@ -984,7 +984,10 @@ describe("dream leaves occurrences to reflection", () => {
     expect(r.passes.dedupe?.changed).toEqual([older.memoryId]);
     expect((await ynm.find(older.memoryId))?.tombstoned).toBe(true);
     expect((await ynm.find(newer.memoryId))?.tombstoned).toBe(false);
-    const refl = await ynm.list({ type: "reflective", includeTombstoned: false });
+    // A namespace's brief is reflective too; it is not a reflection.
+    const refl = (await ynm.list({ type: "reflective", includeTombstoned: false })).filter(
+      (m) => !isBrief(m)
+    );
     expect(refl).toHaveLength(1);
     expect(refl[0]?.subject).toBe("sig/stuck/sensor:test/test:TestSince");
     expect(refl[0]?.links.map((l) => l.to).sort()).toEqual(
@@ -1101,7 +1104,7 @@ describe("dream retires old occurrences", () => {
       [later.memoryId, stale.memoryId, other.memoryId].sort()
     );
     expect(r.passes.retention?.notes).toEqual([
-      "kept 3 past retention as evidence for a reflection",
+      "kept 3 past retention as evidence for a reflection or a brief",
     ]);
     for (const m of evidence) expect(await tombstoned(s.ynm, m.memoryId)).toBe(false);
   });

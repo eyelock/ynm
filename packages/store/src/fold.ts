@@ -23,6 +23,8 @@ export interface Memory {
   versions: number;
   /** The version a dream run last finished judging, from an annotate record's `data.dreamed`. */
   dreamed?: string;
+  /** The version the brief pass last read, from an annotate record's `data.briefed`. */
+  briefed?: string;
 }
 
 export interface FoldResult {
@@ -91,13 +93,19 @@ function dreamedOf(r: MemoryRecord): string | undefined {
   return r.op === "annotate" && typeof d === "string" ? d : undefined;
 }
 
+/** The `data.briefed` an annotate record carries, if any. */
+function briefedOf(r: MemoryRecord): string | undefined {
+  const d = r.data?.briefed;
+  return r.op === "annotate" && typeof d === "string" ? d : undefined;
+}
+
 /**
- * An annotate that only marks a memory as dreamed: bookkeeping, so it does not count as an
+ * An annotate that only marks a memory as dreamed or briefed: bookkeeping, so it does not count as an
  * update (expiry, ordering and `since` filters all read updatedAt).
  */
 function isDreamMark(r: MemoryRecord): boolean {
   return (
-    dreamedOf(r) !== undefined &&
+    (dreamedOf(r) !== undefined || briefedOf(r) !== undefined) &&
     Object.keys(r.data ?? {}).length === 1 &&
     r.tags.length === 0 &&
     r.links.length === 0 &&
@@ -136,6 +144,7 @@ export function applyRecord(m: Memory, r: MemoryRecord): void {
       if (r.pinned !== undefined) m.pinned = r.pinned;
       if (r.needsReview !== undefined) m.needsReview = r.needsReview;
       m.dreamed = dreamedOf(r) ?? m.dreamed;
+      m.briefed = briefedOf(r) ?? m.briefed;
       break;
     case "tombstone":
       m.tombstoned = true;
@@ -178,6 +187,7 @@ function applyBefore(m: Memory, r: MemoryRecord): void {
       if (m.current.needsReview === undefined && r.needsReview !== undefined)
         m.needsReview = r.needsReview;
       m.dreamed ??= dreamedOf(r);
+      m.briefed ??= briefedOf(r);
       break;
     case "tombstone":
       if (m.current.op !== "supersede") {

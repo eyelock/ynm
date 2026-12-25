@@ -8,8 +8,8 @@ import {
 } from "./session.js";
 
 describe("SessionStartInputSchema", () => {
-  it("fills the budget and working-memory TTL defaults", () => {
-    expect(SessionStartInputSchema.parse({})).toEqual({ budgetTokens: 1500, ttl: "PT8H" });
+  it("fills the working-memory TTL default", () => {
+    expect(SessionStartInputSchema.parse({})).toEqual({ ttl: "PT8H" });
   });
   it("keeps a supplied session id, namespace, budget and TTL", () => {
     const input = { sessionId: "s-1", namespace: "repo/x", budgetTokens: 400, ttl: "P1D" };

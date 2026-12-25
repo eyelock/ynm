@@ -75,6 +75,11 @@ After merging, three keys get runtime defaults when still unset:
 | `mounts[].region` | string |  | `s3` only: AWS region of the bucket; default from the AWS environment |
 | `hooks` | boolean | `true` | Install git hooks on init |
 | `index` | `sqlite-fts` \| `memory` | `sqlite-fts` | Index implementation |
+| `context` | object |  | The session-start context block |
+| `context.size` | string |  | Context block size: small, medium or large; overridden by --memory and AGENT_MEMORY_SIZE |
+| `context.tags` | array of object | `[]` | Tags listed first, in this order |
+| `context.tags[].tag` | string |  | A tag whose newest memories go in after the pinned ones |
+| `context.tags[].limit` | integer >= 1 or `"since-start"` |  | How many of them to show, or "since-start" for all written since this namespace's last session start on this machine |
 <!-- /gen:config-keys -->
 
 `anchor` is a full commit id (40 hex characters, or 64 for SHA-256 repositories).
@@ -161,7 +166,12 @@ Models and consolidation thresholds, under the `dream` key. See
 | `dream.thresholds.reflect` | object |  | Settings for the reflect pass |
 | `dream.thresholds.reflect.minEpisodes` | integer >= 2 | `3` | Episodes a subject needs before it is reflected on |
 | `dream.thresholds.reflect.flagAt` | number 0..1 | `0.7` | A verification question at or above this withholds the draft |
-| `dream.occurrenceRetention` | string or null | `P90D` | How long the expire pass keeps memories tagged `occurrence`, as an ISO 8601 duration since their last change; `null` keeps them forever. Occurrences the newest reflection on their subject links to are always kept |
+| `dream.brief` | object |  | Settings for the brief pass |
+| `dream.brief.maxChars` | integer 500..20000 | `4000` | Size limit of a namespace's brief; a lower-ranked item gives way |
+| `dream.brief.qualifyImportance` | number 0..1 | `0.9` | A memory at or above this importance can make a rule by itself |
+| `dream.brief.qualifyTags` | array of string (max 64) | `[]` | A memory with one of these tags can make a rule by itself |
+| `dream.brief.flagAt` | number 0..1 | `0.7` | A check question at or above this leaves the item out |
+| `dream.occurrenceRetention` | string or null | `P90D` | How long the expire pass keeps memories tagged `occurrence`, as an ISO 8601 duration since their last change; `null` keeps them forever. Occurrences the newest reflection on their subject links to, or a brief item rests on, are always kept |
 | `dream.maxPairsPerRun` | integer >= 1 | `2000` | Cap on judged pairs per dream run |
 | `dream.candidatesPerMemory` | integer 1..20 | `5` | Nearest neighbours considered per memory |
 | `dream.rerank` | boolean | `true` | Judge-backed rerank of the top candidates on recall |
@@ -197,6 +207,7 @@ An uncalibrated judge (`heuristic`, `writer-emulated`) never reaches the act ban
 | `YNM_ACTOR` | Overrides `actor` |
 | `YNM_INDEX` | Overrides `index` |
 | `YNM_MOUNTS` | Replaces `mounts` with this JSON array, for a server configured by environment alone (a container or a Lambda function) |
+| `AGENT_MEMORY_SIZE` | Context block size for `ynm context` and the session-start hook: `small`, `medium` or `large`. Overrides `context.size`; `--memory` overrides it. Not `YNM_`-prefixed, so any memory tool can read it |
 
 ### Secrets and models
 

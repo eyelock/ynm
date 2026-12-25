@@ -178,7 +178,50 @@ ynm context --namespace user/sam --namespace project/api=25%
 
 Named this way, a pinned memory from any other namespace stays out. No name may repeat or sit
 inside another one named, and the shares add up to 100% or less. The session-start hook takes the
-same flag: `ynm hook session-start --namespace user/sam --namespace project/api=25%`.
+same flag: `ynm hook session-start --namespace user/sam --namespace project/api=25%`. With the same
+namespaces and size, `ynm context` gives the block the hook would print now, and `--json` says why
+each memory is in it ([the JSON shape](../reference/exit-codes-and-json.md#context)).
+
+### Sizes
+
+A block can be given one of three sizes, in characters of markdown: `small` (3,000), `medium`
+(6,000) or `large` (10,000).
+
+```bash
+ynm context --memory small
+```
+
+The size is taken from `--memory`, else the `AGENT_MEMORY_SIZE` environment variable, else
+[`context.size` in config](../reference/configuration.md#keys), else, when namespaces are named,
+`large`. A value that is not one of the three is reported on stderr and passed over.
+`--budget-tokens` still gives a budget in tokens; it can't be combined with `--memory`, and it stands
+against a size from the environment or config. With no namespace, size or config size, the block
+keeps its 1,500-token budget.
+
+A block with a size or named namespaces is filled in a fixed order, whole items until the size is
+reached: pinned memories; then the newest memories with each tag
+[`context.tags`](../reference/configuration.md#keys) lists, as many as it says; then the rest. With named namespaces, each one's brief is printed too, and a namespace with a brief item standing lists no other memories by rank.
+An item is printed in full, never cut; one that does not fit is left out. The later lines of a
+memory of several lines are indented under its first, so none reads as another item. Two things are
+not the whole content:
+
+- A memory written with its own summary prints that summary, which stands for its content.
+- A [hosted store](../how-to/operate-a-hosted-store.md)'s section is asked for by a token budget,
+  one namespace at a time: it has one line per memory, shortens a long first line, and is not
+  ordered by `context.tags`.
+
+When any memories are left out, the last line says how many and how to find them:
+
+```text
+12 memories left out; `ynm recall --text "<words>"` finds them.
+```
+
+For example, to show your two newest goals straight after the pinned memories, put this in
+`.ynm/config.local.json`:
+
+```json
+{ "context": { "tags": [{ "tag": "goal", "limit": 2 }] } }
+```
 
 ## Pin a memory
 

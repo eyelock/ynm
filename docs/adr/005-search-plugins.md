@@ -76,8 +76,31 @@ The `Query` schema is the single MCP/CLI recall input: `text`, `type[]`, `level[
 `rerank`. `explain: true` returns the score components so an agent can see why something ranked.
 
 Pinned context (`memory_context`): the fold's `pinned` memories (an `annotate` op with
-`pinned: true`) plus the top ranked by importance and recency, packed to a token budget, rendered
-as markdown. This is the always-in-context tier (Letta blocks, MEMORY.md).
+`pinned: true`) plus the top ranked by importance and recency, rendered as markdown. This is the
+always-in-context tier (Letta blocks, MEMORY.md). With no namespace and no size, the block is
+packed to a token budget (1,500 by default), one line per memory. A block with named namespaces or
+a size (`small` 3,000, `medium` 6,000 or `large` 10,000 characters; named namespaces default to
+`large` unless a token budget is given) is filled in a fixed order: pinned memories, then the newest
+memories with each tag `context.tags` lists, then the rest. Each item is the whole content, or the
+summary its writer gave; one that does not fit is left out, and the last line says how many were and
+names `ynm recall`.
+
+With named namespaces, the first is the reader's own and the rest are shared, and each one's brief
+(ADR-006) is printed item by item, in this order: pinned memories; the shared namespaces' briefs;
+each listed tag's newest; the reader's own brief by rank; then end-dated memories written since that
+namespace's brief (pinned ones are already at the top). The other memories of a namespace with a
+brief are not listed, and count as left out; a namespace with no brief item standing (none written,
+forgotten, or every item past its end date) has its memories listed by rank, after all of these. A
+brief item past its end date is not printed. The brief of a sub-namespace of a named one is left
+out altogether. A tag whose `limit` is
+`since-start` lists all written since the namespace's last session start on this machine, and the
+last line counts those that did not fit. The session-start hook keeps, under `starts/` in ynm's
+home, the time of each namespace's last start and a hash of each brief item (never its text), marks
+items new since then, and says how many were added and removed. `ynm context` and `memory_context`
+compare with the same record and write nothing to it, and give each memory in the block with why it
+is there. No model is called and nothing is ranked beyond what recall already does. A hosted store's section is asked for by token budget, one namespace a call, so
+it has one line per memory, is not ordered by tag, and may list a brief as one ordinary memory,
+ended items included.
 
 ## Alternatives considered
 
@@ -101,6 +124,15 @@ as markdown. This is the always-in-context tier (Letta blocks, MEMORY.md).
 
 ## History
 
+- 2026-12-24: `ynm context --json` and `memory_context` say why each memory is in the block, and
+  with named namespaces compare with the last session start as the hook does (ynm #263).
+- 2026-12-24: a block with named namespaces prints each one's brief in a fixed order, the
+  session-start hook says what changed in it since the last start on this machine, and a
+  `context.tags` limit may be `since-start`.
+- 2026-12-23: the context block has three sizes in characters, chosen by `--memory`, else
+  `AGENT_MEMORY_SIZE`, else `context.size`, else `large` when namespaces are named. A block with a
+  size or named namespaces has a fixed order (pinned, each `context.tags` tag's newest, the rest),
+  prints each item in full, and ends by saying how many memories were left out.
 - 2026-12-23: the context block leaves out a memory whose `validTo` has passed; a line that does
   not fit no longer ends the block; and a list of namespaces, each with an optional share of the
   budget, loads those and no others. A hosted store is asked for one namespace a call, and one

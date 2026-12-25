@@ -2,7 +2,7 @@
 
 # MCP reference
 
-What `ynm serve` exposes to an MCP client: eleven tools, four resources and three prompts,
+What `ynm serve` exposes to an MCP client: twelve tools, four resources and three prompts,
 generated from the server definition. Every tool has a CLI command with the same input; see
 the [CLI reference](cli.md).
 
@@ -37,6 +37,7 @@ instructions and the tool descriptions below are all the guidance it receives; s
 | [`memory_forget`](#memory_forget) | [`ynm forget`](cli.md#ynm-forget) | no | yes |
 | [`memory_session`](#memory_session) | [`ynm session`](cli.md#ynm-session) | no | no |
 | [`memory_consolidate`](#memory_consolidate) | [`ynm dream`](cli.md#ynm-dream) | no | no |
+| [`memory_brief`](#memory_brief) | [`ynm brief`](cli.md#ynm-brief) | no | no |
 | [`memory_sync`](#memory_sync) | [`ynm sync`](cli.md#ynm-sync) | no | no |
 | [`memory_status`](#memory_status) | [`ynm status`](cli.md#ynm-status) | yes | no |
 | [`memory_people`](#memory_people) | [`ynm people`](cli.md#ynm-people) | no | no |
@@ -99,7 +100,7 @@ CLI: `ynm recall`.
 
 ### memory_context
 
-The user's memory for this session: pinned memories first, then the most relevant, packed to a token budget. Read it at the start of a task and before answering about the user's preferences, the project or past decisions.
+The user's memory for this session: pinned memories first, then the most relevant, packed to a size or token budget. Read it at the start of a task and before answering about the user's preferences, the project or past decisions.
 
 CLI: `ynm context`.
 
@@ -109,7 +110,8 @@ CLI: `ynm context`.
 | `level` | array of `personal` \| `distributed` |  |  | Restrict to these levels |
 | `type` | array of `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Restrict to these memory types |
 | `text` | string (max 2000) |  |  | Optional focus text for the ranked part |
-| `budgetTokens` | integer 1..50000 |  | `1500` | Approximate token budget |
+| `size` | `small` \| `medium` \| `large` |  |  | Block size in characters: small 3000, medium 6000, large 10000. Large when namespaces are listed and neither this nor budgetTokens is given |
+| `budgetTokens` | integer 1..50000 |  |  | Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed |
 | `mount` | string |  |  | Only this mount |
 
 ### memory_supersede
@@ -190,17 +192,31 @@ CLI: `ynm session`.
 
 ### memory_consolidate
 
-Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.
+Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.
 
 CLI: `ynm dream`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `passes` | array of `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise` |  | `["expire","promote","dedupe","contradict","reflect","normalise"]` | Passes to run |
+| `passes` | array of `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise` \| `brief` |  | `["expire","promote","dedupe","contradict","reflect","normalise","brief"]` | Passes to run |
 | `namespace` | string (max 512) |  |  | Restrict to a namespace prefix |
 | `dryRun` | boolean |  | `false` | Report the candidates each pass would consider, calling no model |
 | `judge` | boolean |  | `false` | With dryRun, judge the candidates and report what would change (calls the model) |
 | `maxPairs` | integer >= 1 |  |  | Cap on judged pairs this run |
+
+### memory_brief
+
+A namespace's brief, the short list of rules and current facts that dreaming keeps. list shows each item with its id and the memories it was drawn from; remove or rewrite one, with a reason, when the user says it is wrong or no longer wanted. A later dream does not write a corrected item back unless a newer memory supports it.
+
+CLI: `ynm brief`.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `action` | `list` \| `remove` \| `rewrite` | yes |  | list the items with their sources, or remove or rewrite one |
+| `namespace` | string (max 512) | yes |  | The namespace whose brief it is |
+| `item` | string |  |  | Item id from list (remove and rewrite) |
+| `text` | string (max 500) |  |  | The item's new text (rewrite) |
+| `reason` | string (max 500) |  |  | Why (remove and rewrite) |
 
 ### memory_sync
 

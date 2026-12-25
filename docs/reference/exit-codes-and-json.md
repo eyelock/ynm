@@ -132,9 +132,32 @@ is worked out when the command runs, not stored.
   "markdown": "## Memory\n- (semantic) The team deploys on Tuesdays [deploy]\n",
   "included": ["01M3PQB61JZYP3EYCG1ETP7Y7T"],
   "tokens": 16,
-  "truncated": false
+  "truncated": false,
+  "reasons": [{ "id": "01M3PQB61JZYP3EYCG1ETP7Y7T", "reason": "rank" }]
 }
 ```
+
+`reasons` lists each memory in the block with why it is there, in the order printed:
+
+| `reason` | The memory |
+|---|---|
+| `pinned` | is pinned |
+| `brief` | is a namespace's brief, at least one item of which is printed |
+| `tag` | is among the newest of a `context.tags` tag, named in `tag` |
+| `newest` | was written with an end date since its namespace's brief |
+| `rank` | ranked high enough |
+
+A brief is in `reasons` but not in `included`, because its items are printed as lines, not as a
+memory. The line that says what changed in a brief is not one of its items, so a block that prints
+only that line does not list the brief. A hosted store too old to send `reasons` has its memories in `included` only.
+
+With named namespaces the block is compared with what each one's last session start on this machine
+saw, exactly as `ynm hook session-start` would print it now, and nothing is recorded. So with the
+same namespaces, shares and size, run before a session starts, it gives that session's block.
+
+A block with a size or named namespaces also has `leftOut`, the number of memories that did not
+fit. When it is above 0, the last line of `markdown` says so (unless the budget is too small even
+for that line).
 
 When nothing is stored, `markdown` is empty and `included` is `[]`; without `--json`,
 `ynm context` prints `no memory yet`. When there is memory but none of it fits `--budget-tokens`,
@@ -221,8 +244,12 @@ Writer) answered; it can flag for review but never act.
 `fresh` counts the memories new or changed since a run with the judge for their level last finished
 with them;
 `dreamed` counts the ones this run finished with and marked (always 0 for a dry run, or a run
-limited by `--passes` or `--namespace`). With `fresh` at 0 only `expire` runs, and the plain
-output adds the line `nothing new since the last run; only expiry ran`. Passes appear in the order `expire`, `retention`, `promote`, `dedupe`, `contradict`, `reflect`, `normalise`.
+limited by `--passes` or `--namespace`). With `fresh` at 0 only `expire` and `brief`
+run (and `promote` and the passes after it, if a working memory is tagged `promote`). `brief` keeps
+its own marks, and is listed only when it had something to do: the plain output then adds the line
+`nothing new to judge since the last run; the brief pass still had work`, and otherwise
+`nothing new since the last run; only expiry ran`. Passes appear in the order `expire`, `retention`,
+`promote`, `dedupe`, `contradict`, `reflect`, `normalise`, `brief`.
 
 `retention` is the second half of the expire pass: memories tagged `occurrence` tombstoned for
 being older than `dream.occurrenceRetention`. It has the same shape as the other passes, runs

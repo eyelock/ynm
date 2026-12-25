@@ -1,22 +1,36 @@
-import { normalizeSessionId } from "@ynm/model";
+import { type ContextSize, normalizeSessionId, parseNamespaceShares } from "@ynm/model";
+import { readLastStarts, writeLastStarts } from "../last-start.js";
 import { Lifecycle } from "../lifecycle.js";
 import type { Ynm } from "../ynm.js";
 import { type HookInput, type HookOutput, hookContext, SESSION_START_PREFIX } from "./intent.js";
 
 export * from "./intent.js";
 
-/** Session start: the context block with the default budget, prefixed with how to use it. */
+/** Session start: the context block at the chosen size, prefixed with how to use it. */
 export async function sessionStartHook(
   ynm: Ynm,
   input: HookInput,
-  namespaces?: string[]
+  namespaces?: string[],
+  size?: ContextSize,
+  /** ynm's home, where what each namespace's last start saw is kept. */
+  home?: string
 ): Promise<HookOutput> {
-  const s = await new Lifecycle(ynm).start({
-    namespace: namespaces?.length ? namespaces : undefined,
-    sessionId: input.session_id ? normalizeSessionId(input.session_id) : undefined,
-  });
+  let markdown: string;
+  if (namespaces?.length) {
+    const names = parseNamespaceShares(namespaces).map((n) => n.namespace);
+    const last = home ? readLastStarts(home, names) : {};
+    const { block, seen } = await ynm.startContext({ namespace: namespaces, size }, last);
+    if (home) writeLastStarts(home, seen);
+    markdown = block.markdown;
+  } else {
+    const s = await new Lifecycle(ynm).start({
+      size,
+      sessionId: input.session_id ? normalizeSessionId(input.session_id) : undefined,
+    });
+    markdown = s.context.included.length || s.context.leftOut ? s.context.markdown : "";
+  }
   // An empty store still gets the one line: it is what points the agent at ynm.
-  const body = s.context.included.length ? s.context.markdown.trim() : "";
+  const body = markdown.trim();
   return hookContext(
     "session-start",
     body ? `${SESSION_START_PREFIX}\n\n${body}` : SESSION_START_PREFIX

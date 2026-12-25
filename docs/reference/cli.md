@@ -21,10 +21,11 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 | Command | Description |
 |---|---|
 | [`annotate`](#ynm-annotate) | Add tags, links, pin, importance or review flags without changing content |
+| [`brief`](#ynm-brief) | List a namespace's brief with each item's sources, or remove or rewrite an item. A later dream does not write a corrected item back unless a newer memory supports it. |
 | [`client`](#ynm-client) | Install or inspect ynm in an agent client (claude-code, copilot-cli, opencode, pi, ynh) |
-| [`context`](#ynm-context) | Print the session-start memory block: pinned first, then ranked, within a token budget |
+| [`context`](#ynm-context) | Print the session-start memory block: pinned first, then ranked, within a size or token budget |
 | [`doctor`](#ynm-doctor) | Check configuration, mounts, refspecs and hooks |
-| [`dream`](#ynm-dream) | Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts. |
+| [`dream`](#ynm-dream) | Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts. |
 | [`export`](#ynm-export) | Export raw records as JSONL (the log, including history) |
 | [`forget`](#ynm-forget) | Tombstone a memory (history is kept) |
 | [`hook`](#ynm-hook) | Answer an agent client's hook: read its hook JSON on stdin, print the reply JSON on stdout (session-start, prompt, stop) |
@@ -82,6 +83,37 @@ Examples:
 ynm annotate --memory-id 01J... --pinned --importance 0.9
 ```
 
+## ynm brief
+
+List a namespace's brief with each item's sources, or remove or rewrite an item. A later dream does not write a corrected item back unless a newer memory supports it.
+
+```text
+ynm brief <action> <namespace> [item] [flags]
+```
+
+| Argument | Required | Values | Description |
+|---|---|---|---|
+| `action` | yes | `list`, `remove`, `rewrite` | list, remove or rewrite |
+| `namespace` | yes |  | The namespace whose brief it is |
+| `item` | no |  | Item id from list (remove, rewrite) |
+
+| Flag | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `--text <value>` | string (max 500) |  |  | The item's new text (rewrite) |
+| `--reason <value>` | string (max 500) |  |  | Why (remove, rewrite) |
+
+Common flags: `--json`, `--cwd`.
+
+MCP tool: [`memory_brief`](mcp.md#memory_brief).
+
+Examples:
+
+```bash
+ynm brief list common
+ynm brief remove common 3f9a0c1d2e4b5a69 --reason "no longer true"
+ynm brief rewrite common 3f9a0c1d2e4b5a69 --text "Tag from main only." --reason "too broad"
+```
+
 ## ynm client
 
 Install or inspect ynm in an agent client (claude-code, copilot-cli, opencode, pi, ynh)
@@ -120,7 +152,7 @@ ynm client status
 
 ## ynm context
 
-Print the session-start memory block: pinned first, then ranked, within a token budget
+Print the session-start memory block: pinned first, then ranked, within a size or token budget
 
 ```text
 ynm context [flags]
@@ -132,8 +164,9 @@ ynm context [flags]
 | `--level <value>` | `personal` \| `distributed`, repeatable |  |  | Restrict to these levels |
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference`, repeatable |  |  | Restrict to these memory types |
 | `--text <value>` | string (max 2000) |  |  | Optional focus text for the ranked part |
-| `--budget-tokens <value>` | integer 1..50000 |  | `1500` | Approximate token budget |
+| `--budget-tokens <value>` | integer 1..50000 |  |  | Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed |
 | `--mount <value>` | string |  |  | Only this mount |
+| `--memory <value>` | string |  |  | Block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
 
 Common flags: `--json`, `--cwd`.
 
@@ -143,6 +176,7 @@ Examples:
 
 ```bash
 ynm context
+ynm context --memory small
 ynm context --text "release" --budget-tokens 800
 ynm context --namespace user/sam --namespace project/api=25%
 ```
@@ -165,7 +199,7 @@ ynm doctor
 
 ## ynm dream
 
-Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts.
+Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts.
 
 ```text
 ynm dream [flags]
@@ -173,7 +207,7 @@ ynm dream [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--passes <value>` | `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise`, repeatable |  | `["expire","promote","dedupe","contradict","reflect","normalise"]` | Passes to run |
+| `--passes <value>` | `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise` \| `brief`, repeatable |  | `["expire","promote","dedupe","contradict","reflect","normalise","brief"]` | Passes to run |
 | `--namespace <value>` | string (max 512) |  |  | Restrict to a namespace prefix |
 | `--[no-]dry-run` | boolean |  | `false` | Report the candidates each pass would consider, calling no model |
 | `--[no-]judge` | boolean |  | `false` | With dryRun, judge the candidates and report what would change (calls the model) |
@@ -258,6 +292,7 @@ ynm hook [event] [flags]
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `--namespace <value>` | string, repeatable |  |  | session-start only: load only these namespaces (repeatable), each as &lt;namespace> or &lt;namespace>=&lt;percent>% |
+| `--memory <value>` | string |  |  | session-start only: block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
 | `--cwd <value>` | string |  |  | Run as if from this directory |
 
 Examples:
@@ -265,6 +300,7 @@ Examples:
 ```bash
 echo '{"session_id":"abc","cwd":"."}' | ynm hook session-start
 ynm hook session-start --namespace user/sam --namespace project/api=25% < /dev/null
+ynm hook session-start --memory small < /dev/null
 echo '{"prompt":"remember I prefer tabs"}' | ynm hook prompt
 ynm hook stop < /dev/null
 ```
@@ -756,7 +792,7 @@ ynm sync [flags]
 | `--remote <value>` | string |  |  | Remote name (default from config) |
 | `--[no-]push` | boolean |  | `true` | Push after merging |
 | `--[no-]pull` | boolean |  | `true` | Fetch and merge first |
-| `--dry-run` | boolean |  | `false` | Report what would change |
+| `--[no-]dry-run` | boolean |  | `false` | Report what would change |
 | `--mount <value>` | string |  |  | Only this mount (required to sync personal) |
 | `--quiet` | boolean |  | `false` | No output unless something fails |
 

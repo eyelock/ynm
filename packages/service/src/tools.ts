@@ -1,5 +1,6 @@
 import {
   AnnotateInputSchema,
+  BriefCorrectInputSchema,
   ConsolidateInputSchema,
   ContextQuerySchema,
   ForgetInputSchema,
@@ -15,6 +16,7 @@ import {
 } from "@ynm/model";
 import type { z } from "zod";
 import { z as zod } from "zod";
+import { briefCorrect } from "./brief-correct.js";
 import { emptyContextNote, REMEMBER_INTENT_EXAMPLES } from "./hooks/intent.js";
 import { Lifecycle } from "./lifecycle.js";
 import { similarGuidance, similarMemories } from "./similar.js";
@@ -106,7 +108,7 @@ export const TOOL_SPECS = [
     name: "memory_context",
     command: "context",
     description:
-      "The user's memory for this session: pinned memories first, then the most relevant, packed to a token budget. Read it at the start of a task and before answering about the user's preferences, the project or past decisions.",
+      "The user's memory for this session: pinned memories first, then the most relevant, packed to a size or token budget. Read it at the start of a task and before answering about the user's preferences, the project or past decisions.",
     input: ContextQuerySchema,
     readOnly: true,
     async run(ynm, input) {
@@ -191,11 +193,22 @@ export const TOOL_SPECS = [
     name: "memory_consolidate",
     command: "dream",
     description:
-      "Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.",
+      "Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.",
     input: ConsolidateInputSchema,
     readOnly: false,
     async run(ynm, input) {
       return { data: await new Lifecycle(ynm).consolidate(input) };
+    },
+  }),
+  spec({
+    name: "memory_brief",
+    command: "brief",
+    description:
+      "A namespace's brief, the short list of rules and current facts that dreaming keeps. list shows each item with its id and the memories it was drawn from; remove or rewrite one, with a reason, when the user says it is wrong or no longer wanted. A later dream does not write a corrected item back unless a newer memory supports it.",
+    input: BriefCorrectInputSchema,
+    readOnly: false,
+    async run(ynm, input) {
+      return { data: await briefCorrect(ynm, input) };
     },
   }),
   spec({

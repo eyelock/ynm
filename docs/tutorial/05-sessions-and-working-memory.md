@@ -114,6 +114,7 @@ dedupe: 0/0 would change
 contradict: 0/0 would change
 reflect: 0/0 would change
 normalise: 0/0 would change
+brief: 1 candidates (not judged; add --judge)
 ```
 
 ## End the session

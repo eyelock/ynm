@@ -5,6 +5,7 @@ import { addRedaction, traceEnv } from "@ynm/telemetry";
 import { isCommitted } from "./committed.js";
 import { DEFAULT_REDACTION, loadConfig, loadEnvFile, ynmHome } from "./config.js";
 import { defaultIndexLocator, IndexManager } from "./indexing.js";
+import { readLastStarts } from "./last-start.js";
 import { openMounts } from "./mounts.js";
 import { FileOAuthProvider } from "./remote/auth.js";
 import { RemoteStore } from "./remote/store.js";
@@ -93,6 +94,8 @@ export async function openYnm(opts: OpenOptions = {}) {
     index,
     models,
     dream: dreamCfg,
+    contextTags: loaded.config.context.tags,
+    lastStarts: (namespaces) => readLastStarts(loaded.home, namespaces),
   });
   return { ynm, loaded, worktree, mounts, remotes, index, models };
 }

@@ -1,0 +1,13 @@
+{
+  "name": "ynm-dev",
+  "description": "Contribute to ynm itself: where code lives, the build, test and eval loop, deploy and release.",
+  "author": {
+    "name": "eyelock",
+    "url": "https://github.com/eyelock"
+  },
+  "keywords": [
+    "ynm",
+    "development",
+    "contributing"
+  ]
+}

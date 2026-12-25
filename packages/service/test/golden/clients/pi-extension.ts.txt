@@ -22,11 +22,28 @@ function kebab(s: string): string {
   return s.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 }
 
-/** Turns a params object into ynm CLI flags (mirrors the CLI's schema-derived flags). */
+// Where a command's line differs from the tool's params: these are positional, in this order, and
+// these flags go by another name.
+const POSITIONAL: Record<string, string[]> = {
+  brief: ["action", "namespace", "item"],
+  people: ["action"],
+  session: ["action", "sessionId"],
+};
+const RENAMED: Record<string, Record<string, string>> = { context: { size: "memory" } };
+
+/** Turns a params object into a ynm CLI command line: positionals first, then flags. */
 export function argsFor(command: string, params: Record<string, unknown>): string[] {
   const args = [command, "--json"];
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null) continue;
+  const positional = POSITIONAL[command] ?? [];
+  for (const key of positional) {
+    const value = params[key];
+    // The rest would move up a place, so stop and let the CLI say what is missing.
+    if (value === undefined || value === null) break;
+    args.push(String(value));
+  }
+  for (const [name, value] of Object.entries(params)) {
+    if (value === undefined || value === null || positional.includes(name)) continue;
+    const key = RENAMED[command]?.[name] ?? name;
     const flag = `--${kebab(key)}`;
     if (typeof value === "boolean") args.push(value ? flag : `--no-${kebab(key)}`);
     else if (Array.isArray(value) && value.every((v) => typeof v === "string")) for (const v of value) args.push(flag, v);
@@ -81,8 +98,8 @@ export default function ynm(pi: PiApi): void {
   pi.registerTool({
     name: "memory_context",
     label: "Memory: context",
-    description: "The user's memory for this session: pinned memories first, then the most relevant, packed to a token budget. Read it at the start of a task and before answering about the user's preferences, the project or past decisions.",
-    parameters: Type.Object({ "namespace": Type.Optional(Type.Union([Type.String({"maxLength":517}), Type.Array(Type.String({"maxLength":517}), {"minItems":1,"maxItems":100})], {"description":"Namespace prefix, or a list of them to load only those, each as <namespace> or <namespace>=<percent>% of the budget"})), "level": Type.Optional(Type.Array(Type.Union([Type.Literal("personal"), Type.Literal("distributed")], {"description":"personal never leaves the user's store by default"}), {"description":"Restrict to these levels"})), "type": Type.Optional(Type.Array(Type.Union([Type.Literal("working"), Type.Literal("episodic"), Type.Literal("semantic"), Type.Literal("procedural"), Type.Literal("reflective"), Type.Literal("reference")], {"description":"Memory type"}), {"description":"Restrict to these memory types"})), "text": Type.Optional(Type.String({"description":"Optional focus text for the ranked part","maxLength":2000})), "budgetTokens": Type.Optional(Type.Integer({"description":"Approximate token budget","default":1500,"maximum":50000})), "mount": Type.Optional(Type.String({"description":"Only this mount"})) }, {"additionalProperties":false}),
+    description: "The user's memory for this session: pinned memories first, then the most relevant, packed to a size or token budget. Read it at the start of a task and before answering about the user's preferences, the project or past decisions.",
+    parameters: Type.Object({ "namespace": Type.Optional(Type.Union([Type.String({"maxLength":517}), Type.Array(Type.String({"maxLength":517}), {"minItems":1,"maxItems":100})], {"description":"Namespace prefix, or a list of them to load only those, each as <namespace> or <namespace>=<percent>% of the budget"})), "level": Type.Optional(Type.Array(Type.Union([Type.Literal("personal"), Type.Literal("distributed")], {"description":"personal never leaves the user's store by default"}), {"description":"Restrict to these levels"})), "type": Type.Optional(Type.Array(Type.Union([Type.Literal("working"), Type.Literal("episodic"), Type.Literal("semantic"), Type.Literal("procedural"), Type.Literal("reflective"), Type.Literal("reference")], {"description":"Memory type"}), {"description":"Restrict to these memory types"})), "text": Type.Optional(Type.String({"description":"Optional focus text for the ranked part","maxLength":2000})), "size": Type.Optional(Type.Union([Type.Literal("small"), Type.Literal("medium"), Type.Literal("large")], {"description":"Block size in characters: small 3000, medium 6000, large 10000. Large when namespaces are listed and neither this nor budgetTokens is given"})), "budgetTokens": Type.Optional(Type.Integer({"description":"Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed","maximum":50000})), "mount": Type.Optional(Type.String({"description":"Only this mount"})) }, {"additionalProperties":false}),
     execute: async (_toolCallId, params) => run("context", params as Record<string, unknown>),
   });
   pi.registerTool({
@@ -116,9 +133,16 @@ export default function ynm(pi: PiApi): void {
   pi.registerTool({
     name: "memory_consolidate",
     label: "Memory: consolidate",
-    description: "Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.",
-    parameters: Type.Object({ "passes": Type.Optional(Type.Array(Type.Union([Type.Literal("expire"), Type.Literal("promote"), Type.Literal("dedupe"), Type.Literal("contradict"), Type.Literal("reflect"), Type.Literal("normalise")]), {"description":"Passes to run","default":["expire","promote","dedupe","contradict","reflect","normalise"]})), "namespace": Type.Optional(Type.String({"description":"Restrict to a namespace prefix","maxLength":512})), "dryRun": Type.Optional(Type.Boolean({"description":"Report the candidates each pass would consider, calling no model","default":false})), "judge": Type.Optional(Type.Boolean({"description":"With dryRun, judge the candidates and report what would change (calls the model)","default":false})), "maxPairs": Type.Optional(Type.Integer({"description":"Cap on judged pairs this run","maximum":9007199254740991})) }, {"additionalProperties":false}),
+    description: "Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.",
+    parameters: Type.Object({ "passes": Type.Optional(Type.Array(Type.Union([Type.Literal("expire"), Type.Literal("promote"), Type.Literal("dedupe"), Type.Literal("contradict"), Type.Literal("reflect"), Type.Literal("normalise"), Type.Literal("brief")]), {"description":"Passes to run","default":["expire","promote","dedupe","contradict","reflect","normalise","brief"]})), "namespace": Type.Optional(Type.String({"description":"Restrict to a namespace prefix","maxLength":512})), "dryRun": Type.Optional(Type.Boolean({"description":"Report the candidates each pass would consider, calling no model","default":false})), "judge": Type.Optional(Type.Boolean({"description":"With dryRun, judge the candidates and report what would change (calls the model)","default":false})), "maxPairs": Type.Optional(Type.Integer({"description":"Cap on judged pairs this run","maximum":9007199254740991})) }, {"additionalProperties":false}),
     execute: async (_toolCallId, params) => run("dream", params as Record<string, unknown>),
+  });
+  pi.registerTool({
+    name: "memory_brief",
+    label: "Memory: brief",
+    description: "A namespace's brief, the short list of rules and current facts that dreaming keeps. list shows each item with its id and the memories it was drawn from; remove or rewrite one, with a reason, when the user says it is wrong or no longer wanted. A later dream does not write a corrected item back unless a newer memory supports it.",
+    parameters: Type.Object({ "action": Type.Union([Type.Literal("list"), Type.Literal("remove"), Type.Literal("rewrite")], {"description":"list the items with their sources, or remove or rewrite one"}), "namespace": Type.String({"description":"The namespace whose brief it is","minLength":1,"maxLength":512}), "item": Type.Optional(Type.String({"description":"Item id from list (remove and rewrite)"})), "text": Type.Optional(Type.String({"description":"The item's new text (rewrite)","minLength":1,"maxLength":500})), "reason": Type.Optional(Type.String({"description":"Why (remove and rewrite)","minLength":1,"maxLength":500})) }, {"additionalProperties":false}),
+    execute: async (_toolCallId, params) => run("brief", params as Record<string, unknown>),
   });
   pi.registerTool({
     name: "memory_sync",

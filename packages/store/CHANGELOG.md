@@ -1,5 +1,12 @@
 # @ynm/store
 
+## 0.4.9
+
+### Patch Changes
+
+- Updated dependencies [`eed2b9c`, `1afb5c6`, `325518d`]:
+  - @ynm/model@0.3.3
+
 ## 0.4.8
 
 ### Patch Changes
