@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ulid } from "@ynm/model";
 import { collect, makeRecord, runRecordLogConformance } from "../../testing/conformance.js";
@@ -406,6 +406,42 @@ describe("sync between clones (ADR-003, ADR-007)", () => {
     expect(r.conflicts).toEqual([]);
     expect(r.pushed.length).toBeGreaterThan(0);
     expect(await logA.unpushed()).toBe(true);
+  });
+
+  it("records a push in as many git processes for 12 shards as for 2 (ynm #278)", async () => {
+    const spawnedBySync = async (shards: number): Promise<number> => {
+      const { logA } = await pair();
+      const records = Array.from({ length: shards }, (_, i) =>
+        distributed({ namespace: `ns${i}` })
+      );
+      await logA.append(records);
+      const before = gitStats.spawned;
+      expect((await logA.sync()).pushed).toHaveLength(shards);
+      const spawned = gitStats.spawned - before;
+      expect(await logA.unpushed()).toBe(false);
+      return spawned;
+    };
+    expect(await spawnedBySync(12)).toBe(await spawnedBySync(2));
+  });
+
+  it("records the other refs when git refuses one of the batch", async () => {
+    const { logA } = await pair();
+    const repo = (logA as unknown as { repo: string }).repo;
+    // Documents, not notes: git push records a notes tracking ref by itself through the
+    // configured fetch line, so only sync's own recording writes these.
+    await logA.writeDocument("held", "{}", null);
+    await logA.writeDocument("free", "{}", null);
+    const tracking = "refs/ynm-remote/origin/distributed/documents";
+    // A lock left by another process: git refuses to update this one ref.
+    const lock = join(repo, ".git", `${tracking}/held.lock`);
+    await mkdir(dirname(lock), { recursive: true });
+    await writeFile(lock, "");
+    expect((await logA.sync()).conflicts).toEqual([]);
+    const recorded = (await fx(repo, "for-each-ref", "--format=%(refname)", `${tracking}/`)).split(
+      "\n"
+    );
+    expect(recorded).toContain(`${tracking}/free`);
+    expect(recorded).not.toContain(`${tracking}/held`);
   });
 
   it("syncs a bare store with a bare remote under safe.bareRepository=explicit (ynm #112)", async () => {
