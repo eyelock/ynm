@@ -102,7 +102,7 @@ with each other, not across the tables.
 
 ## Where the time goes
 
-Two cases are slow.
+Two cases were slow when measured.
 
 - **Start-up of the released binary** ([ynm #277](https://github.com/eyelock/ynm/issues/277)). Node alone, as a single executable, starts in 27 ms;
   `ynm --version` takes 131 ms and a prompt hook, which has nothing to do, 122 ms (separate passes
@@ -115,11 +115,16 @@ Two cases are slow.
   whole release bundle run the same way. Separately, the binary is built with `useCodeCache`
   off; turning it on takes `--version` from 131 to 106 ms and the prompt hook from 122 to 97 ms.
   Every command and the MCP server pay this start-up.
-- **`sync` with something to send** ([ynm #278](https://github.com/eyelock/ynm/issues/278)). After a push, `sync` records what the remote holds with one
+- **`sync` with something to send** ([ynm #278](https://github.com/eyelock/ynm/issues/278)), since
+  fixed. As measured above, `sync` recorded what the remote holds after a push with one
   `git update-ref` process for every ref it named, changed or not: 96 processes for 96 shards,
-  about 10 ms each, in a sync that sends one memory. The cost grows with the number of shards.
-  With nothing to send, the sync takes 27 `git` processes, 14 of them `for-each-ref` at about
-  14 ms each.
+  about 10 ms each, in a sync that sends one memory. It now records the changed refs in one
+  process. Measured on 2026-12-25 on the same machine and store sizes (7 warm runs), a sync that
+  sends one memory takes 31 `git` processes rather than 126, and 0.70 s rather than 1.63 s. Both
+  are `develop` 27ae145 run from a checkout with `node`, without and with the fix, so compare them
+  with each other and not with the tables above.
+  With nothing to send, the sync still takes 27 `git` processes, 14 of them `for-each-ref` at
+  about 14 ms each.
 
 The rest is not slow. `status`, `recall` and `context` are start-up and 8 to 10 `git` processes
 of about 9 ms each. The first run of a new binary is the operating system checking it, once for
