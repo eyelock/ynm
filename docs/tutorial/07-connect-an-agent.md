@@ -586,7 +586,7 @@ JS
 node /tmp/ynm-tutorial/work/mcp-call.mjs
 ```
 
-Expected: first the twelve tool names, one per line:
+Expected: first the thirteen tool names, one per line:
 
 ```text
 memory_remember
@@ -598,6 +598,7 @@ memory_forget
 memory_session
 memory_consolidate
 memory_brief
+memory_consent
 memory_sync
 memory_status
 memory_people

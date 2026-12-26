@@ -27,6 +27,15 @@ export interface Memory {
   briefed?: string;
   /** The version the share pass last read, from an annotate record's `data.shareRead`. */
   shareRead?: string;
+  /**
+   * A share candidate's answers by namespace, from annotate records' `data.consent`. A no is
+   * final.
+   */
+  consent?: Record<string, "yes" | "no">;
+  /** When the namespaces were first asked, from `data.consentAsked`. */
+  consentAsked?: string;
+  /** How many withdrawn namespaces the last source check left out, from `data.consentChecked`. */
+  consentChecked?: number;
 }
 
 export interface FoldResult {
@@ -107,6 +116,24 @@ function shareReadOf(r: MemoryRecord): string | undefined {
   return r.op === "annotate" && typeof d === "string" ? d : undefined;
 }
 
+/** The consent marks an annotate record carries, folded into the memory in any order. */
+function applyConsent(m: Memory, r: MemoryRecord): void {
+  if (r.op !== "annotate" || !r.data) return;
+  const { consent, consentAsked, consentChecked } = r.data;
+  if (consent && typeof consent === "object" && !Array.isArray(consent)) {
+    const { namespace, answer } = consent as Record<string, unknown>;
+    if (typeof namespace === "string" && (answer === "yes" || answer === "no")) {
+      // Answers only ever turn from yes to no, so the result does not depend on the order.
+      if (answer === "no" || m.consent?.[namespace] === undefined)
+        m.consent = { ...m.consent, [namespace]: answer };
+    }
+  }
+  if (typeof consentAsked === "string" && (!m.consentAsked || consentAsked < m.consentAsked))
+    m.consentAsked = consentAsked;
+  if (typeof consentChecked === "number")
+    m.consentChecked = Math.max(consentChecked, m.consentChecked ?? 0);
+}
+
 /**
  * An annotate that only marks a memory as dreamed or briefed: bookkeeping, so it does not count as an
  * update (expiry, ordering and `since` filters all read updatedAt).
@@ -154,6 +181,7 @@ export function applyRecord(m: Memory, r: MemoryRecord): void {
       m.dreamed = dreamedOf(r) ?? m.dreamed;
       m.briefed = briefedOf(r) ?? m.briefed;
       m.shareRead = shareReadOf(r) ?? m.shareRead;
+      applyConsent(m, r);
       break;
     case "tombstone":
       m.tombstoned = true;
@@ -198,6 +226,7 @@ function applyBefore(m: Memory, r: MemoryRecord): void {
       m.dreamed ??= dreamedOf(r);
       m.briefed ??= briefedOf(r);
       m.shareRead ??= shareReadOf(r);
+      applyConsent(m, r);
       break;
     case "tombstone":
       if (m.current.op !== "supersede") {

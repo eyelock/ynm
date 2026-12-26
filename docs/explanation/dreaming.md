@@ -186,7 +186,7 @@ The setting is ignored in a repository's
   occurrences, briefs, session namespaces and `common`, which is already shared ground, are left
   out. The local index groups memories that use similar words, one from each of several
   namespaces, at no model cost. So an idea worded quite differently in each place can be missed.
-- **Who reads them.** Only the [Writer](#judges-and-writers-are-different-things), never a judge.
+- **Who reads them.** To find ideas, only the [Writer](#judges-and-writers-are-different-things), never a judge (with consent on, a judge may later check a candidate: see [Asking each namespace](#asking-each-namespace)).
   It is given each group's text (up to 400 characters a memory), with the namespaces replaced by
   numbers. An `openai-compatible` writer on another machine is not given personal memories.
 - **What it writes.** A personal memory in your own namespace, flagged for review: the idea in
@@ -204,6 +204,39 @@ The setting is ignored in a repository's
   dropped if a memory it was drawn from is forgotten, and the rest are read again.
 
 A dry run calls no model and counts the groups the Writer would be asked about.
+
+### Asking each namespace
+
+One person alone needs only their own approval. Where namespaces belong to different work or
+people, `dream.share.consent` (off by default) also asks each namespace whose memories led to a
+candidate:
+
+```json
+{ "dream": { "share": { "enabled": true, "consent": true, "consentDays": 30 } } }
+```
+
+`ynm consent list <namespace>`, or the [`memory_consent`](../reference/mcp.md#memory_consent) tool,
+shows the candidates that namespace's memories led to, beside its own memories only:
+
+```bash
+ynm consent list project/site
+ynm consent yes project/site <candidate-id>
+ynm consent no project/site <candidate-id>
+```
+
+- **Counts only.** `ynm review list` shows how many said yes, said no and have not answered,
+  never which.
+- **A no withdraws that namespace's memories, and is final.** A yes can still be turned into a
+  no. The candidate stands if the threshold of other namespaces remains and their memories
+  support its words by themselves: the same check the [brief](#the-brief) makes of an item
+  against its sources, by the same judge, made when the no is given. Otherwise it is dropped.
+- **No answer is not a yes.** `consentDays` (30) after a namespace is first asked, one that has
+  not answered counts as withdrawn and can no longer answer. The next share pass applies this.
+- **When the check cannot be made** (no Writer or judge able to read the sources), the
+  candidate waits, and the next share pass tries again.
+
+This is a courtesy inside one person's store, not access control: the answers are records in the
+store, `ynm export` includes them, and whoever can read the store can read them.
 
 ## Occurrences
 

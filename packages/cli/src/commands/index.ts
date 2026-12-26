@@ -6,6 +6,7 @@
 import Annotate from "./annotate.js";
 import Brief from "./brief.js";
 import Client from "./client.js";
+import Consent from "./consent.js";
 import Context from "./context.js";
 import Doctor from "./doctor.js";
 import Dream from "./dream.js";
@@ -38,6 +39,7 @@ export const COMMANDS = {
   annotate: Annotate,
   brief: Brief,
   client: Client,
+  consent: Consent,
   context: Context,
   doctor: Doctor,
   dream: Dream,

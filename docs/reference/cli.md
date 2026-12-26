@@ -23,6 +23,7 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 | [`annotate`](#ynm-annotate) | Add tags, links, pin, importance or review flags without changing content |
 | [`brief`](#ynm-brief) | List a namespace's brief with each item's sources, or remove or rewrite an item. A later dream does not write a corrected item back unless a newer memory supports it. |
 | [`client`](#ynm-client) | Install or inspect ynm in an agent client (claude-code, copilot-cli, opencode, pi, ynh) |
+| [`consent`](#ynm-consent) | Say yes or no, for a namespace, to sharing an idea its memories led to. list shows each waiting candidate beside that namespace's own memories. No answer is not a yes. Needs dream.share.consent. |
 | [`context`](#ynm-context) | Print the session-start memory block: pinned first, then ranked, within a size or token budget |
 | [`doctor`](#ynm-doctor) | Check configuration, mounts, refspecs and hooks |
 | [`dream`](#ynm-dream) | Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief, share. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts. |
@@ -148,6 +149,32 @@ ynm client install opencode
 ynm client install pi --scope user
 ynm client install ynh
 ynm client status
+```
+
+## ynm consent
+
+Say yes or no, for a namespace, to sharing an idea its memories led to. list shows each waiting candidate beside that namespace's own memories. No answer is not a yes. Needs dream.share.consent.
+
+```text
+ynm consent <action> <namespace> [candidate] [flags]
+```
+
+| Argument | Required | Values | Description |
+|---|---|---|---|
+| `action` | yes | `list`, `yes`, `no` | list, yes or no |
+| `namespace` | yes |  | The namespace that is asked |
+| `candidate` | no |  | Candidate id from list (yes, no) |
+
+Common flags: `--json`, `--cwd`.
+
+MCP tool: [`memory_consent`](mcp.md#memory_consent).
+
+Examples:
+
+```bash
+ynm consent list project/site
+ynm consent yes project/site 01J...
+ynm consent no project/site 01J...
 ```
 
 ## ynm context

@@ -182,7 +182,8 @@ async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promi
     // With nothing new, a brief pass that found nothing to do is not worth a line.
     if (name === "brief" && fresh.size === 0 && pr.candidates === 0) continue;
     // Off by default, and quiet when there was nothing to compare or tidy.
-    if (name === "share" && pr.candidates === 0 && pr.changed.length === 0) continue;
+    if (name === "share" && pr.candidates === 0 && pr.changed.length === 0 && !pr.notes.length)
+      continue;
     report.passes[name] = pr;
     addUsage(report.usage, pr.usage);
   }

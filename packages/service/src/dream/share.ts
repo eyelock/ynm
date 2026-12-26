@@ -9,9 +9,10 @@ import {
   summarize,
 } from "@ynm/model";
 import { z } from "zod";
+import { settle } from "../consent.js";
 import { findRedactions } from "../redaction.js";
 import type { MemoryWithMount } from "../ynm.js";
-import { addUsage, type DreamContext, emptyReport, type PassReport } from "./types.js";
+import { addUsage, type DreamContext, emptyReport, noteJudge, type PassReport } from "./types.js";
 
 /** Groups of similar memories the writer is given in one call. */
 export const SHARE_BATCH = 20;
@@ -111,7 +112,7 @@ function textOf(m: MemoryWithMount): string {
 /**
  * The share pass: the same idea held in several namespaces of one store is proposed, in neutral
  * words, as a candidate in the review queue. Similar memories are grouped with the local index;
- * only the Writer reads them, never a judge. The candidate is personal, says in how many
+ * only the Writer reads them to find ideas, never a judge. The candidate is personal, says in how many
  * namespaces the idea was found and never which. Off unless `dream.share.enabled`.
  */
 export async function share(ctx: DreamContext): Promise<PassReport> {
@@ -129,6 +130,7 @@ export async function share(ctx: DreamContext): Promise<PassReport> {
     // A decided candidate still counts when a source is gone: its other sources are not new.
     if (!pending || data.sources.every((id) => live.has(id))) {
       earlier.push({ sources: data.sources, pending });
+      if (pending && ctx.config.share.consent && !ctx.dryRun) await tidy(ctx, r, m, live);
     } else if (!ctx.dryRun) {
       // Its text may hold what a forgotten memory said, so it goes, and what is left is read again.
       await ctx.ynm.forget({ memoryId: m.memoryId, reason: SOURCE_GONE });
@@ -163,6 +165,44 @@ export async function share(ctx: DreamContext): Promise<PassReport> {
     await shareStore(ctx, r, store, { names, earlier });
   }
   return r;
+}
+
+/** Starts the time to answer a waiting candidate, and applies the answers so far. */
+async function tidy(
+  ctx: DreamContext,
+  r: PassReport,
+  candidate: MemoryWithMount,
+  live: Map<string, MemoryWithMount>
+): Promise<void> {
+  const { ynm, config } = ctx;
+  const now = ctx.now();
+  if (!candidate.consentAsked) {
+    await ynm.annotate({
+      memoryId: candidate.memoryId,
+      data: { consentAsked: now.toISOString() },
+    });
+    candidate.consentAsked = now.toISOString();
+  }
+  try {
+    const { outcome, judged } = await settle(
+      { ynm, config, now, models: { judge: ctx.judge, writer: ctx.writer } },
+      candidate,
+      live
+    );
+    if (judged) {
+      r.judged += 1;
+      addUsage(r.usage, judged.judgment.usage);
+      noteJudge(r, judged.judge, judged.judgment);
+    }
+    if (outcome === "dropped") r.changed.push(candidate.memoryId);
+    if (outcome === "unchecked") {
+      r.skipped += 1;
+      r.notes.push("share: a candidate waits for a source check, which needs a Writer");
+    }
+  } catch (e) {
+    r.notes.push(`share: a source check failed: ${(e as Error).message}`);
+    r.skipped += 1;
+  }
 }
 
 interface Known {
@@ -323,6 +363,7 @@ async function propose(
     );
     await ctx.ynm.annotate({
       memoryId,
+      ...(ctx.config.share.consent ? { data: { consentAsked: ctx.now().toISOString() } } : {}),
       needsReview: true,
       reason: `proposed as shared: found in ${namespaces} namespaces`,
     });

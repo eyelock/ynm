@@ -174,6 +174,8 @@ Models and consolidation thresholds, under the `dream` key. See
 | `dream.share` | object |  | Settings for the share pass |
 | `dream.share.enabled` | boolean | `false` | Run the share pass: propose an idea held in several namespaces as one shared memory. Ignored in a committed file |
 | `dream.share.minNamespaces` | integer 2..50 | `3` | In how many namespaces of one store an idea must be held to be proposed |
+| `dream.share.consent` | boolean | `false` | Also ask each namespace whose memories led to a candidate to say yes or no to it |
+| `dream.share.consentDays` | integer 1..365 | `30` | After this many days without an answer, a namespace counts as withdrawn |
 | `dream.occurrenceRetention` | string or null | `P90D` | How long the expire pass keeps memories tagged `occurrence`, as an ISO 8601 duration since their last change; `null` keeps them forever. Occurrences the newest reflection on their subject links to, or a brief item rests on, are always kept |
 | `dream.maxPairsPerRun` | integer >= 1 | `2000` | Cap on judged pairs per dream run |
 | `dream.candidatesPerMemory` | integer 1..20 | `5` | Nearest neighbours considered per memory |
