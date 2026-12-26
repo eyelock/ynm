@@ -311,8 +311,11 @@ again without asking the model twice.
 ## When dreams happen
 
 You can run `ynm dream` yourself, or an agent can call `memory_consolidate`. Ending a session
-runs TTL expiry for that session. A hosted store runs dreams on a schedule. The dream report
-lists, per pass, what was considered, judged, changed, flagged and skipped, the tokens used and
-an estimated cost, and how many memories were fresh and how many the run marked as finished.
-Occurrence retention is reported as its own entry, `retention`, beside `expire`, so retired
+runs TTL expiry for that session. A hosted store runs dreams on a schedule. The Stop hook can
+also start a brief by itself, in the background, for a listed namespace that is due. This is off
+by default: see [The automatic brief](../reference/configuration.md#the-automatic-brief).
+
+The dream report lists, per pass, what was considered, judged, changed, flagged and skipped, the
+tokens used and an estimated cost, and how many memories were fresh and how many the run marked
+as finished. Occurrence retention is reported as its own entry, `retention`, beside `expire`, so retired
 occurrences are never counted as expired working memory.
