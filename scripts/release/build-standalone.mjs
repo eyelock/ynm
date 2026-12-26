@@ -66,10 +66,13 @@ const main = join(out, "ynm.cjs");
 run(process.execPath, [join(root, "scripts/release/bundle.mjs"), version]);
 const blob = join(out, "sea.blob");
 const seaConfig = join(out, "sea-config.json");
+// V8's code cache saves compiling the bundle at every start, but it is made for the machine that
+// makes it: a target of another OS or architecture goes without.
+const useCodeCache = os === process.platform && NODE_ARCH[arch] === process.arch;
 writeFileSync(
   seaConfig,
   `${JSON.stringify(
-    { main, output: blob, disableExperimentalSEAWarning: true, useCodeCache: false },
+    { main, output: blob, disableExperimentalSEAWarning: true, useCodeCache },
     null,
     2
   )}\n`
