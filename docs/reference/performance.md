@@ -102,19 +102,27 @@ with each other, not across the tables.
 
 ## Where the time goes
 
-Two cases were slow when measured.
+Two cases were slow when measured. Both are since fixed.
 
-- **Start-up of the released binary** ([ynm #277](https://github.com/eyelock/ynm/issues/277)). Node alone, as a single executable, starts in 27 ms;
-  `ynm --version` takes 131 ms and a prompt hook, which has nothing to do, 122 ms (separate passes
-  of 15 runs each, as are the other figures in this item). From a
-  checkout (`packages/cli/bin/run.js`), where the hook loads only its own modules, the same hook
-  takes 34 ms. The release is one script, and its entry imports every command and oclif before it
-  looks for a hook ([`scripts/release/entry.mjs`](https://github.com/eyelock/ynm/blob/develop/scripts/release/entry.mjs)),
-  so the start-up that a hook is meant to skip is not skipped there. The
-  hook bundled alone, split into chunks and run with `node`, takes 32 ms against 118 ms for the
-  whole release bundle run the same way. Separately, the binary is built with `useCodeCache`
-  off; turning it on takes `--version` from 131 to 106 ms and the prompt hook from 122 to 97 ms.
-  Every command and the MCP server pay this start-up.
+- **Start-up of the released binary** ([ynm #277](https://github.com/eyelock/ynm/issues/277)), since
+  fixed. As measured above, the release's entry imported every command and oclif before it looked
+  for a hook, and the binary was built with `useCodeCache` off. The entry now loads the commands
+  only when the call is not a hook, and binaries built for the build machine's own platform
+  (`darwin_arm64` and `linux_amd64`) carry V8's code cache; `darwin_amd64` and `linux_arm64` do
+  not, because a code cache made on one platform is not safe to load on another. Measured on
+  2026-12-26 on the same machine and store sizes (15 warm runs), with load average 11 to 15:
+
+  | Case | without | with |
+  |---|---|---|
+  | `ynm --version` | 151 ms | 126 ms |
+  | `ynm hook prompt` | 178 ms | 51 ms |
+  | `ynm hook stop` (later turns) | 180 ms | 50 ms |
+  | `ynm hook session-start` | 331 ms | 235 ms |
+  | `ynm status` | 423 ms | 380 ms |
+  | `ynm serve`, to `initialize` | 257 ms | 228 ms |
+
+  Both are `darwin_arm64` binaries built from `develop` ab85152, without and with the fix. The
+  machine was busier than for the tables above, so compare the two columns with each other.
 - **`sync` with something to send** ([ynm #278](https://github.com/eyelock/ynm/issues/278)), since
   fixed. As measured above, `sync` recorded what the remote holds after a push with one
   `git update-ref` process for every ref it named, changed or not: 96 processes for 96 shards,
