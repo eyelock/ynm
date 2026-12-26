@@ -378,7 +378,7 @@ export async function validateClient(
   home: string,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<{ client: string; ok: boolean; lines: ValidationLine[] }> {
-  const s = await clientAdapter(name).status({ cwd, home });
+  const s = await clientAdapter(name).status({ cwd, home, env });
   const flag: Record<string, boolean | undefined> = {
     server: s.configured,
     guidance: s.guidance,

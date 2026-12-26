@@ -110,7 +110,7 @@ which the paragraph above describes. A client is found by three signals, but onl
 | copilot-cli | `copilot` | `~/.copilot/` | none (`AGENTS.md` is shared) |
 | opencode | `opencode` | `~/.config/opencode/` | `opencode.json`, `opencode.jsonc` |
 | pi | `pi` | `~/.pi/agent/` | `.pi/` |
-| ynh | `ynh` | `~/.ynh/` | `.agents/harness/plugin.json` |
+| ynh | `ynh` | `~/.ynh/`, or `$YNH_HOME` | `.agents/harness/plugin.json` |
 
 A project footprint means the repository uses the client, and init configures it. The other two
 signals only say the client is on this machine; init writes nothing for such a client and
