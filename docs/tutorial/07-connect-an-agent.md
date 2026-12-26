@@ -226,6 +226,9 @@ prints `{}` and exits 0, with the error on stderr.
 With `sync.auto` set, the stop hook also starts a background `ynm sync --quiet` when there are
 unpushed distributed writes (tutorial 6; [configuration](../reference/configuration.md#the-sync-block)).
 
+With namespaces listed in `dream.brief.trigger`, it also starts a brief of each one that is due,
+in the background ([the automatic brief](../reference/configuration.md#the-automatic-brief)).
+
 ## Status and the manual form
 
 `ynm client status` checks every supported client without changing anything:

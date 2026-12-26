@@ -37,7 +37,8 @@ is kept or sent, which model reads it, or whether it is shared. These count as c
 
 In a committed `config.json` or `config.local.json`, these keys are ignored: `mounts`,
 `personalStore`, `dream.judge`, `dream.typesafe.apiKeyEnv`, `dream.writer`, `dream.openai.baseUrl`,
-`dream.openai.apiKeyEnv`, `dream.claude.useApiKey`, `dream.hostedJudgePersonal` and `dream.share`. Its `redaction`
+`dream.openai.apiKeyEnv`, `dream.claude.useApiKey`, `dream.hostedJudgePersonal`, `dream.brief.trigger` and
+`dream.share`. Its `redaction`
 patterns are added to yours (or to the defaults) and cannot remove any. The rest of its `dream` block is merged over yours. A committed `.env`
 is not loaded at all. Set these in `~/.ynm/config.json`, `~/.ynm/env`, or an untracked
 `config.local.json` or `.env`.
@@ -171,6 +172,10 @@ Models and consolidation thresholds, under the `dream` key. See
 | `dream.brief.qualifyImportance` | number 0..1 | `0.9` | A memory at or above this importance can make a rule by itself |
 | `dream.brief.qualifyTags` | array of string (max 64) | `[]` | A memory with one of these tags can make a rule by itself |
 | `dream.brief.flagAt` | number 0..1 | `0.7` | A check question at or above this leaves the item out |
+| `dream.brief.trigger` | object |  | When a namespace is briefed without being asked |
+| `dream.brief.trigger.namespaces` | array of string (max 256) | `[]` | Namespaces the client Stop hook briefs by itself, each by its exact name; empty turns it off. Ignored in a committed file |
+| `dream.brief.trigger.newMemories` | integer >= 1 | `20` | New or changed memories that make a namespace due |
+| `dream.brief.trigger.maxAgeDays` | integer >= 1 | `14` | Days since the last brief after which one new memory makes it due |
 | `dream.share` | object |  | Settings for the share pass |
 | `dream.share.enabled` | boolean | `false` | Run the share pass: propose an idea held in several namespaces as one shared memory. Ignored in a committed file |
 | `dream.share.minNamespaces` | integer 2..50 | `3` | In how many namespaces of one store an idea must be held to be proposed |
@@ -194,6 +199,27 @@ Models and consolidation thresholds, under the `dream` key. See
 
 An uncalibrated judge (`heuristic`, `writer-emulated`) never reaches the act band: at or above
 `act` it flags for review instead.
+
+### The automatic brief
+
+With namespaces listed in `dream.brief.trigger.namespaces`, the Stop hook starts
+`ynm dream --auto --namespace=<namespace>` in the background for each one that is due: it holds
+`newMemories` memories no brief has read, or at least one and `maxAgeDays` days have passed since
+it was last briefed (if never, since the oldest of them was written). The name is exact: a
+namespace below a listed one is not briefed by it, and `session/` namespaces never are.
+
+```json
+{ "dream": { "brief": { "trigger": { "namespaces": ["user/ada"] } } } }
+```
+
+The hook never waits for the run. One run of a namespace goes at a time; a lock left by a run
+that crashed is taken over once its process is gone or it is an hour old. A run that writes no
+brief, for want of a writer for instance, is a failed one: `ynm status` shows it, and the
+namespace is not tried again for an hour. Locks and outcomes are kept in `$YNM_HOME/dream/`.
+
+The trigger sends memory to the configured writer with nobody asking for that run, so a
+[committed file](#committed-files) cannot set or remove it. Set it in `~/.ynm/config.json`
+(`$YNM_HOME/config.json`) or an untracked `config.local.json`.
 
 ## Environment variables
 
@@ -305,6 +331,7 @@ a spool. `ynm hook` never sends telemetry.
 | Variable | Effect |
 |---|---|
 | `YNM_SYNC_IN_PROGRESS` | Set by sync on its own git calls; the pre-push hook exits when it sees it |
+| `YNM_DREAM_IN_PROGRESS` | Set on the dream the Stop hook starts; a hook that sees it starts no other |
 
 ### Evals and development
 
