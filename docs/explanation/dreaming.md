@@ -317,5 +317,5 @@ by default: see [The automatic brief](../reference/configuration.md#the-automati
 
 The dream report lists, per pass, what was considered, judged, changed, flagged and skipped, the
 tokens used and an estimated cost, and how many memories were fresh and how many the run marked
-as finished. Occurrence retention is reported as its own entry, `retention`, beside `expire`, so retired
-occurrences are never counted as expired working memory.
+as finished. Occurrence retention is reported as its own entry, `retention`, beside `expire`, so
+retired occurrences are never counted as expired working memory.
