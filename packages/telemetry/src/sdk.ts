@@ -57,6 +57,7 @@ import {
   METRIC_YNM_TELEMETRY_SPOOL_ERRORS,
   REGISTRY,
 } from "./registry.gen.js";
+import { sessionAttributes } from "./session-resource.js";
 import { quietMetrics } from "./spool-metrics.js";
 import type {
   Attributes,
@@ -202,12 +203,15 @@ function spoolExporters(
 
 export async function createRuntime(opts: RuntimeOptions): Promise<Runtime> {
   const { clean, env, target } = opts;
-  // OTEL_RESOURCE_ATTRIBUTES and OTEL_SERVICE_NAME win over ynm's own values.
+  // Later wins: ynm's own values, then the session's (YNR_RESOURCE_ATTRIBUTES, never service.*),
+  // then OTEL_RESOURCE_ATTRIBUTES and OTEL_SERVICE_NAME.
   const resource = resourceFromAttributes({
     "service.name": "ynm",
     "service.version": opts.version,
     "service.instance.id": randomUUID(),
-  }).merge(detectResources({ detectors: [envDetector] }));
+  })
+    .merge(resourceFromAttributes(sessionAttributes(env)))
+    .merge(detectResources({ detectors: [envDetector] }));
   const spool =
     !opts.exporters && target.kind === "spool"
       ? spoolExporters(target, resource, opts.exportTimeoutMs)
