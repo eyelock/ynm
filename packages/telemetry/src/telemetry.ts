@@ -155,6 +155,11 @@ export interface StartOptions {
    */
   recheck?: boolean;
   /**
+   * A long-lived server. To a spool it writes metrics when they change, and all of them every 12
+   * hours; without this, a command, which writes only failure counters that are not zero (ADR-018).
+   */
+  server?: boolean;
+  /**
    * The longest one export may take, retries included. A short-lived process sets it to its exit
    * bound, so a collector that is down cannot hold the process open after its work is done.
    */
@@ -223,6 +228,7 @@ export function startTelemetry(opts: StartOptions): Promise<boolean> {
         target,
         exporters: opts.exporters,
         exportTimeoutMs: opts.exportTimeoutMs,
+        server: opts.server,
         clean,
       })
     )

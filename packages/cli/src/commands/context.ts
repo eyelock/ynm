@@ -9,7 +9,7 @@ export default class Context extends YnmCommand {
     "Print the session-start memory block: pinned first, then ranked, within a size or token budget";
   static override examples = [
     "<%= config.bin %> <%= command.id %>",
-    "<%= config.bin %> <%= command.id %> --size small",
+    "<%= config.bin %> <%= command.id %> --memory small",
     '<%= config.bin %> <%= command.id %> --text "release" --budget-tokens 800',
     "<%= config.bin %> <%= command.id %> --namespace user/sam --namespace project/api=25%",
   ];
@@ -17,7 +17,7 @@ export default class Context extends YnmCommand {
     ...YnmCommand.baseFlags,
     ...flagsFromSchema(ContextQuerySchema, { exclude: ["size"] }),
     // Not an enum flag: an unknown size is reported and passed over, never an error.
-    size: Flags.string({
+    memory: Flags.string({
       description:
         "Block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size",
     }),
@@ -30,7 +30,7 @@ export default class Context extends YnmCommand {
 
   async run(): Promise<void> {
     const { flags } = await this.parse(Context);
-    const { json, cwd, size: flag, ...rest } = flags;
+    const { json, cwd, memory: flag, ...rest } = flags;
     const q = inputFromFlags(ContextQuerySchema, rest);
     const { ynm, loaded } = await this.open({ cwd });
     // An explicit token budget stands against a size from the environment or config.

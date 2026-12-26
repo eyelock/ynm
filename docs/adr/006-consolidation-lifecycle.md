@@ -126,3 +126,7 @@ None.
   within one shared store, so a namespace held by two stores has a brief in each. With no live
   brief, everything is read again; several live briefs are carried into one before the rest are
   retired.
+- 2026-12-24: corrections. The brief's owner lists, removes and rewrites items (`ynm brief`,
+  `memory_brief`). A correction is kept in the brief's `data` against the item's sources, at the
+  brief's own level and in its own store, so a personal one's words reach no shared record. A
+  later dream does not write the item back without a source written since.

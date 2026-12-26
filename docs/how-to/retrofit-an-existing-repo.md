@@ -66,7 +66,7 @@ files that are one person's own, which it has already excluded from git. The Cla
 are the example: init puts them in `.claude/settings.local.json`, Claude Code's personal project
 settings, and leaves the team's `.claude/settings.json` untouched, because a hook that runs
 `ynm` fails for a teammate who has not installed it. Teammates who want the hooks run
-`ynm init` in their own clone. To share `.ynm/config.json` (mounts, redaction settings) or a
+`ynm init` in their own clone. To share `.ynm/config.json` (extra redaction patterns, dream thresholds) or a
 client file such as `.mcp.json` with the team, add it on purpose: `git add -f .ynm/config.json`,
 or `ynm client install <name>` for the client files, which writes the team-shareable form. Keep
 a client file out of git if it carries a token (see [Connect a client over HTTP](connect-over-http.md)).

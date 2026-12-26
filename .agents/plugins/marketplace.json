@@ -1,0 +1,28 @@
+{
+  "name": "ynm",
+  "interface": {
+    "displayName": "ynm"
+  },
+  "plugins": [
+    {
+      "name": "ynm-guide",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE"
+      }
+    },
+    {
+      "name": "ynm-dev",
+      "source": {
+        "source": "local",
+        "path": "./.agents"
+      },
+      "policy": {
+        "installation": "AVAILABLE"
+      }
+    }
+  ]
+}

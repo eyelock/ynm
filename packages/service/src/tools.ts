@@ -1,8 +1,10 @@
 import {
   AnnotateInputSchema,
+  BriefCorrectInputSchema,
   ConsolidateInputSchema,
   ContextQuerySchema,
   ForgetInputSchema,
+  NamespaceFilterSchema,
   PeopleInputSchema,
   PromoteInputSchema,
   RecallQuerySchema,
@@ -14,6 +16,7 @@ import {
 } from "@ynm/model";
 import type { z } from "zod";
 import { z as zod } from "zod";
+import { briefCorrect } from "./brief-correct.js";
 import { emptyContextNote, REMEMBER_INTENT_EXAMPLES } from "./hooks/intent.js";
 import { Lifecycle } from "./lifecycle.js";
 import { similarGuidance, similarMemories } from "./similar.js";
@@ -40,7 +43,7 @@ const MemorySessionInputSchema = zod
   .object({
     action: zod.enum(["start", "end"]).describe("start or end a session"),
     sessionId: zod.string().optional().describe("Session id (required for end)"),
-    namespace: zod.string().optional().describe("Namespace prefix for the context block"),
+    namespace: NamespaceFilterSchema.optional().describe("Namespace prefix for the context block"),
     budgetTokens: zod
       .number()
       .int()
@@ -195,6 +198,17 @@ export const TOOL_SPECS = [
     readOnly: false,
     async run(ynm, input) {
       return { data: await new Lifecycle(ynm).consolidate(input) };
+    },
+  }),
+  spec({
+    name: "memory_brief",
+    command: "brief",
+    description:
+      "A namespace's brief, the short list of rules and current facts that dreaming keeps. list shows each item with its id and the memories it was drawn from; remove or rewrite one, with a reason, when the user says it is wrong or no longer wanted. A later dream does not write a corrected item back unless a newer memory supports it.",
+    input: BriefCorrectInputSchema,
+    readOnly: false,
+    async run(ynm, input) {
+      return { data: await briefCorrect(ynm, input) };
     },
   }),
   spec({

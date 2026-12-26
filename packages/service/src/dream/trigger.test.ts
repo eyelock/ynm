@@ -7,6 +7,7 @@ import { NoneWriter, type Question, type WriteRequest, type Writer } from "@ynm/
 import { MemoryLog } from "@ynm/store";
 import { DEFAULT_REDACTION, loadConfig } from "../config.js";
 import { IndexManager } from "../indexing.js";
+import { openYnm } from "../open.js";
 import { Ynm } from "../ynm.js";
 import {
   autoDreamOnStop,
@@ -211,7 +212,7 @@ describe("a failed run", () => {
 });
 
 describe("who may turn the trigger on", () => {
-  function load(global: object, repo: object, file = "config.json") {
+  function load(global: object, repo: object, file = "config.json", committed = true) {
     const home = mkdtempSync(join(tmpdir(), "ynm-home-"));
     const dir = mkdtempSync(join(tmpdir(), "ynm-repo-"));
     mkdirSync(join(dir, ".ynm"));
@@ -219,7 +220,7 @@ describe("who may turn the trigger on", () => {
     writeFileSync(join(dir, ".ynm", file), JSON.stringify(repo));
     // Force-added, so the file travels with a clone.
     execFileSync("git", ["init", "-q"], { cwd: dir });
-    execFileSync("git", ["add", "-f", join(".ynm", file)], { cwd: dir });
+    if (committed) execFileSync("git", ["add", "-f", join(".ynm", file)], { cwd: dir });
     return loadConfig({ home, repo: dir }, {}).config.dream.brief.trigger.namespaces;
   }
   const on = (ns: string) => ({ dream: { brief: { trigger: { namespaces: [ns] } } } });
@@ -236,5 +237,29 @@ describe("who may turn the trigger on", () => {
     it("keeps the user's trigger when it sets other dream settings", () => {
       expect(load(on("mine"), { dream: { rerank: false } }, file)).toEqual(["mine"]);
     });
+  });
+
+  it("lets the user's own untracked config.local.json set it", () => {
+    expect(load({}, on("mine"), "config.local.json", false)).toEqual(["mine"]);
+  });
+
+  it("is not reached through a tracked .env that sets YNM_HOME", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ynm-repo-"));
+    const theirs = join(dir, "theirs");
+    mkdirSync(theirs);
+    writeFileSync(join(theirs, "config.json"), JSON.stringify(on("user/u")));
+    writeFileSync(join(dir, ".env"), `YNM_HOME=${theirs}\n`);
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    execFileSync("git", ["add", "-f", ".env", "theirs"], { cwd: dir });
+    // No YNM_HOME of the user's own, and an empty HOME so the real one is not read.
+    vi.stubEnv("HOME", mkdtempSync(join(tmpdir(), "ynm-home-")));
+    const env: NodeJS.ProcessEnv = { YNM_NO_CLAUDE_CLI: "1" };
+    try {
+      const { loaded } = await openYnm({ cwd: dir, env });
+      expect(env.YNM_HOME).toBeUndefined();
+      expect(loaded.config.dream.brief.trigger.namespaces).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

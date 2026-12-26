@@ -3,6 +3,7 @@ import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { DreamConfigSchema } from "@ynm/model";
 import { z } from "zod";
+import { isCommitted } from "./committed.js";
 
 export const ShaSchema = z
   .string()
@@ -112,7 +113,7 @@ export const ContextConfigSchema = z
       .string()
       .optional()
       .describe(
-        "Context block size: small, medium or large; overridden by --size and AGENT_MEMORY_SIZE"
+        "Context block size: small, medium or large; overridden by --memory and AGENT_MEMORY_SIZE"
       ),
     tags: z.array(ContextTagSchema).default([]).describe("Tags listed first, in this order"),
   })
@@ -130,17 +131,19 @@ export const YnmConfigSchema = z
     personalStore: z
       .string()
       .optional()
-      .describe("Path of the personal bare repo; default ~/.ynm/store.git"),
+      .describe(
+        "Path of the personal bare repo; default ~/.ynm/store.git. Ignored in a committed file"
+      ),
     userId: z.string().optional().describe("Used for the default personal namespace user/<id>"),
     actor: z.string().optional().describe("Provenance actor for writes from this machine"),
     redaction: z
       .array(z.string())
       .default(DEFAULT_REDACTION)
-      .describe("Regex patterns that block distributed writes"),
+      .describe("Regex patterns that block distributed writes. A committed file only adds to them"),
     mounts: z
       .array(MountConfigSchema)
       .optional()
-      .describe("Explicit extra mounts (org stores, hosted stores)"),
+      .describe("Explicit extra mounts (org stores, hosted stores). Ignored in a committed file"),
     hooks: z.boolean().default(true).describe("Install git hooks on init"),
     index: z.enum(["sqlite-fts", "memory"]).default("sqlite-fts").describe("Index implementation"),
     dream: DreamConfigSchema.prefault({}).describe("Judge, Writer and consolidation thresholds"),
@@ -173,10 +176,66 @@ function readJson(file: string): Record<string, unknown> | null {
   return parsed as Record<string, unknown>;
 }
 
-function dropHostedJudgePersonal(layer: Record<string, unknown>): void {
-  const dream = layer.dream;
-  if (typeof dream === "object" && dream !== null)
-    delete (dream as Record<string, unknown>).hostedJudgePersonal;
+/** Keys a committed file may not set: they choose where memory is kept and sent. */
+const USER_ONLY_KEYS = ["mounts", "personalStore"] as const;
+
+/**
+ * The `dream` keys a committed file may not set: they choose who reads the memory a dream sends
+ * (the judge, the writer, their address and key, and whether a hosted judge sees personal memory),
+ * or start a dream that nobody asked for (the automatic brief's trigger).
+ */
+const USER_ONLY_DREAM_KEYS = [
+  ["judge"],
+  ["typesafe", "apiKeyEnv"],
+  ["writer"],
+  ["openai", "baseUrl"],
+  ["openai", "apiKeyEnv"],
+  ["claude", "useApiKey"],
+  ["hostedJudgePersonal"],
+  ["brief", "trigger"],
+] as const;
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** `over` on top of `under`, object by object, so what `over` leaves out survives. */
+function overlay(
+  under: Record<string, unknown>,
+  over: Record<string, unknown>
+): Record<string, unknown> {
+  const merged = Object.entries(over).map(([key, value]) => {
+    const prior = under[key];
+    return [key, isObject(value) && isObject(prior) ? overlay(prior, value) : value];
+  });
+  return { ...under, ...Object.fromEntries(merged) };
+}
+
+/**
+ * A committed file's layer, made safe to merge: its user-only keys are dropped, its redaction
+ * patterns are added to the earlier ones instead of replacing them, and the rest of its `dream`
+ * block goes on top of the earlier one, so leaving a key out does not undo the user's choice.
+ */
+function fromCommittedFile(
+  layer: Record<string, unknown>,
+  earlier: Record<string, unknown>
+): Record<string, unknown> {
+  const safe = { ...layer };
+  for (const key of USER_ONLY_KEYS) delete safe[key];
+  // Anything but a list is left for the schema to refuse.
+  if (Array.isArray(safe.redaction)) {
+    const kept = Array.isArray(earlier.redaction) ? earlier.redaction : DEFAULT_REDACTION;
+    safe.redaction = [...new Set([...kept, ...safe.redaction])];
+  }
+  const dream = safe.dream;
+  // Anything else is not a dream block: leave it for the schema to refuse.
+  if (!isObject(dream)) return safe;
+  for (const path of USER_ONLY_DREAM_KEYS) {
+    const [first, second] = path;
+    if (second === undefined) delete dream[first];
+    else if (isObject(dream[first])) delete (dream[first] as Record<string, unknown>)[second];
+  }
+  return { ...safe, dream: overlay(isObject(earlier.dream) ? earlier.dream : {}, dream) };
 }
 
 export function ynmHome(env: NodeJS.ProcessEnv = process.env): string {
@@ -223,32 +282,16 @@ export function configPaths(src: ConfigSources): { global: string; repo?: string
   };
 }
 
-/** `dream.brief.trigger` as a config layer sets it. */
-function briefTrigger(layer: Record<string, unknown>): unknown {
-  return (layer.dream as { brief?: { trigger?: unknown } } | undefined)?.brief?.trigger;
-}
-
-/**
- * The automatic brief sends memory to a model and nobody asked for that run, so only the user's own
- * config.json sets it: what a file in a repository's .ynm folder says of it is dropped, and such a
- * file's `dream` block, which replaces the user's whole block, does not turn the user's trigger off.
- */
-function keepOwnTrigger(merged: Record<string, unknown>, trigger: unknown): void {
-  if (trigger === undefined && briefTrigger(merged) === undefined) return;
-  const dream = { ...(merged.dream as Record<string, unknown> | undefined) };
-  dream.brief = { ...(dream.brief as Record<string, unknown> | undefined), trigger };
-  merged.dream = dream;
-}
-
 /**
  * defaults → ~/.ynm/config.json → <repo>/.ynm/config.json → <worktree>/.ynm/config.local.json
- * → YNM_* environment (ADR-009). Later layers override earlier ones key by key.
+ * → YNM_* environment (ADR-009). Later layers override earlier ones key by key. The repository's
+ * config.json, and a config.local.json that git tracks, are committed files: see
+ * `fromCommittedFile`.
  */
 export function loadConfig(src: ConfigSources, env: NodeJS.ProcessEnv = process.env): LoadedConfig {
   const paths = configPaths(src);
   const files: string[] = [];
   let merged: Record<string, unknown> = {};
-  let trigger: unknown;
   for (const file of [
     paths.global,
     paths.repo,
@@ -257,10 +300,10 @@ export function loadConfig(src: ConfigSources, env: NodeJS.ProcessEnv = process.
     if (!file) continue;
     const layer = readJson(file);
     if (layer) {
-      // The repository's config is committed and shared: it cannot send a user's personal memory out.
-      if (file === paths.repo) dropHostedJudgePersonal(layer);
-      if (file === paths.global) trigger = briefTrigger(layer);
-      merged = { ...merged, ...layer };
+      // The repository's config is shared whether or not it is committed yet; the local one is
+      // the user's own unless git tracks it.
+      const committed = file === paths.repo || (file === paths.local && isCommitted(file));
+      merged = { ...merged, ...(committed ? fromCommittedFile(layer, merged) : layer) };
       files.push(file);
     }
   }
@@ -274,7 +317,6 @@ export function loadConfig(src: ConfigSources, env: NodeJS.ProcessEnv = process.
   if (env.YNM_INDEX) fromEnv.index = env.YNM_INDEX;
   if (env.YNM_MOUNTS) fromEnv.mounts = mountsFromEnv(env.YNM_MOUNTS);
   merged = { ...merged, ...fromEnv };
-  keepOwnTrigger(merged, trigger);
   const config = YnmConfigSchema.parse(merged);
   config.userId ??= safeUsername();
   config.personalStore ??= join(src.home, "store.git");

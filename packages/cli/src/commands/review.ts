@@ -19,7 +19,10 @@ export default class Review extends YnmCommand {
   };
   static override flags = {
     ...YnmCommand.baseFlags,
-    mount: Flags.string({ description: "Only this mount" }),
+    mount: Flags.string({
+      description:
+        "list: only this mount. clear: the mount that holds the memory; required for a hosted store",
+    }),
   };
 
   async run(): Promise<void> {
@@ -29,6 +32,7 @@ export default class Review extends YnmCommand {
       if (!args.memoryId) this.error("memoryId required", { exit: 2 });
       const r = await ynm.annotate({
         memoryId: args.memoryId,
+        mount: flags.mount,
         needsReview: false,
         reason: "reviewed",
       });

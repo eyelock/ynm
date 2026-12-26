@@ -2,7 +2,7 @@
 
 # MCP reference
 
-What `ynm serve` exposes to an MCP client: eleven tools, four resources and three prompts,
+What `ynm serve` exposes to an MCP client: twelve tools, four resources and three prompts,
 generated from the server definition. Every tool has a CLI command with the same input; see
 the [CLI reference](cli.md).
 
@@ -37,6 +37,7 @@ instructions and the tool descriptions below are all the guidance it receives; s
 | [`memory_forget`](#memory_forget) | [`ynm forget`](cli.md#ynm-forget) | no | yes |
 | [`memory_session`](#memory_session) | [`ynm session`](cli.md#ynm-session) | no | no |
 | [`memory_consolidate`](#memory_consolidate) | [`ynm dream`](cli.md#ynm-dream) | no | no |
+| [`memory_brief`](#memory_brief) | [`ynm brief`](cli.md#ynm-brief) | no | no |
 | [`memory_sync`](#memory_sync) | [`ynm sync`](cli.md#ynm-sync) | no | no |
 | [`memory_status`](#memory_status) | [`ynm status`](cli.md#ynm-status) | yes | no |
 | [`memory_people`](#memory_people) | [`ynm people`](cli.md#ynm-people) | no | no |
@@ -84,7 +85,7 @@ CLI: `ynm recall`.
 | `text` | string (max 2000) |  |  | Free text; omit to filter and rank by recency and importance only |
 | `type` | array of `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Restrict to these memory types |
 | `level` | array of `personal` \| `distributed` |  |  | Restrict to these levels |
-| `namespace` | string |  |  | Namespace prefix |
+| `namespace` | string (max 512) |  |  | Namespace prefix |
 | `subject` | string |  |  | Exact subject key |
 | `tags` | array of string |  |  | All of these tags must be present |
 | `dataKey` | string |  |  | Only memories whose data has this key |
@@ -105,7 +106,7 @@ CLI: `ynm context`.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `namespace` | string or array of string |  |  | Namespace prefix, or a list of them to load only those, each as &lt;namespace> or &lt;namespace>=&lt;percent>% of the budget |
+| `namespace` | string (max 517) or array of string (max 517) |  |  | Namespace prefix, or a list of them to load only those, each as &lt;namespace> or &lt;namespace>=&lt;percent>% of the budget |
 | `level` | array of `personal` \| `distributed` |  |  | Restrict to these levels |
 | `type` | array of `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` |  |  | Restrict to these memory types |
 | `text` | string (max 2000) |  |  | Optional focus text for the ranked part |
@@ -137,6 +138,7 @@ CLI: `ynm supersede`.
 | `links[].rel` | `supersedes` \| `derives-from` \| `contradicts` \| `supports` \| `about` \| `in-session` | yes |  |  |
 | `links[].to` | string | yes |  | memoryId of the target |
 | `memoryId` | string | yes |  | Memory to supersede |
+| `mount` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 
 ### memory_annotate
 
@@ -147,6 +149,7 @@ CLI: `ynm annotate`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `memoryId` | string | yes |  | Memory to annotate |
+| `mount` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 | `tags` | array of string (max 64) |  |  | Tags to add |
 | `links` | array of object |  |  | Links to add |
 | `links[].rel` | `supersedes` \| `derives-from` \| `contradicts` \| `supports` \| `about` \| `in-session` | yes |  |  |
@@ -168,6 +171,7 @@ CLI: `ynm forget`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `memoryId` | string | yes |  | Memory to tombstone |
+| `mount` | string |  |  | Mount that holds the memory, as recall shows it; required for a memory in a hosted store |
 | `reason` | string (max 1000) |  |  | Why |
 | `session` | string |  |  | Session id for provenance |
 
@@ -181,7 +185,7 @@ CLI: `ynm session`.
 |---|---|---|---|---|
 | `action` | `start` \| `end` | yes |  | start or end a session |
 | `sessionId` | string |  |  | Session id (required for end) |
-| `namespace` | string |  |  | Namespace prefix for the context block |
+| `namespace` | string (max 512) |  |  | Namespace prefix for the context block |
 | `budgetTokens` | integer 1..50000 |  | `1500` | Context block budget |
 | `ttl` | string |  | `PT8H` | Default working-memory TTL |
 | `expire` | boolean |  | `true` | On end: tombstone expired working memory |
@@ -195,10 +199,24 @@ CLI: `ynm dream`.
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `passes` | array of `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise` \| `brief` |  | `["expire","promote","dedupe","contradict","reflect","normalise","brief"]` | Passes to run |
-| `namespace` | string |  |  | Restrict to a namespace prefix |
+| `namespace` | string (max 512) |  |  | Restrict to a namespace prefix |
 | `dryRun` | boolean |  | `false` | Report the candidates each pass would consider, calling no model |
 | `judge` | boolean |  | `false` | With dryRun, judge the candidates and report what would change (calls the model) |
 | `maxPairs` | integer >= 1 |  |  | Cap on judged pairs this run |
+
+### memory_brief
+
+A namespace's brief, the short list of rules and current facts that dreaming keeps. list shows each item with its id and the memories it was drawn from; remove or rewrite one, with a reason, when the user says it is wrong or no longer wanted. A later dream does not write a corrected item back unless a newer memory supports it.
+
+CLI: `ynm brief`.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `action` | `list` \| `remove` \| `rewrite` | yes |  | list the items with their sources, or remove or rewrite one |
+| `namespace` | string (max 512) | yes |  | The namespace whose brief it is |
+| `item` | string |  |  | Item id from list (remove and rewrite) |
+| `text` | string (max 500) |  |  | The item's new text (rewrite) |
+| `reason` | string (max 500) |  |  | Why (remove and rewrite) |
 
 ### memory_sync
 

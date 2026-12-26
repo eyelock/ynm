@@ -97,7 +97,8 @@ out altogether. A tag whose `limit` is
 last line counts those that did not fit. The session-start hook keeps, under `starts/` in ynm's
 home, the time of each namespace's last start and a hash of each brief item (never its text), marks
 items new since then, and says how many were added and removed. `ynm context` and `memory_context`
-keep and compare nothing. No model is called and nothing is ranked beyond what recall already does. A hosted store's section is asked for by token budget, one namespace a call, so
+compare with the same record and write nothing to it, and give each memory in the block with why it
+is there. No model is called and nothing is ranked beyond what recall already does. A hosted store's section is asked for by token budget, one namespace a call, so
 it has one line per memory, is not ordered by tag, and may list a brief as one ordinary memory,
 ended items included.
 
@@ -123,10 +124,12 @@ ended items included.
 
 ## History
 
+- 2026-12-24: `ynm context --json` and `memory_context` say why each memory is in the block, and
+  with named namespaces compare with the last session start as the hook does (ynm #263).
 - 2026-12-24: a block with named namespaces prints each one's brief in a fixed order, the
   session-start hook says what changed in it since the last start on this machine, and a
   `context.tags` limit may be `since-start`.
-- 2026-12-23: the context block has three sizes in characters, chosen by `--size`, else
+- 2026-12-23: the context block has three sizes in characters, chosen by `--memory`, else
   `AGENT_MEMORY_SIZE`, else `context.size`, else `large` when namespaces are named. A block with a
   size or named namespaces has a fixed order (pinned, each `context.tags` tag's newest, the rest),
   prints each item in full, and ends by saying how many memories were left out.

@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   IsoDateTimeSchema,
   LevelSchema,
+  MAX_NAMESPACE_LENGTH,
   MemoryTypeSchema,
   NamespaceFilterSchema,
   NamespaceSchema,
@@ -56,7 +57,11 @@ export function parseNamespaceShares(values: string[]): NamespaceShare[] {
     const [, name = "", percent] = /^([^=]*)(?:=(\d{1,3})%)?$/.exec(value) ?? [];
     const namespace = normaliseNamespacePrefix(name);
     const share = percent === undefined ? undefined : Number(percent);
-    if (!NamespaceSchema.safeParse(namespace).success || share === 0)
+    if (
+      namespace.length > MAX_NAMESPACE_LENGTH ||
+      !NamespaceSchema.safeParse(namespace).success ||
+      share === 0
+    )
       throw new Error(`bad namespace "${value}": use <namespace> or <namespace>=<1-100>%`);
     return { namespace, share };
   });
@@ -74,10 +79,23 @@ export const CONTEXT_SIZES = { small: 3000, medium: 6000, large: 10_000 } as con
 export type ContextSize = keyof typeof CONTEXT_SIZES;
 export const ContextSizeSchema = z.enum(["small", "medium", "large"]);
 
+/** One name in a context query: a namespace, with room for its `=100%` share. */
+const NamespaceShareSchema = z.string().max(MAX_NAMESPACE_LENGTH + "=100%".length);
+/** Each name in a list is checked against every other, so the list is bounded too. */
+const MAX_NAMESPACES = 100;
+
 /** A single prefix as before, or a list of namespaces, each with an optional share. */
 export const ContextNamespacesSchema = z
-  .union([NamespaceFilterSchema, z.array(z.string()).min(1)])
+  .union([
+    NamespaceShareSchema.transform(normaliseNamespacePrefix),
+    z.array(NamespaceShareSchema).min(1).max(MAX_NAMESPACES),
+  ])
   .superRefine((value, ctx) => {
+    if (!Array.isArray(value) && !value.includes("=") && value.length > MAX_NAMESPACE_LENGTH)
+      ctx.addIssue({
+        code: "custom",
+        message: `a namespace is at most ${MAX_NAMESPACE_LENGTH} characters`,
+      });
     if (!Array.isArray(value) && !value.includes("=")) return;
     try {
       parseNamespaceShares([value].flat());

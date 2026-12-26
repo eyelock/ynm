@@ -57,6 +57,7 @@ import {
   METRIC_YNM_TELEMETRY_SPOOL_ERRORS,
   REGISTRY,
 } from "./registry.gen.js";
+import { quietMetrics } from "./spool-metrics.js";
 import type {
   Attributes,
   ExportedAttributes,
@@ -89,6 +90,8 @@ export interface RuntimeOptions {
   target: Exclude<Target, { kind: "off" }>;
   exporters?: { spans?: unknown; logs?: unknown; metrics?: unknown };
   exportTimeoutMs?: number;
+  /** A long-lived process, which writes metrics to a spool as it goes (`quietMetrics`). */
+  server?: boolean;
   /** The facade's attribute cleaner: drops undefined, redacts strings, leaves namespaces out. */
   clean: (attributes: Attributes | undefined) => ExportedAttributes;
 }
@@ -218,6 +221,11 @@ export async function createRuntime(opts: RuntimeOptions): Promise<Runtime> {
     metrics?: PushMetricExporter;
   };
   const failures: Record<Signal, number> = { traces: 0, logs: 0, metrics: 0 };
+  // Less is written to a spool; an operator's OTLP endpoint gets everything.
+  const metrics =
+    spool && exporters.metrics
+      ? quietMetrics(exporters.metrics, opts.server ?? false)
+      : exporters.metrics;
 
   const tracerProvider = new TracerProvider({
     resource,
@@ -247,10 +255,10 @@ export async function createRuntime(opts: RuntimeOptions): Promise<Runtime> {
       instrumentName,
       aggregationCardinalityLimit: limit,
     })),
-    readers: exporters.metrics
+    readers: metrics
       ? [
           new PeriodicExportingMetricReader({
-            exporter: guarded(exporters.metrics, "metrics", failures),
+            exporter: guarded(metrics, "metrics", failures),
             exportIntervalMillis: metricInterval(env),
           }),
         ]

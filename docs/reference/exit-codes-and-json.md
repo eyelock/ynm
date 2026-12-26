@@ -132,9 +132,28 @@ is worked out when the command runs, not stored.
   "markdown": "## Memory\n- (semantic) The team deploys on Tuesdays [deploy]\n",
   "included": ["01M3PQB61JZYP3EYCG1ETP7Y7T"],
   "tokens": 16,
-  "truncated": false
+  "truncated": false,
+  "reasons": [{ "id": "01M3PQB61JZYP3EYCG1ETP7Y7T", "reason": "rank" }]
 }
 ```
+
+`reasons` lists each memory in the block with why it is there, in the order printed:
+
+| `reason` | The memory |
+|---|---|
+| `pinned` | is pinned |
+| `brief` | is a namespace's brief, at least one item of which is printed |
+| `tag` | is among the newest of a `context.tags` tag, named in `tag` |
+| `newest` | was written with an end date since its namespace's brief |
+| `rank` | ranked high enough |
+
+A brief is in `reasons` but not in `included`, because its items are printed as lines, not as a
+memory. The line that says what changed in a brief is not one of its items, so a block that prints
+only that line does not list the brief. A hosted store too old to send `reasons` has its memories in `included` only.
+
+With named namespaces the block is compared with what each one's last session start on this machine
+saw, exactly as `ynm hook session-start` would print it now, and nothing is recorded. So with the
+same namespaces, shares and size, run before a session starts, it gives that session's block.
 
 A block with a size or named namespaces also has `leftOut`, the number of memories that did not
 fit. When it is above 0, the last line of `markdown` says so (unless the budget is too small even

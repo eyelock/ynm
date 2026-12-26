@@ -178,7 +178,9 @@ ynm context --namespace user/sam --namespace project/api=25%
 
 Named this way, a pinned memory from any other namespace stays out. No name may repeat or sit
 inside another one named, and the shares add up to 100% or less. The session-start hook takes the
-same flag: `ynm hook session-start --namespace user/sam --namespace project/api=25%`.
+same flag: `ynm hook session-start --namespace user/sam --namespace project/api=25%`. With the same
+namespaces and size, `ynm context` gives the block the hook would print now, and `--json` says why
+each memory is in it ([the JSON shape](../reference/exit-codes-and-json.md#context)).
 
 ### Sizes
 
@@ -186,13 +188,13 @@ A block can be given one of three sizes, in characters of markdown: `small` (3,0
 (6,000) or `large` (10,000).
 
 ```bash
-ynm context --size small
+ynm context --memory small
 ```
 
-The size is taken from `--size`, else the `AGENT_MEMORY_SIZE` environment variable, else
+The size is taken from `--memory`, else the `AGENT_MEMORY_SIZE` environment variable, else
 [`context.size` in config](../reference/configuration.md#keys), else, when namespaces are named,
 `large`. A value that is not one of the three is reported on stderr and passed over.
-`--budget-tokens` still gives a budget in tokens; it can't be combined with `--size`, and it stands
+`--budget-tokens` still gives a budget in tokens; it can't be combined with `--memory`, and it stands
 against a size from the environment or config. With no namespace, size or config size, the block
 keeps its 1,500-token budget.
 

@@ -49,6 +49,10 @@ reflects on or briefs, and the text it judges when it stands in for the hosted j
 sends that to Anthropic, and an `openai-compatible` writer sends it to whatever `openai.baseUrl`
 names. For no model calls on personal memory, set `"writer": "none"`.
 
+A repository cannot make that choice for you: its
+[committed files](../reference/configuration.md#committed-files) cannot set the writer, its address
+or its key.
+
 To let the hosted judge see personal memory and queries over it, say so in `~/.ynm/config.json`
 (or `.ynm/config.local.json`):
 
@@ -57,8 +61,8 @@ To let the hosted judge see personal memory and queries over it, say so in `~/.y
 ```
 
 Setting `judge` to `typesafe` is not that permission, and the setting is ignored in a repository's
-committed `.ynm/config.json`. `ynm dream --dry-run --json` shows the judge each level gets in
-`full.judges`.
+[committed files](../reference/configuration.md#committed-files). `ynm dream --dry-run --json`
+shows the judge each level gets in `full.judges`.
 
 ## Put keys in `~/.ynm/env`
 
@@ -72,8 +76,9 @@ TYPESAFE_API_KEY=...
 
 ## Configure in `config.json`
 
-The `dream` block goes in `~/.ynm/config.json` (all projects) or `.ynm/config.json` (one
-repository). Only set what you change.
+The `dream` block goes in `~/.ynm/config.json` (all projects), `.ynm/config.json` (one
+repository, for the settings a [committed file](../reference/configuration.md#committed-files) may
+set) or an untracked `.ynm/config.local.json` (your clone). Only set what you change.
 
 ### TypeSafe (Jev) as the judge
 
@@ -82,7 +87,7 @@ repository). Only set what you change.
 ```
 
 Pin `model` to a version for reproducible numbers. `apiKeyEnv` (default `TYPESAFE_API_KEY`) names
-the variable to read.
+the variable to read. A committed file cannot set `judge` or `apiKeyEnv`.
 
 ### The claude CLI as the writer
 

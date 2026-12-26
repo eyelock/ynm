@@ -5,6 +5,7 @@ import {
   type ContextBlock,
   estimateTokens,
   type Hit,
+  type Included,
   type IndexedMemory,
   type Packable,
   type Ranked,
@@ -73,11 +74,13 @@ import { judgeFor } from "./judge-gate.js";
 import type { LastStarts } from "./last-start.js";
 import type { Mount } from "./mounts.js";
 import { findRedactions, RedactionError } from "./redaction.js";
-import { type RemoteStore, RemoteToolError } from "./remote/store.js";
+import type { RemoteStore } from "./remote/store.js";
 
 export interface YnmOptions {
   /** Tags whose newest memories a sized context block shows first (config `context.tags`). */
   contextTags?: ContextTag[];
+  /** What each namespace's last session start on this machine saw, for `context` to compare with. */
+  lastStarts?: (namespaces: string[]) => LastStarts;
   mounts: Mount[];
   actor: string;
   userId: string;
@@ -269,6 +272,7 @@ export class Ynm {
   readonly dreamConfig?: DreamConfig;
   /** Tags whose newest memories a sized context block shows after the pinned ones. */
   private readonly contextTags: ContextTag[];
+  private readonly lastStarts?: (namespaces: string[]) => LastStarts;
   readonly remotes: RemoteStore[];
   /** Remotes the latest read had to go without, and why; tools pass it on as guidance. */
   readonly remoteIssues = new Map<string, string>();
@@ -290,6 +294,7 @@ export class Ynm {
     this.models = opts.models;
     this.dreamConfig = opts.dream;
     this.contextTags = opts.contextTags ?? [];
+    this.lastStarts = opts.lastStarts;
     this.remotes = opts.remotes ?? [];
     const source = opts.now ?? (() => new Date());
     let last = 0;
@@ -336,6 +341,11 @@ export class Ynm {
 
   private assertCanAlter(namespace: string): void {
     if (!this.canAlter(namespace)) throw new ForbiddenNamespaceError(namespace);
+  }
+
+  /** The time writes are stamped with. */
+  clock(): Date {
+    return this.now();
   }
 
   /** Who a write is recorded as: the signed-in person, the shared actor, else this process. */
@@ -607,9 +617,20 @@ export class Ynm {
     return scored.slice(0, q.limit);
   }
 
-  /** Pinned plus top memories packed to a token budget, as markdown (ADR-005). */
+  /**
+   * Pinned plus top memories packed to a token budget, as markdown (ADR-005). With named
+   * namespaces it is compared with what their last start saw, as the session-start hook's block
+   * is, and records nothing.
+   */
   async context(raw: ContextQuery | Record<string, unknown>): Promise<ContextBlock> {
-    return (await this.startContext(raw)).block;
+    const { namespace } = ContextQuerySchema.parse(raw);
+    const named = Array.isArray(namespace) || namespace?.includes("=");
+    const last = named
+      ? this.lastStarts?.(
+          parseNamespaceShares([namespace].flat() as string[]).map((n) => n.namespace)
+        )
+      : undefined;
+    return (await this.startContext(raw, last)).block;
   }
 
   /**
@@ -715,13 +736,19 @@ export class Ynm {
     // the reader's own brief, then what was written with an end date since a brief.
     const first: Packable[] = [...pins];
     const taken = new Set(first.map((m) => m.memoryId));
-    const add = (m: Packable) => {
+    // Why each memory is in the block; one that is not here ranked its way in.
+    const why = new Map<string, Omit<Included, "id">>(
+      pins.map((m) => [m.memoryId, { reason: "pinned" }])
+    );
+    const add = (m: Packable, reason: Omit<Included, "id">) => {
       if (taken.has(m.memoryId)) return;
       taken.add(m.memoryId);
+      why.set(m.memoryId, reason);
       first.push(m);
     };
+    const addBrief = (m: Packable) => add(m, { reason: "brief" });
     const own = named?.[0]?.namespace;
-    for (const b of briefs.sections) if (b.namespace !== own) b.entries.forEach(add);
+    for (const b of briefs.sections) if (b.namespace !== own) b.entries.forEach(addBrief);
     const sinceStart: Array<{ tag: string; ids: string[] }> = [];
     listed.forEach(({ tag, limit }, i) => {
       const fresh = (tagged[i] ?? []).filter(plain).sort(newestFirst);
@@ -731,21 +758,27 @@ export class Ynm {
           return !at || m.updatedAt > at;
         });
         sinceStart.push({ tag, ids: since.map((m) => m.memoryId) });
-        since.forEach(add);
+        since.forEach((m) => {
+          add(m, { reason: "tag", tag });
+        });
       } else
         fresh
           .filter((m) => !taken.has(m.memoryId))
           .slice(0, limit)
-          .forEach(add);
+          .forEach((m) => {
+            add(m, { reason: "tag", tag });
+          });
     });
-    for (const b of briefs.sections) if (b.namespace === own) b.entries.forEach(add);
+    for (const b of briefs.sections) if (b.namespace === own) b.entries.forEach(addBrief);
     [...byId.values()]
       .filter((m) => {
         const written = briefs.writtenAt.get(m.namespace);
         return !!written && m.updatedAt > written && !!m.state?.current.validTo;
       })
       .sort(newestFirst)
-      .forEach(add);
+      .forEach((m) => {
+        add(m, { reason: "newest" });
+      });
     // A briefed namespace's other memories are the brief's to speak for.
     const rest = ranked.filter((r) => !briefed.has(byId.get(r.memoryId)?.namespace ?? ""));
     const seen: LastStarts = {};
@@ -777,10 +810,28 @@ export class Ynm {
         : local;
     // Brief lines are not memories: they are kept out of `included`, and counted on their own.
     const lines = first.filter((m) => m.line !== undefined).map((m) => m.memoryId);
+    const isLine = new Set(lines);
+    // A remote says why for its own memories; one too old to say leaves them out of `reasons`.
+    const told = new Map(remote.flatMap((b) => b.reasons ?? []).map((r) => [r.id, r]));
+    const away = new Set(remote.flatMap((b) => b.included));
+    const reasons = (included: string[]) => {
+      const out = new Map<string, Included>();
+      for (const id of included) {
+        const theirs = told.get(id);
+        if (isLine.has(id)) {
+          const brief = briefs.sources.get(id)?.memoryId;
+          if (brief) out.set(brief, { id: brief, reason: "brief" });
+        } else if (theirs) out.set(id, theirs);
+        else if (!away.has(id)) out.set(id, { id, ...(why.get(id) ?? { reason: "rank" }) });
+      }
+      return [...out.values()];
+    };
     const done = (block: ContextBlock) => ({
-      block: lines.length
-        ? { ...block, included: block.included.filter((id) => !lines.includes(id)) }
-        : block,
+      block: {
+        ...block,
+        included: block.included.filter((id) => !isLine.has(id)),
+        reasons: reasons(block.included),
+      },
       seen,
     });
     let local = pack(0);
@@ -896,6 +947,7 @@ export class Ynm {
         return {
           markdown: `## Shared memory (${r.id})\n${lines}`,
           included: found.flatMap((b) => b.included),
+          reasons: found.flatMap((b) => b.reasons ?? []),
           tokens: found.reduce((n, b) => n + b.tokens, 0),
           truncated: found.some((b) => b.truncated),
         };
@@ -915,8 +967,8 @@ export class Ynm {
     return out;
   }
 
-  async pin(memoryId: string, pinned = true): Promise<WriteResult> {
-    return this.annotate({ memoryId, pinned, reason: pinned ? "pinned" : "unpinned" });
+  async pin(memoryId: string, pinned = true, mount?: string): Promise<WriteResult> {
+    return this.annotate({ memoryId, mount, pinned, reason: pinned ? "pinned" : "unpinned" });
   }
 
   /** Physical removal with an audit marker (ADR-002). History stays unless forgetHistory. */
@@ -1097,24 +1149,38 @@ export class Ynm {
   }
 
   /**
-   * An edit (supersede, annotate, forget) of a memory no local mount holds goes to the remotes,
-   * in order, until one has it.
+   * The hosted store an edit (supersede, annotate, forget) goes to, or undefined for a memory a
+   * local mount holds. Only the store the caller named is sent anything: an id this machine does
+   * not hold may be a personal memory from elsewhere or a typing slip, so it is never tried on
+   * the hosted stores in turn.
    */
-  private async editRemote(
-    memoryId: string,
-    tool: string,
-    args: Record<string, unknown>
-  ): Promise<WriteResult> {
-    this.guard("distributed", [JSON.stringify(args)]);
-    for (const remote of this.remotes) {
-      try {
-        return await this.onRemote(remote, tool, args);
-      } catch (err) {
-        if (err instanceof RemoteToolError && /unknown memory/.test(err.message)) continue;
-        throw err;
-      }
+  private async editTarget(memoryId: string, mount?: string): Promise<RemoteStore | undefined> {
+    this.requireMount(mount);
+    const local = await this.find(memoryId);
+    if (local) {
+      if (mount && mount !== local.mount)
+        throw new Error(`memory ${memoryId} is in mount ${local.mount}, not ${mount}`);
+      return;
     }
-    throw new Error(`unknown memory ${memoryId}`);
+    const remote = this.remotes.find((r) => r.id === mount);
+    if (remote) return remote;
+    const hosted = this.remotes.map((r) => r.id).join(", ");
+    throw new Error(
+      mount || !hosted
+        ? `unknown memory ${memoryId}`
+        : `unknown memory ${memoryId} in the local mounts; to edit one in a hosted store, name its mount (${hosted})`
+    );
+  }
+
+  /** An edit on a hosted store. `mount` is this machine's name for it, so it is not sent. */
+  private async editRemote(
+    remote: RemoteStore,
+    tool: string,
+    input: Record<string, unknown> & { mount?: string }
+  ): Promise<WriteResult> {
+    const { mount: _, ...args } = input;
+    this.guard("distributed", [JSON.stringify(args)]);
+    return this.onRemote(remote, tool, args);
   }
 
   /** The distributed mount that keeps the people document, when its provider can. */
@@ -1272,8 +1338,8 @@ export class Ynm {
 
   async supersede(raw: SupersedeInput | Record<string, unknown>): Promise<WriteResult> {
     const input = SupersedeInputSchema.parse(raw);
-    if (this.remotes.length && !(await this.find(input.memoryId)))
-      return this.editRemote(input.memoryId, "memory_supersede", input);
+    const remote = await this.editTarget(input.memoryId, input.mount);
+    if (remote) return this.editRemote(remote, "memory_supersede", input);
     const prior = await this.existing(input.memoryId);
     this.assertCanAlter(prior.namespace);
     const mount = this.mount(prior.mount);
@@ -1302,8 +1368,8 @@ export class Ynm {
 
   async annotate(raw: AnnotateInput | Record<string, unknown>): Promise<WriteResult> {
     const input = AnnotateInputSchema.parse(raw);
-    if (this.remotes.length && !(await this.find(input.memoryId)))
-      return this.editRemote(input.memoryId, "memory_annotate", input);
+    const remote = await this.editTarget(input.memoryId, input.mount);
+    if (remote) return this.editRemote(remote, "memory_annotate", input);
     const prior = await this.existing(input.memoryId);
     this.assertCanAlter(prior.namespace);
     const record = this.stamp({
@@ -1327,8 +1393,8 @@ export class Ynm {
 
   async forget(raw: ForgetInput | Record<string, unknown>): Promise<WriteResult> {
     const input = ForgetInputSchema.parse(raw);
-    if (this.remotes.length && !(await this.find(input.memoryId)))
-      return this.editRemote(input.memoryId, "memory_forget", input);
+    const remote = await this.editTarget(input.memoryId, input.mount);
+    if (remote) return this.editRemote(remote, "memory_forget", input);
     const prior = await this.existing(input.memoryId);
     this.assertCanAlter(prior.namespace);
     const record = this.stamp({

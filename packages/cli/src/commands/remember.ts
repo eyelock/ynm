@@ -6,7 +6,7 @@ import { flagsFromSchema, inputFromFlags } from "../lib/flags.js";
 
 export default class Remember extends YnmCommand {
   static override description =
-    "Record a memory; a note names similar memories already stored in the same namespace, so a repeated fact can be superseded instead";
+    "Record a memory; a note names similar memories already stored in the same mount and namespace, so a repeated fact can be superseded instead";
   static override examples = [
     '<%= config.bin %> <%= command.id %> --type semantic --content "Notes anchor to the root commit"',
     '<%= config.bin %> <%= command.id %> --type procedural --level distributed --content "Run pnpm check before pushing" --tags ci',

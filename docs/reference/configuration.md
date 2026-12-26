@@ -17,15 +17,31 @@ ynm reads up to three JSON files and then the environment. Later layers win:
 | 5 | `YNM_*` environment variables | always |
 
 Layers are merged one top-level key at a time: a key set in a later layer replaces the whole
-value from an earlier one. A `dream` block in `<repo>/.ynm/config.json` therefore replaces the
-`dream` block from `~/.ynm/config.json` rather than merging into it; the one exception is
-`dream.brief.trigger`, which only `~/.ynm/config.json` sets: nothing in a repository's `.ynm` folder
-sets or removes it. Unknown keys are an error.
+value from an earlier one. The exception is a `dream` block in a [committed file](#committed-files),
+which is merged into the earlier one key by key. Unknown keys are an error.
 
 `ynm init` writes `<repo>/.ynm/config.json` with the anchor and excludes the whole of `.ynm/` in
-`.git/info/exclude`, so it stays in your clone; to share it (mounts, redaction settings) with a
+`.git/info/exclude`, so it stays in your clone; to share it (extra redaction patterns, dream
+thresholds) with a
 team, add it on purpose with `git add -f .ynm/config.json`. `config.local.json` is for per-clone overrides and is not meant to be committed.
 `ynm status` lists the files that were read.
+
+### Committed files
+
+A file that arrives with a repository is not your own choice, so it cannot decide where your memory
+is kept or sent, or which model reads it. These count as committed:
+
+- `<repo>/.ynm/config.json`, always;
+- `config.local.json` and the repository's `.env`, when git tracks them, or a symbolic link leading
+  to them.
+
+In a committed `config.json` or `config.local.json`, these keys are ignored: `mounts`,
+`personalStore`, `dream.judge`, `dream.typesafe.apiKeyEnv`, `dream.writer`, `dream.openai.baseUrl`,
+`dream.openai.apiKeyEnv`, `dream.claude.useApiKey`, `dream.hostedJudgePersonal` and
+`dream.brief.trigger`. Its `redaction`
+patterns are added to yours (or to the defaults) and cannot remove any. The rest of its `dream` block is merged over yours. A committed `.env`
+is not loaded at all. Set these in `~/.ynm/config.json`, `~/.ynm/env`, or an untracked
+`config.local.json` or `.env`.
 
 After merging, three keys get runtime defaults when still unset:
 
@@ -43,11 +59,11 @@ After merging, three keys get runtime defaults when still unset:
 | `anchor` | string |  | Anchor commit for this repository's distributed notes |
 | `remote` | string | `origin` | Remote used by sync |
 | `provider` | `git-notes` \| `fs` \| `sqlite` \| `memory` | `git-notes` | Default provider |
-| `personalStore` | string |  | Path of the personal bare repo; default ~/.ynm/store.git |
+| `personalStore` | string |  | Path of the personal bare repo; default ~/.ynm/store.git. Ignored in a committed file |
 | `userId` | string |  | Used for the default personal namespace user/&lt;id> |
 | `actor` | string |  | Provenance actor for writes from this machine |
-| `redaction` | array of string | [six patterns](#default-redaction-patterns) | Regex patterns that block distributed writes |
-| `mounts` | array of object |  | Explicit extra mounts (org stores, hosted stores) |
+| `redaction` | array of string | [six patterns](#default-redaction-patterns) | Regex patterns that block distributed writes. A committed file only adds to them |
+| `mounts` | array of object |  | Explicit extra mounts (org stores, hosted stores). Ignored in a committed file |
 | `mounts[].id` | string |  | Mount id, shown on every hit and accepted by `--mount` |
 | `mounts[].level` | `personal` \| `distributed` |  | Which records the mount accepts |
 | `mounts[].provider` | `git-notes` \| `fs` \| `sqlite` \| `memory` \| `s3` \| `mcp` | `git-notes` | Record store provider for this mount; `mcp` is a hosted ynm reached over MCP, signed in with `ynm login <id>` |
@@ -61,7 +77,7 @@ After merging, three keys get runtime defaults when still unset:
 | `hooks` | boolean | `true` | Install git hooks on init |
 | `index` | `sqlite-fts` \| `memory` | `sqlite-fts` | Index implementation |
 | `context` | object |  | The session-start context block |
-| `context.size` | string |  | Context block size: small, medium or large; overridden by --size and AGENT_MEMORY_SIZE |
+| `context.size` | string |  | Context block size: small, medium or large; overridden by --memory and AGENT_MEMORY_SIZE |
 | `context.tags` | array of object | `[]` | Tags listed first, in this order |
 | `context.tags[].tag` | string |  | A tag whose newest memories go in after the pinned ones |
 | `context.tags[].limit` | integer >= 1 or `"since-start"` |  | How many of them to show, or "since-start" for all written since this namespace's last session start on this machine |
@@ -78,7 +94,7 @@ After merging, three keys get runtime defaults when still unset:
 |---|---|---|---|
 | `personal` | always, unless the server runs with `--no-personal` | `personalStore` | `$YNM_HOME/store-<provider>` |
 | `project` | the repository has a `.ynm/config.json` | the repository | `<repo>/.ynm/store-<provider>` |
-| each `mounts[]` entry | always | `path` | `path` (`sqlite`: `path` if it ends in `.sqlite`, else `path/store.sqlite`; `s3`: `s3://<bucket>/<prefix>`) |
+| each `mounts[]` entry outside a [committed file](#committed-files) | always | `path` | `path` (`sqlite`: `path` if it ends in `.sqlite`, else `path/store.sqlite`; `s3`: `s3://<bucket>/<prefix>`) |
 
 An `s3` mount takes `bucket`, and optionally `prefix` and `region`, instead of `path`.
 Credentials come from the standard AWS chain. The provider is in the Docker image and a source
@@ -91,8 +107,8 @@ A `mounts[]` entry with the `git-notes` provider must set `anchor`; opening it f
 ### Default redaction patterns
 
 Applied to every distributed write and every consolidation write. A pattern that starts with
-`(?i)` is matched case-insensitively. Setting `redaction` replaces the list; include these if
-you want to keep them.
+`(?i)` is matched case-insensitively. Setting `redaction` in your own config replaces the list; include these if
+you want to keep them. A [committed file](#committed-files) only adds to it.
 
 <!-- gen:redaction-defaults -->
 ```text
@@ -135,8 +151,8 @@ Models and consolidation thresholds, under the `dream` key. See
 <!-- gen:dream-keys -->
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `dream.judge` | `auto` \| `heuristic` \| `typesafe` \| `writer-emulated` | `auto` | Judge seam. `auto`: TypeSafe when its key is set, else emulated over the Writer, else heuristic |
-| `dream.writer` | `auto` \| `none` \| `claude-cli` \| `openai-compatible` | `auto` | Writer seam. `auto`: the `claude` CLI when installed, else an OpenAI-compatible endpoint when a key or `YNM_OPENAI_BASE_URL` is set, else none |
+| `dream.judge` | `auto` \| `heuristic` \| `typesafe` \| `writer-emulated` | `auto` | Judge seam. `auto`: TypeSafe when its key is set, else emulated over the Writer, else heuristic. Ignored in a committed file |
+| `dream.writer` | `auto` \| `none` \| `claude-cli` \| `openai-compatible` | `auto` | Writer seam. `auto`: the `claude` CLI when installed, else an OpenAI-compatible endpoint when a key or `YNM_OPENAI_BASE_URL` is set, else none. Ignored in a committed file |
 | `dream.judgeOnWrite` | boolean | `true` | Run the Judge on the write path when one is available |
 | `dream.thresholds` | object |  | Confidence bands per pass |
 | `dream.thresholds.dedupe` | object |  | Bands for merging near-duplicates |
@@ -157,25 +173,25 @@ Models and consolidation thresholds, under the `dream` key. See
 | `dream.brief.qualifyTags` | array of string (max 64) | `[]` | A memory with one of these tags can make a rule by itself |
 | `dream.brief.flagAt` | number 0..1 | `0.7` | A check question at or above this leaves the item out |
 | `dream.brief.trigger` | object |  | When a namespace is briefed without being asked |
-| `dream.brief.trigger.namespaces` | array of string (max 256) | `[]` | Namespaces the client Stop hook briefs by itself, each by its exact name; empty turns it off. Set only in `~/.ynm/config.json` |
+| `dream.brief.trigger.namespaces` | array of string (max 256) | `[]` | Namespaces the client Stop hook briefs by itself, each by its exact name; empty turns it off. Ignored in a committed file |
 | `dream.brief.trigger.newMemories` | integer >= 1 | `20` | New or changed memories that make a namespace due |
 | `dream.brief.trigger.maxAgeDays` | integer >= 1 | `14` | Days since the last brief after which one new memory makes it due |
 | `dream.occurrenceRetention` | string or null | `P90D` | How long the expire pass keeps memories tagged `occurrence`, as an ISO 8601 duration since their last change; `null` keeps them forever. Occurrences the newest reflection on their subject links to, or a brief item rests on, are always kept |
 | `dream.maxPairsPerRun` | integer >= 1 | `2000` | Cap on judged pairs per dream run |
 | `dream.candidatesPerMemory` | integer 1..20 | `5` | Nearest neighbours considered per memory |
 | `dream.rerank` | boolean | `true` | Judge-backed rerank of the top candidates on recall |
-| `dream.hostedJudgePersonal` | boolean | `false` | Let a hosted judge (TypeSafe) see personal memories and recall queries over them. Off by default; setting `judge` does not turn it on. Ignored in a repository's .ynm/config.json |
+| `dream.hostedJudgePersonal` | boolean | `false` | Let a hosted judge (TypeSafe) see personal memories and recall queries over them. Off by default; setting `judge` does not turn it on. Ignored in a committed file |
 | `dream.rerankTopK` | integer 1..50 | `15` | Candidates the reranker judges |
 | `dream.typesafe` | object |  | TypeSafe judge settings |
 | `dream.typesafe.model` | string |  | Model id; default: the service's latest Jev |
-| `dream.typesafe.apiKeyEnv` | string | `TYPESAFE_API_KEY` | Environment variable holding the key |
+| `dream.typesafe.apiKeyEnv` | string | `TYPESAFE_API_KEY` | Environment variable holding the key. Ignored in a committed file |
 | `dream.openai` | object |  | OpenAI-compatible writer settings |
-| `dream.openai.baseUrl` | string | `http://localhost:11434/v1` | Endpoint base URL (`YNM_OPENAI_BASE_URL` overrides under `auto`) |
+| `dream.openai.baseUrl` | string | `http://localhost:11434/v1` | Endpoint base URL (`YNM_OPENAI_BASE_URL` overrides under `auto`). Ignored in a committed file |
 | `dream.openai.model` | string | `qwen3:latest` | Model name (`YNM_OPENAI_MODEL` overrides under `auto`) |
-| `dream.openai.apiKeyEnv` | string | `OPENAI_API_KEY` | Environment variable holding the key |
+| `dream.openai.apiKeyEnv` | string | `OPENAI_API_KEY` | Environment variable holding the key. Ignored in a committed file |
 | `dream.claude` | object |  | Claude CLI writer settings |
 | `dream.claude.model` | string |  | Model passed to `claude -p`; default: the CLI's own |
-| `dream.claude.useApiKey` | boolean | `false` | Keep `ANTHROPIC_API_KEY` for the CLI. By default it is removed so the CLI uses your Claude Code login |
+| `dream.claude.useApiKey` | boolean | `false` | Keep `ANTHROPIC_API_KEY` for the CLI. By default it is removed so the CLI uses your Claude Code login. Ignored in a committed file |
 <!-- /gen:dream-keys -->
 
 An uncalibrated judge (`heuristic`, `writer-emulated`) never reaches the act band: at or above
@@ -198,9 +214,9 @@ that crashed is taken over once its process is gone or it is an hour old. A run 
 brief, for want of a writer for instance, is a failed one: `ynm status` shows it, and the
 namespace is not tried again for an hour. Locks and outcomes are kept in `$YNM_HOME/dream/`.
 
-The trigger sends memory to the configured writer with nobody asking for that run, so only your
-own `~/.ynm/config.json` (`$YNM_HOME/config.json`) sets it. It is ignored in a repository's
-`.ynm/config.json` and `.ynm/config.local.json`.
+The trigger sends memory to the configured writer with nobody asking for that run, so a
+[committed file](#committed-files) cannot set or remove it. Set it in `~/.ynm/config.json`
+(`$YNM_HOME/config.json`) or an untracked `config.local.json`.
 
 ## Environment variables
 
@@ -217,13 +233,13 @@ own `~/.ynm/config.json` (`$YNM_HOME/config.json`) sets it. It is ignored in a r
 | `YNM_ACTOR` | Overrides `actor` |
 | `YNM_INDEX` | Overrides `index` |
 | `YNM_MOUNTS` | Replaces `mounts` with this JSON array, for a server configured by environment alone (a container or a Lambda function) |
-| `AGENT_MEMORY_SIZE` | Context block size for `ynm context` and the session-start hook: `small`, `medium` or `large`. Overrides `context.size`; `--size` overrides it. Not `YNM_`-prefixed, so any memory tool can read it |
+| `AGENT_MEMORY_SIZE` | Context block size for `ynm context` and the session-start hook: `small`, `medium` or `large`. Overrides `context.size`; `--memory` overrides it. Not `YNM_`-prefixed, so any memory tool can read it |
 
 ### Secrets and models
 
 Secrets are loaded from `$YNM_HOME/env` and then from a `.env` at the repository root, as
 `KEY=VALUE` lines (`export` prefixes and quotes allowed). Neither overrides a variable that is
-already set.
+already set. A `.env` that git tracks is [not loaded](#committed-files).
 
 | Variable | Effect |
 |---|---|

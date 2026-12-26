@@ -116,6 +116,11 @@ export class HeuristicJudge implements Judge {
               id === "lostFact" ? (overlap < 0.2 ? 0.7 : 0.2) : overlap < 0.1 ? 0.7 : 0.15
             );
           }
+          case "restatesCorrected": {
+            const summary = text(field(ctx.state, "summary"));
+            const lines = text(field(ctx.state, "corrected")).split("\n");
+            return noul(lines.some((l) => jaccard(summary, l) >= 0.5) ? 0.9 : 0.1);
+          }
           case "sensitive": {
             const m = text(field(ctx.state, "memory"));
             return noul(

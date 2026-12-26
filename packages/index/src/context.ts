@@ -5,11 +5,30 @@ import type { IndexedMemory, Ranked } from "./types.js";
 /** An entry of a block: a memory, or a line already written (a brief's item) that stands as it is. */
 export type Packable = IndexedMemory & { line?: string };
 
+/**
+ * Why a memory is in a block: it is pinned, a brief's items are printed from it, it is among the
+ * newest of a configured tag, it was written with an end date since a brief (`newest`), or it
+ * ranked high enough.
+ */
+export type ContextReason = "pinned" | "brief" | "tag" | "newest" | "rank";
+
+export interface Included {
+  id: string;
+  reason: ContextReason;
+  /** The configured tag, when the reason is `tag`. */
+  tag?: string;
+}
+
 export interface ContextBlock {
   markdown: string;
   included: string[];
   tokens: number;
   truncated: boolean;
+  /**
+   * Each memory in the block and why, in the order printed. Unlike `included` it names a brief,
+   * whose items are lines and not memories.
+   */
+  reasons?: Included[];
   /** How many memories of those asked for did not make it in; sized blocks only. */
   leftOut?: number;
 }

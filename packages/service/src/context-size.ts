@@ -13,7 +13,7 @@ export function chooseContextSize(
   warn: (message: string) => void = (m) => process.stderr.write(`${m}\n`)
 ): ContextSize | undefined {
   const named: Array<[string, string | undefined]> = [
-    ["--size", sources.flag],
+    ["--memory", sources.flag],
     [CONTEXT_SIZE_ENV, sources.env],
     ["config context.size", sources.config],
   ];
