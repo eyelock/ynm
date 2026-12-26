@@ -45,7 +45,7 @@ anything:
 | `copilot-cli` | `copilot` | `~/.copilot/` | none |
 | `opencode` | `opencode` | `~/.config/opencode/` | `opencode.json` or `opencode.jsonc` |
 | `pi` | `pi` | `~/.pi/agent/` | `.pi/` |
-| `ynh` | `ynh` | `~/.ynh/` | `.agents/harness/plugin.json` |
+| `ynh` | `ynh` | `~/.ynh/`, or `$YNH_HOME` | `.agents/harness/plugin.json` |
 
 Copilot CLI has no project footprint, so init only ever suggests it. ynh is never configured by
 `ynm init`; a harness gets ynm with `ynm client install ynh` (see the end of this tutorial).
