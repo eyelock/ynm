@@ -166,3 +166,16 @@ describe("OpenAICompatibleWriter with telemetry on", () => {
     }
   });
 });
+
+describe("OpenAICompatibleWriter.hosted", () => {
+  it.each([
+    ["http://localhost:11434/v1", false],
+    ["http://127.0.0.1:8080/v1", false],
+    ["http://[::1]:8080/v1", false],
+    ["https://api.example/v1", true],
+    ["http://localhost.example/v1", true],
+    ["not a url", true],
+  ])("%s", (baseUrl, hosted) => {
+    expect(new OpenAICompatibleWriter({ baseUrl, model: "m" }).hosted).toBe(hosted);
+  });
+});

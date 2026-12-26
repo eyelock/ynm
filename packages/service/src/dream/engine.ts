@@ -1,5 +1,5 @@
 import type { ConsolidateInput, DreamConfig, Level } from "@ynm/model";
-import { ConsolidateInputSchema, isBrief } from "@ynm/model";
+import { ConsolidateInputSchema, isBrief, isShareCandidate } from "@ynm/model";
 import type { Judge, Writer } from "@ynm/models";
 import {
   ATTR_YNM_DREAM_CANDIDATES,
@@ -20,6 +20,7 @@ import { judgeFor } from "../judge-gate.js";
 import type { MemoryWithMount, Ynm } from "../ynm.js";
 import { brief } from "./brief.js";
 import { contradict, dedupe, expire, normalise, promote, reflect, retain } from "./passes.js";
+import { share } from "./share.js";
 import {
   addUsage,
   type DreamContext,
@@ -105,7 +106,7 @@ async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promi
   // A brief is the brief pass's own output: the other passes have nothing to judge in it.
   const fresh = new Map(
     before
-      .filter((m) => !isBrief(m) && m.dreamed !== versionOf(m))
+      .filter((m) => !isBrief(m) && !isShareCandidate(m) && m.dreamed !== versionOf(m))
       .map((m) => [m.memoryId, versionOf(m)])
   );
   // A promote tag is acted on without a model, whenever it appears.
@@ -143,11 +144,12 @@ async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promi
   };
   const flaggedPairs: Parameters<typeof contradict>[1] = [];
   const order = ["expire", "promote", "dedupe", "contradict", "reflect", "normalise"] as const;
-  for (const name of [...order, "brief" as const]) {
+  for (const name of [...order, "brief" as const, "share" as const]) {
     if (!input.passes.includes(name)) continue;
     // Expiry is due by time, not by change; every other pass works on fresh memories only.
     // The brief pass keeps its own marks of what it has read, so it looks for itself.
-    if (name !== "expire" && name !== "brief" && fresh.size === 0 && !tagged) continue;
+    if (name !== "expire" && name !== "brief" && name !== "share" && fresh.size === 0 && !tagged)
+      continue;
     // The pair cap applies per pass, so an expensive dedupe cannot starve contradiction.
     ctx.pairsJudged.n = 0;
     const pr = await passSpan(name, () => {
@@ -166,6 +168,8 @@ async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promi
           return normalise(ctx);
         case "brief":
           return brief(ctx);
+        case "share":
+          return share(ctx);
       }
     });
     // Occurrence retention runs with expiry, before reflect: an occurrence it tombstones is one
@@ -177,6 +181,8 @@ async function run(ynm: Ynm, input: ConsolidateInput, opts: DreamOptions): Promi
     }
     // With nothing new, a brief pass that found nothing to do is not worth a line.
     if (name === "brief" && fresh.size === 0 && pr.candidates === 0) continue;
+    // Off by default, and quiet when there was nothing to compare or tidy.
+    if (name === "share" && pr.candidates === 0 && pr.changed.length === 0) continue;
     report.passes[name] = pr;
     addUsage(report.usage, pr.usage);
   }

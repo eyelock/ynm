@@ -1,5 +1,5 @@
 import { Flags } from "@oclif/core";
-import { RecordFilterSchema } from "@ynm/model";
+import { RecordFilterSchema, withoutShareSources } from "@ynm/model";
 import { YnmCommand } from "../lib/base.js";
 import { flagsFromSchema, inputFromFlags } from "../lib/flags.js";
 import { withRecency } from "../lib/recency.js";
@@ -21,7 +21,7 @@ export default class List extends YnmCommand {
     const { json, cwd, mount, ...rest } = flags;
     const filter = inputFromFlags(RecordFilterSchema, rest);
     const { ynm } = await this.open({ cwd });
-    const memories = await ynm.list({ ...filter, mount });
+    const memories = (await ynm.list({ ...filter, mount })).map(withoutShareSources);
     const authors = await Promise.all(
       memories.map((m) => ynm.authorOf(m.current.provenance.actor))
     );

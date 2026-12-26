@@ -29,7 +29,7 @@ team, add it on purpose with `git add -f .ynm/config.json`. `config.local.json` 
 ### Committed files
 
 A file that arrives with a repository is not your own choice, so it cannot decide where your memory
-is kept or sent, or which model reads it. These count as committed:
+is kept or sent, which model reads it, or whether it is shared. These count as committed:
 
 - `<repo>/.ynm/config.json`, always;
 - `config.local.json` and the repository's `.env`, when git tracks them, or a symbolic link leading
@@ -37,7 +37,7 @@ is kept or sent, or which model reads it. These count as committed:
 
 In a committed `config.json` or `config.local.json`, these keys are ignored: `mounts`,
 `personalStore`, `dream.judge`, `dream.typesafe.apiKeyEnv`, `dream.writer`, `dream.openai.baseUrl`,
-`dream.openai.apiKeyEnv`, `dream.claude.useApiKey` and `dream.hostedJudgePersonal`. Its `redaction`
+`dream.openai.apiKeyEnv`, `dream.claude.useApiKey`, `dream.hostedJudgePersonal` and `dream.share`. Its `redaction`
 patterns are added to yours (or to the defaults) and cannot remove any. The rest of its `dream` block is merged over yours. A committed `.env`
 is not loaded at all. Set these in `~/.ynm/config.json`, `~/.ynm/env`, or an untracked
 `config.local.json` or `.env`.
@@ -171,6 +171,9 @@ Models and consolidation thresholds, under the `dream` key. See
 | `dream.brief.qualifyImportance` | number 0..1 | `0.9` | A memory at or above this importance can make a rule by itself |
 | `dream.brief.qualifyTags` | array of string (max 64) | `[]` | A memory with one of these tags can make a rule by itself |
 | `dream.brief.flagAt` | number 0..1 | `0.7` | A check question at or above this leaves the item out |
+| `dream.share` | object |  | Settings for the share pass |
+| `dream.share.enabled` | boolean | `false` | Run the share pass: propose an idea held in several namespaces as one shared memory. Ignored in a committed file |
+| `dream.share.minNamespaces` | integer 2..50 | `3` | In how many namespaces of one store an idea must be held to be proposed |
 | `dream.occurrenceRetention` | string or null | `P90D` | How long the expire pass keeps memories tagged `occurrence`, as an ISO 8601 duration since their last change; `null` keeps them forever. Occurrences the newest reflection on their subject links to, or a brief item rests on, are always kept |
 | `dream.maxPairsPerRun` | integer >= 1 | `2000` | Cap on judged pairs per dream run |
 | `dream.candidatesPerMemory` | integer 1..20 | `5` | Nearest neighbours considered per memory |
