@@ -17,6 +17,16 @@ export interface OpenAICompatibleOptions {
 /** Writer for any OpenAI-compatible chat endpoint: Ollama, vLLM, OpenAI, Groq and the like. */
 export class OpenAICompatibleWriter extends ValidatingWriter {
   readonly name = "openai-compatible";
+
+  /** False only for an endpoint on this machine. */
+  get hosted(): boolean {
+    try {
+      const host = new URL(this.opts.baseUrl).hostname;
+      return !(host === "localhost" || host === "[::1]" || /^127(\.\d+){3}$/.test(host));
+    } catch {
+      return true;
+    }
+  }
   constructor(private readonly opts: OpenAICompatibleOptions) {
     super();
   }

@@ -29,7 +29,7 @@ team, add it on purpose with `git add -f .ynm/config.json`. `config.local.json` 
 ### Committed files
 
 A file that arrives with a repository is not your own choice, so it cannot decide where your memory
-is kept or sent, or which model reads it. These count as committed:
+is kept or sent, which model reads it, or whether it is shared. These count as committed:
 
 - `<repo>/.ynm/config.json`, always;
 - `config.local.json` and the repository's `.env`, when git tracks them, or a symbolic link leading
@@ -37,8 +37,8 @@ is kept or sent, or which model reads it. These count as committed:
 
 In a committed `config.json` or `config.local.json`, these keys are ignored: `mounts`,
 `personalStore`, `dream.judge`, `dream.typesafe.apiKeyEnv`, `dream.writer`, `dream.openai.baseUrl`,
-`dream.openai.apiKeyEnv`, `dream.claude.useApiKey`, `dream.hostedJudgePersonal` and
-`dream.brief.trigger`. Its `redaction`
+`dream.openai.apiKeyEnv`, `dream.claude.useApiKey`, `dream.hostedJudgePersonal`, `dream.brief.trigger` and
+`dream.share`. Its `redaction`
 patterns are added to yours (or to the defaults) and cannot remove any. The rest of its `dream` block is merged over yours. A committed `.env`
 is not loaded at all. Set these in `~/.ynm/config.json`, `~/.ynm/env`, or an untracked
 `config.local.json` or `.env`.
@@ -176,6 +176,9 @@ Models and consolidation thresholds, under the `dream` key. See
 | `dream.brief.trigger.namespaces` | array of string (max 256) | `[]` | Namespaces the client Stop hook briefs by itself, each by its exact name; empty turns it off. Ignored in a committed file |
 | `dream.brief.trigger.newMemories` | integer >= 1 | `20` | New or changed memories that make a namespace due |
 | `dream.brief.trigger.maxAgeDays` | integer >= 1 | `14` | Days since the last brief after which one new memory makes it due |
+| `dream.share` | object |  | Settings for the share pass |
+| `dream.share.enabled` | boolean | `false` | Run the share pass: propose an idea held in several namespaces as one shared memory. Ignored in a committed file |
+| `dream.share.minNamespaces` | integer 2..50 | `3` | In how many namespaces of one store an idea must be held to be proposed |
 | `dream.occurrenceRetention` | string or null | `P90D` | How long the expire pass keeps memories tagged `occurrence`, as an ISO 8601 duration since their last change; `null` keeps them forever. Occurrences the newest reflection on their subject links to, or a brief item rests on, are always kept |
 | `dream.maxPairsPerRun` | integer >= 1 | `2000` | Cap on judged pairs per dream run |
 | `dream.candidatesPerMemory` | integer 1..20 | `5` | Nearest neighbours considered per memory |
@@ -319,6 +322,7 @@ a spool. `ynm hook` never sends telemetry.
 | `OTEL_SDK_DISABLED` | `true` turns telemetry off whatever else is set |
 | `TRACEPARENT`, `TRACESTATE` | The W3C trace a command or stdio server joins. With telemetry on, ynm sets them for each process it starts, to the span it runs in |
 | `YNR_SPOOL` | With no OTLP endpoint, turns telemetry on and writes OTLP JSON lines into this folder: ynm's own folder in a ynr spool (hosted, `<spool root>/services/ynm`). Created if missing |
+| `YNR_RESOURCE_ATTRIBUTES` | The session's resource attributes (`key=value,…`, percent-encoded), added to every record; `OTEL_RESOURCE_ATTRIBUTES` wins for a key both carry, and `service.*` is ignored. Does not turn telemetry on. Read once, at start, so a server shared by several sessions cannot place its records in them |
 | `XDG_STATE_HOME` | With no endpoint and no `YNR_SPOOL`, telemetry is written to `$XDG_STATE_HOME/ynr/spool/local` when that folder exists. Default `~/.local/state`. A server that found no spool looks again once a minute |
 | `YNM_TELEMETRY_NAMESPACES` | `1` adds the namespace a store call was limited to (`ynm.namespace`) to its span. Off by default, because a namespace can name a person |
 

@@ -2,7 +2,7 @@
 // Smoke-tests a built ynm: `node scripts/release/smoke.mjs <version> <command> [args...]`, where
 // the command is how to launch it (`dist-release/ynm_0.1.0_darwin_arm64/ynm`, or
 // `node dist-release/ynm.mjs`). Runs --version, --help and serve --help, an init/remember/recall
-// round trip in a throwaway YNM_HOME, and one MCP exchange over stdio (initialize, the
+// round trip in a throwaway YNM_HOME, the session-start and stop hooks, and one MCP exchange over stdio (initialize, the
 // session-start prompt, which is embedded guidance), and one command with telemetry on, whose spans
 // must reach a local OTLP endpoint, and one writing to a ynr spool folder. Prints each step; exits
 // 1 on the first failure.
@@ -58,6 +58,17 @@ try {
   step("remember", rem.status === 0, rem.status === 0 ? `memoryId ${JSON.parse(rem.stdout).memoryId}` : first(rem.out));
   const rec = ynm("recall", "--text", "bundle guidance", "--json");
   step("recall", rec.status === 0 && rec.stdout.includes(content), `${rec.stdout.length} bytes`);
+
+  // The hooks that open the store load it through import(), which the binary has to resolve.
+  for (const [event, has] of [["session-start", "additionalContext"], ["stop", "{}"]]) {
+    const h = spawnSync(cmd, [...pre, "hook", event], {
+      cwd: work,
+      env,
+      encoding: "utf8",
+      input: JSON.stringify({ session_id: "smoke", cwd: work }),
+    });
+    step(`hook ${event}`, h.status === 0 && h.stdout.includes(has) && !h.stderr, first(h.stderr || h.stdout));
+  }
 
   const prompt = await mcpPrompt("memory-session-start");
   step("serve (stdio): prompts/get memory-session-start", /^# /.test(prompt ?? ""), first(prompt ?? "no reply"));

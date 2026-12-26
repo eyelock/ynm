@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DreamConfigSchema } from "@ynm/model";
+import { DreamConfigSchema, SHARE_CANDIDATE_SCHEMA } from "@ynm/model";
 import { NoneWriter, type Question, type WriteRequest, type Writer } from "@ynm/models";
 import { MemoryLog } from "@ynm/store";
 import { DEFAULT_REDACTION, loadConfig } from "../config.js";
@@ -106,6 +106,19 @@ describe("the automatic brief's triggers", () => {
     expect(await t.stop()).toEqual([]);
     await t.remember();
     expect(await t.stop()).toEqual([NS]);
+  });
+
+  it("does not count a share candidate, which no brief reads", async () => {
+    const t = make();
+    await t.remember(2);
+    await t.ynm.remember({
+      type: "reflective",
+      namespace: NS,
+      content: "an idea held in several namespaces",
+      data: { namespaces: 3, sources: ["01ARZ3NDEKTSV4RRFFQ69G5FAV"] },
+      dataSchema: SHARE_CANDIDATE_SCHEMA,
+    });
+    expect(await t.stop()).toEqual([]);
   });
 
   it("is due after the age with one new memory, and not with none", async () => {

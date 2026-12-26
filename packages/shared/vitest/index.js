@@ -18,8 +18,12 @@ export default defineConfig({
     include: ["src/**/*.test.ts", "test/**/*.test.ts"],
     // A developer running ynr has a spool at ~/.local/state/ynr/spool/local, which would turn
     // telemetry on in every test; point it somewhere that does not exist. Tests that want a
-    // spool set YNR_SPOOL themselves.
-    env: { YNR_SPOOL: "", XDG_STATE_HOME: join(tmpdir(), "ynm-test-no-xdg-state") },
+    // spool set YNR_SPOOL themselves. A run inside a ynh session would add its resource attributes.
+    env: {
+      YNR_SPOOL: "",
+      YNR_RESOURCE_ATTRIBUTES: "",
+      XDG_STATE_HOME: join(tmpdir(), "ynm-test-no-xdg-state"),
+    },
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html", "lcov"],

@@ -697,3 +697,48 @@ describe("passing the trace on", () => {
     }
   });
 });
+
+describe("the session resource variable", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const exportAll = async (env: NodeJS.ProcessEnv) => {
+    const telemetry = await startMemoryTelemetry({ version: "9.9.9", env });
+    await withSpan(
+      "ynm.tool",
+      { metric: METRIC_YNM_TOOL_CALL_DURATION, started: EVENT_YNM_TOOL_STARTED },
+      async () => {}
+    );
+    const { spans, logs, metrics } = await telemetry.exported();
+    return [spans[0]?.resource, logs[0]?.resource, metrics[0]?.resource.attributes];
+  };
+
+  it("is merged into spans, logs and metrics, under OTEL_RESOURCE_ATTRIBUTES", async () => {
+    vi.stubEnv("OTEL_RESOURCE_ATTRIBUTES", "ynh.label.seat=operator");
+    const resources = await exportAll({
+      YNR_RESOURCE_ATTRIBUTES:
+        "ynh.session.id=abc,ynh.label.seat=session,ynh.label.note=a%20b%2Cc,service.name=other," +
+        "service.version=0,service.instance.id=1,junk,=empty,ynh.label.bad=%zz",
+    });
+    for (const resource of resources) {
+      expect(resource).toMatchObject({
+        "ynh.session.id": "abc",
+        "ynh.label.seat": "operator",
+        "ynh.label.note": "a b,c",
+        "service.name": "ynm",
+        "service.version": "9.9.9",
+      });
+      expect(resource?.["service.instance.id"]).toMatch(/^[0-9a-f-]{36}$/);
+      expect(resource).not.toHaveProperty("ynh.label.bad");
+      expect(resource).not.toHaveProperty("junk");
+      expect(Object.keys(resource ?? {})).not.toContain("");
+    }
+  });
+
+  it("is not needed", async () => {
+    vi.stubEnv("OTEL_RESOURCE_ATTRIBUTES", "");
+    for (const resource of await exportAll({})) {
+      expect(resource).toMatchObject({ "service.name": "ynm" });
+      expect(resource).not.toHaveProperty("ynh.session.id");
+    }
+  });
+});

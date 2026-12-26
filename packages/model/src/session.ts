@@ -45,6 +45,7 @@ export const CONSOLIDATE_PASSES = [
   "reflect",
   "normalise",
   "brief",
+  "share",
 ] as const;
 export const ConsolidateInputSchema = z
   .object({
