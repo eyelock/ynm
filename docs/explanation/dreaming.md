@@ -22,7 +22,7 @@ Dreaming only ever appends records: a `supersede`, an `annotate`, a `tombstone`.
 or deletes a line, so it is safe to run on any clone, its results merge with everyone else's,
 and every change it makes can be traced and undone.
 
-## The seven passes
+## The eight passes
 
 A dream runs these in order over one namespace, or over everything:
 
@@ -49,6 +49,8 @@ A dream runs these in order over one namespace, or over everything:
    counted from when the memory was recorded. No model.
 7. **Brief.** The Writer keeps one short, ranked list of rules and current facts for each
    namespace, from the memories it has not read yet. See [The brief](#the-brief).
+8. **Share.** Off by default. An idea held in several namespaces is proposed once, as a candidate
+   for shared memory. See [From many namespaces to shared](#from-many-namespaces-to-shared).
 
 A dream keeps a memory's start and end dates (`validFrom`, `validTo`): a promoted copy and a
 normalised version carry them over. A merge of two duplicates keeps the widest span either one
@@ -167,6 +169,41 @@ When a dream writes a brief it records in its `data` how many items it added and
 many corrections were made since a dream last wrote it (`counts`: numbers only). The dream's
 report says the same. A dream that changes nothing writes nothing, and neither does this record;
 nor does a failed run that only takes forgotten text out.
+
+## From many namespaces to shared
+
+A lesson learned separately in several namespaces (for one person, several projects) is worth
+saying once. With `dream.share.enabled`, the share pass looks for it:
+
+```json
+{ "dream": { "share": { "enabled": true, "minNamespaces": 3 } } }
+```
+
+The setting is ignored in a repository's
+[committed files](../reference/configuration.md#committed-files): only you turn it on.
+
+- **What it compares.** The memories of one store, never across stores. Working memory,
+  occurrences, briefs, session namespaces and `common`, which is already shared ground, are left
+  out. The local index groups memories that use similar words, one from each of several
+  namespaces, at no model cost. So an idea worded quite differently in each place can be missed.
+- **Who reads them.** Only the [Writer](#judges-and-writers-are-different-things), never a judge.
+  It is given each group's text (up to 400 characters a memory), with the namespaces replaced by
+  numbers. An `openai-compatible` writer on another machine is not given personal memories.
+- **What it writes.** A personal memory in your own namespace, flagged for review: the idea in
+  neutral words and the number of namespaces it was found in. A draft that names a namespace,
+  repeats five or more words in a row from any memory the Writer was given in that call, holds a quotation or matches a secret
+  pattern is left out. These checks are on the wording: read a candidate before you share it,
+  since it may still hint at where it came from.
+- **What you see.** `ynm review list` shows the idea and the count. The ids of the memories it
+  was drawn from are kept in the record, so that approval can mark them, and are not printed by
+  `review list` or `list`. `export` is a copy of the store and includes them.
+- **It is not memory yet.** Recall, the context block, the other passes and the wiki leave a
+  candidate out. Nothing is shared by this pass.
+- **Once each.** A memory is read once per version. An idea already waiting is not proposed
+  again, and one you forgot returns only with a memory it did not have. A waiting candidate is
+  dropped if a memory it was drawn from is forgotten, and the rest are read again.
+
+A dry run calls no model and counts the groups the Writer would be asked about.
 
 ## Occurrences
 

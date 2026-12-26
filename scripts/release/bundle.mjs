@@ -10,7 +10,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
-import { checkTelemetryIsLazy } from "./lazy-telemetry.mjs";
+import { checkHookIsLean, checkTelemetryIsLazy } from "./lazy-telemetry.mjs";
 
 const root = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 const out = join(root, "dist-release");
@@ -66,6 +66,9 @@ const cjs = withS3
   : await build({
       ...common,
       format: "cjs",
+      // A single executable with a code cache cannot run import() (build-standalone.mjs), so
+      // the ones left for Node's builtins become require().
+      supported: { "dynamic-import": false },
       outfile: join(out, "ynm.cjs"),
       // CommonJS has no import.meta; point both at this file (the executable, inside a SEA).
       define: {
@@ -82,7 +85,10 @@ const cjs = withS3
     });
 
 for (const bundle of [esm, cjs]) {
-  if (bundle) checkTelemetryIsLazy(bundle.metafile, "scripts/release/entry.mjs");
+  if (!bundle) continue;
+  // cli.mjs is imported dynamically, but every command still runs it, so it counts as startup.
+  checkTelemetryIsLazy(bundle.metafile, "scripts/release/entry.mjs", "scripts/release/cli.mjs");
+  checkHookIsLean(bundle.metafile, "scripts/release/entry.mjs");
 }
 
 console.log([join(out, "ynm.mjs"), ...(withS3 ? [] : [join(out, "ynm.cjs")])].join("\n"));

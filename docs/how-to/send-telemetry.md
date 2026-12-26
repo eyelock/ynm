@@ -112,6 +112,16 @@ Every record carries `service.name` `ynm`, `service.version` and a `service.inst
 process. `OTEL_RESOURCE_ATTRIBUTES` adds to them or overrides them, for example
 `OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=staging`.
 
+ynm also merges `YNR_RESOURCE_ATTRIBUTES`, the session's attributes, such as `ynh.session.id`, in
+the same format, for a vendor CLI that does not pass `OTEL_RESOURCE_ATTRIBUTES` to the processes
+it starts.
+For a key both carry, `OTEL_RESOURCE_ATTRIBUTES` wins. A `service.*` key in
+`YNR_RESOURCE_ATTRIBUTES` is ignored, as is a pair that cannot be parsed. Unset, nothing changes.
+
+ynm reads it once, as it starts. A shared server, such as `ynm serve --http` serving many
+sessions, therefore holds at most one session's values, the ones it was started with: its records
+are not placed in the sessions that call it.
+
 To an OTLP endpoint, ynm sends every metric in this table and the failure counters below. To a
 ynr spool it writes fewer, because a write stays on disk until something removes it:
 
@@ -222,6 +232,7 @@ And ynr's:
 | Variable | Effect |
 |---|---|
 | `YNR_SPOOL` | The folder to write OTLP JSON lines in, when no OTLP endpoint is set. Created if missing |
+| `YNR_RESOURCE_ATTRIBUTES` | The session's resource attributes, merged under `OTEL_RESOURCE_ATTRIBUTES`. Does not turn telemetry on |
 | `XDG_STATE_HOME` | Where ynr's laptop spool lives: ynm writes to `$XDG_STATE_HOME/ynr/spool/local` when it exists and nothing else is set. Default `~/.local/state` |
 
 These and `YNM_TELEMETRY_NAMESPACES` are also in the

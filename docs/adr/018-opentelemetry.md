@@ -185,7 +185,9 @@ of the active span, or a new trace.
 
 **Resource.** `service.name=ynm`, `service.version` from the compiled version module (the same
 value as `ynm-mcp --version`), and a random `service.instance.id` per process.
-`OTEL_RESOURCE_ATTRIBUTES` and `OTEL_SERVICE_NAME` win over these.
+`OTEL_RESOURCE_ATTRIBUTES` and `OTEL_SERVICE_NAME` win over these. `YNR_RESOURCE_ATTRIBUTES`, the
+session resource variable of ynr ADR-006, is merged between the two: its `service.*` keys are
+ignored, and `OTEL_RESOURCE_ATTRIBUTES` wins for any other key both carry.
 
 **Metrics** are durations of the units above, on histograms whose attributes are only those the
 registry declares for them (tool name, method, route, status code, store operation and provider,
@@ -401,3 +403,4 @@ that disagrees with the installed release.
   semantic-conventions bump arrives alone in its own Dependabot group. The ADR no longer names the
   version, which the manifest holds.
 - 2026-12-24: fewer metrics are written to a spool (ynm #259); OTLP export is unchanged.
+- 2026-12-26: `YNR_RESOURCE_ATTRIBUTES` is merged into the resource (ynm #253).
