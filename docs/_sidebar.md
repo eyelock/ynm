@@ -53,3 +53,4 @@
   * [Record format](/reference/record-format.md)
   * [Memory types](/reference/memory-types.md)
   * [Exit codes and JSON output](/reference/exit-codes-and-json.md)
+  * [Performance](/reference/performance.md)

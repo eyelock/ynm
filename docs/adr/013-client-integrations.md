@@ -109,3 +109,4 @@ rules or commands for ynh. Re-installing replaces the block rather than appendin
   (`.ynh-plugin/`, `skills/`, `clients/pi/`) to `integrations/ynh/` and `integrations/pi/`, with one client-neutral `ynm-memory` skill at
   `integrations/skills/`; `ynh install` takes `--path integrations/ynh`.
 - 2026-10-07: ynh's harness manifest moves to `.agents/harness/plugin.json`, ynh's canonical layout; `.ynh-plugin/` is no longer written (an existing one is moved there by `ynm client install ynh`). Accepted.
+- 2026-12-24: the client-neutral skill is renamed `ynm-agent` and moves to `.agents/skills/ynm-agent`, with ynm's other skills; `integrations/skills/` is gone. `ynm client install pi` deletes the old Pi copy only when it is byte for byte one a release wrote. Accepted.

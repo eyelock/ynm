@@ -89,7 +89,7 @@ describe("a loopback server on the local token (ADR-017)", () => {
     expect((await post({})).status).toBe(401);
     expect((await post({ Authorization: "Bearer wrong" })).status).toBe(401);
     const client = await connect(handle.url, local?.token);
-    expect((await client.listTools()).tools).toHaveLength(11);
+    expect((await client.listTools()).tools).toHaveLength(12);
     await client.close();
     await handle.close();
   }, 30_000);
@@ -109,7 +109,7 @@ describe.each<Provider>(["git-notes", "sqlite"])(
       });
       expect(unauth.status).toBe(401);
       const client = await connect(handle.url, "secret");
-      expect((await client.listTools()).tools).toHaveLength(11);
+      expect((await client.listTools()).tools).toHaveLength(12);
       const r = data<{ mount: string }>(
         await client.callTool({
           name: "memory_remember",

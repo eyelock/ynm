@@ -121,7 +121,7 @@ async function answer(event: string, input: HookInput, flags: HookFlags): Promis
       env: process.env[CONTEXT_SIZE_ENV],
       config: loaded.config.context.size,
     });
-    return sessionStartHook(ynm, input, flags.namespace, size);
+    return sessionStartHook(ynm, input, flags.namespace, size, loaded.home);
   }
   const out = await stopHook(ynm, input);
   if (worktree.isGitRepo)
@@ -153,7 +153,7 @@ export async function runHook(event: string | undefined, flags: HookFlags = {}):
 }
 
 /**
- * The launcher's fast path for `ynm hook ...`: parses `<event> [--cwd <dir>] [--namespace <ns>]... [--size <s>]`
+ * The launcher's fast path for `ynm hook ...`: parses `<event> [--cwd <dir>] [--namespace <ns>]... [--memory <m>]`
  * by hand so a hook skips oclif's startup. Returns false (oclif handles it) for help or anything unexpected.
  */
 export async function runHookFast(argv: string[]): Promise<boolean> {
@@ -169,8 +169,8 @@ export async function runHookFast(argv: string[]): Promise<boolean> {
     else if (a.startsWith("--cwd=")) cwd = a.slice("--cwd=".length);
     else if (a === "--namespace" && i + 1 < rest.length) namespace.push(rest[++i] as string);
     else if (a.startsWith("--namespace=")) namespace.push(a.slice("--namespace=".length));
-    else if (a === "--size" && i + 1 < rest.length) size = rest[++i];
-    else if (a.startsWith("--size=")) size = a.slice("--size=".length);
+    else if (a === "--memory" && i + 1 < rest.length) size = rest[++i];
+    else if (a.startsWith("--memory=")) size = a.slice("--memory=".length);
     else if (a.startsWith("-") || event) return false;
     else event = a;
   }

@@ -4,6 +4,7 @@
  * commands directory on disk, runs the same commands as the checkout.
  */
 import Annotate from "./annotate.js";
+import Brief from "./brief.js";
 import Client from "./client.js";
 import Context from "./context.js";
 import Doctor from "./doctor.js";
@@ -35,6 +36,7 @@ import Wiki from "./wiki.js";
 
 export const COMMANDS = {
   annotate: Annotate,
+  brief: Brief,
   client: Client,
   context: Context,
   doctor: Doctor,

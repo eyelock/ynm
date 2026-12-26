@@ -21,7 +21,18 @@ export interface InstallTarget {
 
 export type Change =
   /** `label` names the change in `ynm init`'s one-line summary; default the relative path. */
-  | { kind: "write"; path: string; content: string; reason: string; label?: string }
+  | {
+      kind: "write";
+      path: string;
+      content: string;
+      reason: string;
+      label?: string;
+      /**
+       * A file an earlier ynm wrote that this one replaces: deleted after the write, and only if
+       * its SHA-256 is still one of `generated` (`replaced-file.ts`).
+       */
+      replaces?: { path: string; generated: readonly string[] };
+    }
   | {
       kind: "merge-json";
       path: string;

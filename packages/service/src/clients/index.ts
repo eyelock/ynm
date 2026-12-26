@@ -5,6 +5,7 @@ import { copilotCli } from "./copilot-cli.js";
 import { stringifyLike } from "./json-style.js";
 import { opencode } from "./opencode.js";
 import { pi } from "./pi.js";
+import { removeOldFile } from "./replaced-file.js";
 import type { Change, ClientAdapter, ClientStatus, DetectTarget } from "./types.js";
 import { onPath } from "./types.js";
 import { harnessManifestPath, ynh } from "./ynh.js";
@@ -16,6 +17,7 @@ export * from "./copilot-cli.js";
 export * from "./json-style.js";
 export * from "./opencode.js";
 export * from "./pi.js";
+export * from "./replaced-file.js";
 export * from "./setup.js";
 export * from "./skill.js";
 export * from "./types.js";
@@ -119,6 +121,18 @@ export function changeTarget(c: Change): string {
         : c.path;
 }
 
+/** A change as `ynm client plan` shows it; a file it would delete gets a line of its own. */
+export function planLines(c: Change): string[] {
+  const line = (kind: string, target: string, why: string) =>
+    `${kind.padEnd(10)} ${target}  (${why})`;
+  const out = [line(c.kind, changeTarget(c), c.reason)];
+  if (c.kind === "write" && c.replaces)
+    out.push(
+      line("delete", c.replaces.path, `replaced by ${c.path}; only if still as ynm wrote it`)
+    );
+  return out;
+}
+
 export interface ApplyOptions {
   /** Runs a command change; defaults to not running (returns the argv for the caller to show). */
   runCommand?: (argv: string[]) => Promise<void>;
@@ -132,6 +146,8 @@ export async function applyChanges(changes: Change[], opts: ApplyOptions = {}): 
       mkdirSync(dirname(c.path), { recursive: true });
       writeFileSync(c.path, c.content);
       done.push(`wrote ${c.path}: ${c.reason}`);
+      if (c.replaces && removeOldFile(c.replaces.path, c.replaces.generated))
+        done.push(`removed ${c.replaces.path}: replaced by ${c.path}`);
     } else if (c.kind === "merge-json") {
       const raw = existsSync(c.path) ? readFileSync(c.path, "utf8") : undefined;
       const existing = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
@@ -159,7 +175,12 @@ export async function applyChanges(changes: Change[], opts: ApplyOptions = {}): 
 /** True when applying `c` would leave the file exactly as it is. */
 export function changeIsNoop(c: Change): boolean {
   if (c.kind === "move") return !existsSync(c.from) || existsSync(c.to);
-  if (c.kind === "write") return existsSync(c.path) && readFileSync(c.path, "utf8") === c.content;
+  if (c.kind === "write")
+    return (
+      existsSync(c.path) &&
+      readFileSync(c.path, "utf8") === c.content &&
+      !(c.replaces && existsSync(c.replaces.path))
+    );
   if (c.kind !== "merge-json" || !existsSync(c.path)) return false;
   try {
     const existing = JSON.parse(readFileSync(c.path, "utf8")) as Record<string, unknown>;
@@ -261,8 +282,14 @@ export async function configureClients(opts: ConfigureClientsOptions): Promise<C
     const left: string[] = [];
     const local: Change[] = [];
     for (const c of wanted) {
-      const p = target(c) as string;
-      if (opts.cleanTree && (await opts.cleanTree.isTracked(p))) left.push(relative(root, p));
+      // A write that would delete a tracked file is left whole, so the project never ends up with
+      // both the old file and the new one.
+      const touched = [target(c) as string];
+      if (c.kind === "write" && c.replaces) touched.unshift(c.replaces.path);
+      let tracked: string | undefined;
+      if (opts.cleanTree)
+        for (const p of touched) if (!tracked && (await opts.cleanTree.isTracked(p))) tracked = p;
+      if (tracked) left.push(relative(root, tracked));
       else local.push(c);
     }
     const created = local.flatMap((c) => {

@@ -40,6 +40,7 @@ export const MCP_TOOLS = [
   "memory_forget",
   "memory_session",
   "memory_consolidate",
+  "memory_brief",
   "memory_sync",
   "memory_status",
   "memory_people",
@@ -151,6 +152,7 @@ export async function main(argv: readonly string[]): Promise<void> {
     redaction: DEFAULT_REDACTION,
     bridgeConsole: true,
     recheck: true,
+    server: true,
     exportTimeoutMs: args.mode === "stdio" ? 2000 : undefined,
   });
   const opts = { cwd: args.cwd, noPersonal: args.noPersonal };

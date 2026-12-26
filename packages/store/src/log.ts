@@ -1,4 +1,9 @@
-import type { Level, MemoryRecord, MemoryType } from "@ynm/model";
+import {
+  type Level,
+  type MemoryRecord,
+  type MemoryType,
+  normaliseNamespacePrefix,
+} from "@ynm/model";
 
 /** A shard is one (level, namespace, type, month) partition of the log (ADR-003). */
 export interface ShardKey {
@@ -143,7 +148,7 @@ export function shardId(key: ShardKey): string {
 
 /** Whole-segment prefix match: "org/eyelock" matches "org/eyelock/x" but not "org/eyelockx". */
 export function namespaceMatches(namespace: string, prefix: string | undefined): boolean {
-  const p = prefix?.replace(/\/+$/, "");
+  const p = prefix && normaliseNamespacePrefix(prefix);
   if (!p) return true;
   return namespace === p || namespace.startsWith(`${p}/`);
 }

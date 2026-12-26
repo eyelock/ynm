@@ -137,9 +137,9 @@ describe("client adapters (ADR-013)", () => {
     ) as { version: string };
     const generated = ynhPlugin({ version: cli.version, transport: stdio });
     expect(generated).toEqual(checked);
-    expect(
-      readFileSync(join(repoRoot, "integrations", "skills", "ynm-memory", "SKILL.md"), "utf8")
-    ).toBe(ynhSkill());
+    expect(readFileSync(join(repoRoot, ".agents", "skills", "ynm-agent", "SKILL.md"), "utf8")).toBe(
+      ynhSkill()
+    );
   });
 
   it("ynh install is a command and status finds an installed harness", async () => {
@@ -155,7 +155,7 @@ describe("client adapters (ADR-013)", () => {
       {
         kind: "write",
         path: join(dir, "plugin.json"),
-        content: JSON.stringify({ name: "ynm-memory" }),
+        content: JSON.stringify({ name: YNH_HARNESS_NAME }),
         reason: "simulate install",
       },
     ]);
@@ -200,8 +200,8 @@ describe("client adapters (ADR-013)", () => {
     expect((m as unknown as { includes: unknown[] }).includes).toEqual([
       {
         git: "https://github.com/eyelock/ynm",
-        path: "integrations",
-        pick: ["skills/ynm-memory"],
+        path: ".agents",
+        pick: ["skills/ynm-agent"],
       },
     ]);
     expect(existsSync(join(cwd, "skills"))).toBe(false);
@@ -326,34 +326,104 @@ describe("ynh harness with the deprecated .ynh-plugin/ layout", () => {
   });
 });
 
-describe("ynh include from before the skill moved to integrations/", () => {
-  it("is replaced in place, not duplicated", async () => {
+describe("ynh includes of the ynm repository", () => {
+  const assistants = { git: "https://github.com/eyelock/assistants", path: "skills/dev" };
+  const git = "https://github.com/eyelock/ynm";
+  const wanted = { git, path: ".agents", pick: ["skills/ynm-agent"] };
+  const sha = "a".repeat(40);
+
+  async function install(includes: unknown[]) {
     const cwd = mkdtempSync(join(tmpdir(), "ynm-harness-"));
     mkdirSync(join(cwd, ".agents", "harness"), { recursive: true });
     const file = join(cwd, ".agents", "harness", "plugin.json");
-    writeFileSync(
-      file,
-      JSON.stringify({
-        name: "h",
-        version: "0.1.0",
-        includes: [
-          { git: "https://github.com/eyelock/assistants", path: "skills/dev" },
-          { git: "https://github.com/eyelock/ynm", pick: ["skills/ynm-memory"] },
-        ],
-      })
-    );
-    const plan = await ynh.plan({ cwd, home: cwd, scope: "project", transport: stdio });
-    expect(plan[0]?.reason).toMatch(/updated to integrations\)/);
+    writeFileSync(file, JSON.stringify({ name: "h", version: "0.1.0", includes }));
+    const target = { cwd, home: cwd, scope: "project" as const, transport: stdio };
+    const before = await ynh.status({ cwd, home: cwd });
+    const plan = await ynh.plan(target);
     await applyChanges(plan);
     const m = JSON.parse(readFileSync(file, "utf8")) as { includes: unknown[] };
-    expect(m.includes).toEqual([
-      { git: "https://github.com/eyelock/assistants", path: "skills/dev" },
-      {
-        git: "https://github.com/eyelock/ynm",
-        path: "integrations",
-        pick: ["skills/ynm-memory"],
-      },
-    ]);
+    expect(await ynh.plan(target)).toEqual([]);
+    const notes = plan.flatMap((c) => (c.kind === "note" ? [c.text] : []));
+    const reason = plan[0]?.kind === "write" ? plan[0].reason : "";
+    return { before, reason, notes, after: m.includes };
+  }
+
+  it.each([
+    ["no path, as up to v0.2", { git, pick: ["skills/ynm-memory"] }],
+    [
+      "path integrations, as up to v0.6.5",
+      { git, path: "integrations", pick: ["skills/ynm-memory"] },
+    ],
+    ["a branch ref", { git, path: "integrations", pick: ["skills/ynm-memory"], ref: "develop" }],
+  ])("replaces the old include: %s", async (_name, old) => {
+    const { before, reason, after } = await install([assistants, old]);
+    expect(before.guidance).toBe(false);
+    expect(before.checked?.[2]).toMatch(
+      /^guidance {2}missing: the include .*ynm client install ynh/
+    );
+    expect(reason).toContain("include of the ynm-agent skill (replaces ynm-memory)");
+    expect(after).toEqual([assistants, wanted]);
+  });
+
+  it.each([sha, "v0.6.5"])(
+    "keeps an old include pinned to %s, which still resolves",
+    async (ref) => {
+      const old = { git, path: "integrations", pick: ["skills/ynm-memory"], ref };
+      const { before, after } = await install([old]);
+      expect(before.guidance).toBe(true);
+      expect(after).toEqual([old]);
+    }
+  );
+
+  it("keeps the user's other includes of the ynm repository", async () => {
+    const guide = { git, path: ".agents", pick: ["skills/ynm-guide"] };
+    const dev = { git, path: ".agents", pick: ["skills/ynm-dev"] };
+    const { after } = await install([guide, dev]);
+    expect(after).toEqual([guide, dev, wanted]);
+  });
+
+  it.each([
+    ["the root with no pick", { git }],
+    ["the root picking the skill", { git, pick: ["skills/ynm-agent"] }],
+  ])("counts %s as the guidance", async (_name, own) => {
+    const { before, after } = await install([own]);
+    expect(before.guidance).toBe(true);
+    expect(after).toEqual([own]);
+  });
+
+  it.each([
+    ["integrations", "v0.7.0"],
+    ["integrations", "v1.0.0"],
+    ["integrations", "v0.1.1"],
+    [undefined, "v0.6.5"],
+  ])("replaces an old include with path %s pinned to %s, which lacks it", async (path, ref) => {
+    const old = { git, ...(path ? { path } : {}), pick: ["skills/ynm-memory"], ref };
+    const { before, after } = await install([old]);
+    expect(before.guidance).toBe(false);
+    // a pin on a release that has ynm-agent is kept
+    const pinned = ref === "v0.7.0" || ref === "v1.0.0" ? { ...wanted, ref } : wanted;
+    expect(after).toEqual([pinned]);
+  });
+
+  it("keeps an old include with no path pinned to v0.1.1, which has it at the root", async () => {
+    const old = { git, pick: ["skills/ynm-memory"], ref: "v0.1.1" };
+    const { before, after } = await install([old]);
+    expect(before.guidance).toBe(true);
+    expect(after).toEqual([old]);
+  });
+
+  it("keeps the other picks of a moved include, and says to check them", async () => {
+    const old = { git, pick: ["skills/ynm-memory", "skills/ynm-dev"], ref: "develop" };
+    const { notes, after } = await install([old]);
+    expect(after).toEqual([{ git, pick: ["skills/ynm-dev"], ref: "develop" }, wanted]);
+    expect(notes[0]).toContain("skills/ynm-dev");
+  });
+
+  it("drops an old include left beside a new one", async () => {
+    const old = { git, path: "integrations", pick: ["skills/ynm-memory"] };
+    const { reason, after } = await install([old, wanted]);
+    expect(reason).toContain("removed the ynm-memory include");
+    expect(after).toEqual([wanted]);
   });
 });
 
@@ -394,7 +464,7 @@ describe("ynh harness edges", () => {
       $schema: "https://eyelock.github.io/ynh/schema/plugin.schema.json",
       name: "h",
       mcp_servers: { ynm: { command: "ynm", args: ["serve"], env: { A: "1" } } },
-      includes: [{ git: "https://github.com/eyelock/ynm.git", path: "integrations", pick: "all" }],
+      includes: [{ git: "https://github.com/eyelock/ynm.git", path: ".agents", pick: "all" }],
       hooks: {
         on_session_start: [{ command: "ynm hook session-start" }],
         before_prompt: [{ command: " ynm hook prompt " }],
@@ -449,17 +519,50 @@ describe("ynh harness edges", () => {
     };
     put("broken", "{ not json");
     put("other", JSON.stringify({ name: "other" }));
-    put("ynm", JSON.stringify({ name: "ynm-memory", includes: [] }));
+    put("ynm", JSON.stringify({ name: "ynm-agent", includes: [] }));
     const status = await ynh.status({ cwd: "/x", home });
     expect(status).toMatchObject({ configured: true, guidance: false, hooks: false });
-    expect(status.detail).toMatch(
-      /hooks missing \(an older release: run `ynh update ynm-memory`\)/
-    );
+    expect(status.detail).toMatch(/hooks missing \(an older release: run `ynh update ynm-agent`\)/);
     // an installed harness lacking YNM_HOME is fixed by updating or reinstalling, not by client install
     expect(status.env).toBe(false);
     const report = (await clientReports({ cwd: "/x", home })).find((r) => r.client === "ynh");
     expect(report?.advice).toMatch(
-      /env_passthrough \(YNM_HOME\) missing; run `ynh update ynm-memory`, or reinstall with `ynh install github\.com\/eyelock\/ynm --path integrations\/ynh`/
+      /env_passthrough \(YNM_HOME\) missing; run `ynh update ynm-agent`, or reinstall with `ynh install github\.com\/eyelock\/ynm --path integrations\/ynh`/
+    );
+    expect(report?.advice).not.toMatch(/ynm client install/);
+  });
+
+  it("reads an installed harness's hooks and env, and names it by the id ynh takes", async () => {
+    const home = mkdtempSync(join(tmpdir(), "ynm-ynh-home-"));
+    const folder = "github.com--eyelock--ynm--ynm-agent";
+    const dir = join(home, ".ynh", "harnesses", folder, ".agents", "harness");
+    mkdirSync(dir, { recursive: true });
+    const manifest = ynhPlugin({ version: "0.0.0", transport: stdio });
+    writeFileSync(join(dir, "plugin.json"), JSON.stringify(manifest));
+    expect(await ynh.status({ cwd: "/x", home })).toMatchObject({
+      guidance: true,
+      hooks: true,
+      env: true,
+      fix: expect.stringContaining("`ynh update github.com/eyelock/ynm/ynm-agent`"),
+    });
+  });
+
+  it("says to reinstall a harness installed as ynm-memory", async () => {
+    const home = mkdtempSync(join(tmpdir(), "ynm-ynh-home-"));
+    const dir = join(
+      home,
+      ".ynh",
+      "harnesses",
+      "github.com--eyelock--ynm--ynm-memory",
+      ".agents",
+      "harness"
+    );
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "plugin.json"), JSON.stringify({ name: "ynm-memory" }));
+    const report = (await clientReports({ cwd: "/x", home })).find((r) => r.client === "ynh");
+    expect(report?.level).toBe("warn");
+    expect(report?.advice).toMatch(
+      /old name `ynm-memory`.*run `ynh uninstall github\.com\/eyelock\/ynm\/ynm-memory`, then `ynh install github\.com\/eyelock\/ynm --path integrations\/ynh`/
     );
     expect(report?.advice).not.toMatch(/ynm client install/);
   });

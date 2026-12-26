@@ -1,5 +1,23 @@
 # @ynm/wiki
 
+## 0.3.10
+
+### Patch Changes
+
+- Updated dependencies [`eed2b9c`, `1afb5c6`, `325518d`]:
+  - @ynm/model@0.3.3
+  - @ynm/store@0.4.9
+
+## 0.3.9
+
+### Patch Changes
+
+- Updated dependencies [12eec8c]
+- Updated dependencies [c3770de]
+- Updated dependencies [8fc6cf6]
+  - @ynm/model@0.3.2
+  - @ynm/store@0.4.8
+
 ## 0.3.8
 
 ### Patch Changes

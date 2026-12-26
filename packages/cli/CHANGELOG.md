@@ -1,5 +1,75 @@
 # @ynm/cli
 
+## 0.6.7
+
+### Patch Changes
+
+- Pi extension: `memory_context` with a size, `memory_brief`, `memory_session`, `memory_people` and `memory_sync` with `dryRun: false` no longer fail on arguments the CLI refuses (ynm [#285](https://github.com/eyelock/ynm/issues/285)). `ynm sync` takes `--no-dry-run`. Run `ynm client install pi` again to get the fixed extension.
+
+- `ynm brief list|remove|rewrite` and the `memory_brief` tool show a namespace's brief with each item's sources and correct it, with a reason. A later dream does not write a corrected item back unless a newer memory supports it, and each version of a brief a dream writes records how many items it added, dropped and found corrected (ynm [#246](https://github.com/eyelock/ynm/issues/246)).
+
+- A context block with named namespaces prints each namespace's brief: pinned memories, the shared namespaces' briefs (all but the first named), each `context.tags` tag's newest, the first namespace's own brief, then end-dated memories written since a brief. A namespace with a brief item standing lists no other memories by rank. `ynm hook session-start` says how many brief items are new or removed since that namespace's last start on this machine, and a `context.tags` limit may be `since-start` (ynm [#245](https://github.com/eyelock/ynm/issues/245)).
+
+- `ynm context --json` and `memory_context` add `reasons`: each memory in the block with why it is there (`pinned`, `brief`, `tag`, `newest` or `rank`). With named namespaces they now compare with what the last session start saw, as `ynm hook session-start` does, and record nothing, so both give the same block (ynm [#263](https://github.com/eyelock/ynm/issues/263)).
+
+- The context block has three sizes in characters: `small` (3,000), `medium` (6,000) and `large` (10,000), chosen by `--memory`, else `AGENT_MEMORY_SIZE`, else `context.size` in config, else `large` when namespaces are named. An unknown value is reported on stderr and passed over. `memory_context` takes `size` too. A block with a size or named namespaces lists pinned memories first, then the newest memories with each tag in `context.tags`, then the rest; prints each item in full (all the lines of a memory, or the summary its writer gave; a hosted store's section is still one line per memory); and ends by saying how many memories were left out and how to find them. With none of these, the block is as before, at 1,500 tokens, and `--budget-tokens` still works (ynm [#245](https://github.com/eyelock/ynm/issues/245)).
+
+- `ynm dream` has a seventh pass, `brief`: one ranked brief of rules and current facts for each
+  namespace, checked against its sources and superseded when a dream changes it. It needs a Writer.
+
+- The `ynm-memory` skill and ynh harness are renamed `ynm-agent`, and the skill moves to
+  `.agents/skills/ynm-agent` in ynm's repository.
+  
+  - A ynh harness of your own that includes `skills/ynm-memory` with no tag or commit ref fails at
+    `ynh run` after its next fetch. Upgrade ynm first: v0.6.6 and earlier write the old include again.
+    Then run `ynm client install ynh` in the harness, and `ynh trust accept <id>`. Your other includes of the ynm repository are now kept,
+    as are your other picks in the replaced include. A pin on a tag without the skill is replaced too.
+  - A ynm harness installed as `ynm-memory` keeps that id after `ynh update`. For the new name,
+    `ynh uninstall` it by the id `ynh ls` shows, then install again.
+  - `ynm client install pi` writes the new skill and deletes the old one only when it is exactly as
+    a release wrote it, and `ynm client plan pi` shows the delete. An edited or linked copy is kept,
+    with a note.
+  - `ynm client status` now reads an installed ynh harness's hooks and environment pass-through
+    from the right file, and names harnesses by the id `ynh` takes.
+  
+  The repository is also a plugin marketplace with two plugins: `ynm-guide`, for using ynm, and
+  `ynm-dev`, for working on it.
+- Updated dependencies [`eed2b9c`, `1afb5c6`, `a12059a`, `325518d`, `2a5aadc`, `252d68a`]:
+  - @ynm/model@0.3.3
+  - @ynm/models@0.4.5
+  - @ynm/service@0.6.5
+  - @ynm/mcp@0.4.10
+  - @ynm/index@0.3.10
+  - @ynm/store@0.4.9
+  - @ynm/wiki@0.3.10
+
+## 0.6.6
+
+### Patch Changes
+
+- 12eec8c: `ynm context` and `ynm hook session-start` take `--namespace` more than once, each as `<namespace>` or `<namespace>=<percent>%` of the budget, and then load only those namespaces; `memory_context` takes the same list. A memory whose `validTo` has passed is no longer in the context block, with or without the flag. A line that does not fit the budget no longer ends the block: later ones that fit are still packed (ynm #245).
+- c3770de: A hosted judge (TypeSafe) no longer sees personal memory: a personal memory is not judged on write (so it loses the judge's secret check and importance score), recall is not reranked when a personal memory is among the candidates, and `ynm dream` judges anything with a personal side with the judge built on the writer, else the heuristic (both only flag for review). The new setting `dream.hostedJudgePersonal`, off by default and ignored in a repository's committed config, turns the old behaviour back on. `ynm dream --json` reports the judge for each level in `full.judges`, and each personal memory is judged once more by its new judge (ynm #244).
+- c4f591e: `ynm list --json` and `ynm review list --json` give each memory a `recency` from 0 to 1: the recency score recall would give it now. A client can show how far a memory has faded without copying the half-lives.
+- 8fc6cf6: Tighter limits on what leaves your machine and on what an input may cost.
+  
+  - The check for similar memories after a write now searches only the mount and level written to, so a new personal memory is not sent to a hosted store.
+  - A repository's committed files can no longer choose the dream writer, its address or key: `dream.writer`, `dream.openai.baseUrl`, `dream.openai.apiKeyEnv`, `dream.claude.useApiKey` and `dream.hostedJudgePersonal` are ignored in `.ynm/config.json` and in a `config.local.json` that git tracks, whose other `dream` settings are now merged over yours instead of replacing them. A `.env` that git tracks is no longer loaded.
+  - A namespace filter is limited to 512 characters and a list of namespaces to 100, and long inputs that were slow to trim or scan are now handled in linear time.
+  - A repository's committed files can no longer set `mounts` or `personalStore`, so a mount your team shared through a committed `.ynm/config.json` must move to your own config. `dream.judge` and `dream.typesafe.apiKeyEnv` are ignored there too, and committed `redaction` patterns are added to yours and cannot remove any.
+  - Editing a memory in a hosted store (supersede, annotate, forget, pin, clearing a review flag) now needs its mount: `--mount` on the command, `mount` on the MCP tool. `ynm pin` gains `--mount`, and `ynm review clear` now passes it on.
+- Updated dependencies [12eec8c]
+- Updated dependencies [303710c]
+- Updated dependencies [c3770de]
+- Updated dependencies [8fc6cf6]
+  - @ynm/model@0.3.2
+  - @ynm/index@0.3.9
+  - @ynm/service@0.6.4
+  - @ynm/mcp@0.4.9
+  - @ynm/models@0.4.4
+  - @ynm/store@0.4.8
+  - @ynm/telemetry@0.4.3
+  - @ynm/wiki@0.3.9
+
 ## 0.6.5
 
 ### Patch Changes

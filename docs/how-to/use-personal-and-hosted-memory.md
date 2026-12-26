@@ -43,8 +43,15 @@ to one ynm, which reaches the hosted store for you over MCP, signed in as you.
 - **Recall and context read both.** Results from your personal store and the hosted store come
   back as one list, ranked together, each labelled with its mount. The context block at the start
   of a session has your memory first and a `Shared memory (team)` section after it.
+- **A search goes to every store it reads.** To answer from the hosted store too, a recall or
+  context call that names no level and no mount sends it the query: the search text and its
+  filters, or the context block's namespaces and focus text. That includes text taken from your own
+  memory, if you search for it. To keep a search on this machine, give `level: personal`
+  (`--level personal`) or name a local mount. The check for similar memories that follows a write
+  asks only the store the memory was written to.
 - **Edits go where the memory is.** Superseding, annotating or forgetting a memory by id works on
-  the hosted store's memories too.
+  the hosted store's memories too, when you name its mount (`--mount team`), as recall shows it.
+  Without a mount, an id no local mount holds is sent to no hosted store.
 - **Offline is fine.** If the hosted store cannot be reached, or you are not signed in, reads
   answer from personal memory and say the shared store was left out; session start waits at most
   three seconds for it. A shared write fails with the reason rather than landing somewhere else.

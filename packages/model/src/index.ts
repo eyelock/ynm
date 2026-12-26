@@ -10,4 +10,5 @@ export * from "./query.js";
 export * from "./record.js";
 export * from "./session.js";
 export * from "./share.js";
+export * from "./trim.js";
 export * from "./ulid.js";

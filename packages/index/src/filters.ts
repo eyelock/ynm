@@ -1,8 +1,9 @@
+import { normaliseNamespacePrefix } from "@ynm/model";
 import type { IndexedMemory, IndexQuery } from "./types.js";
 
 /** Whole-segment namespace prefix match, shared with the store. */
 export function namespaceMatches(namespace: string, prefix: string | undefined): boolean {
-  const p = prefix?.replace(/\/+$/, "");
+  const p = prefix && normaliseNamespacePrefix(prefix);
   if (!p) return true;
   return namespace === p || namespace.startsWith(`${p}/`);
 }

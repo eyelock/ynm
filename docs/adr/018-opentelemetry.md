@@ -193,6 +193,21 @@ dream pass, outcome), and a counter of failed exports. A span's attributes reach
 through that list, so a mount, namespace, memory id or trace id cannot. Each metric's declared
 cardinality limit is set on the SDK as a view.
 
+**A spool gets fewer of them** (ynm #259). With no `ynr serve` cleaning the spool, every write
+stays on disk, and ynm writes one file for each short process. On one developer machine 62% of
+its bytes there over 7 days were metrics, mostly failure counters at zero. So, to a spool only (an OTLP endpoint is sent everything), the metric exporter is
+wrapped:
+
+- A command writes only a failure counter that is not zero. Its span already has its duration.
+- A server, `ynm serve` or the Lambda function, writes its metrics, without the failure counters
+  at zero, only when a value changed since its last write.
+- A server writes its full set every 12 hours, so its file does not look abandoned to `ynr`, and
+  the monthly rollup, which reads each month's last day, has a value every day.
+
+The cost: where `ynr serve` runs, its long-term daily totals (13 months) no longer include the
+duration of ynm commands. The spans keep it for as long as records are kept. No named query or
+dashboard used it.
+
 ### No content
 
 The facade is the one way out, and it enforces the rules:
@@ -385,3 +400,4 @@ that disagrees with the installed release.
 - 2026-11-07: `make gen` moves the semantic-conventions pin to the installed release, and a
   semantic-conventions bump arrives alone in its own Dependabot group. The ADR no longer names the
   version, which the manifest holds.
+- 2026-12-24: fewer metrics are written to a spool (ynm #259); OTLP export is unchanged.

@@ -37,6 +37,16 @@ describe("ynm memory commands, human output", () => {
     expect(ynm(dir, "pin", id).stdout.trim()).toBe(`pinned ${id}`);
     expect(ynm(dir, "pin", id, "--unpin").stdout.trim()).toBe(`unpinned ${id}`);
     expect(ynm(dir, "pin", id).status).toBe(0);
+    // --mount reaches the edit: naming a mount that does not hold the memory is refused.
+    for (const args of [
+      ["pin", id],
+      ["review", "clear", id],
+    ]) {
+      expect(ynm(dir, ...args, "--mount", "personal").status).toBe(0);
+      const wrong = ynm(dir, ...args, "--mount", "project");
+      expect(wrong.status).not.toBe(0);
+      expect(unwrapped(wrong.stderr)).toMatch(/no mount "project"/);
+    }
 
     const listed = ynm(dir, "list");
     expect(listed.status, listed.stderr).toBe(0);

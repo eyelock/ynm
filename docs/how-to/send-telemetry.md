@@ -112,6 +112,19 @@ Every record carries `service.name` `ynm`, `service.version` and a `service.inst
 process. `OTEL_RESOURCE_ATTRIBUTES` adds to them or overrides them, for example
 `OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=staging`.
 
+To an OTLP endpoint, ynm sends every metric in this table and the failure counters below. To a
+ynr spool it writes fewer, because a write stays on disk until something removes it:
+
+- A command (`ynm recall`) writes no metrics, except a failure counter
+  (`ynm.telemetry.export.failures`, `ynm.telemetry.spool.dropped` or
+  `ynm.telemetry.spool.errors`) that is not zero. Its span already has its duration.
+- A server (`ynm serve` over stdio or HTTP, and the Lambda function) writes its metrics only when
+  a value changed since its last write, and leaves out failure counters at zero.
+- A server also writes its full set, failure counters at zero included, every 12 hours.
+
+So where `ynr serve` runs, its long-term daily totals do not include the duration of ynm
+commands. The `ynm.command` spans hold it for as long as records are kept.
+
 `ynm telemetry registry --format json` prints every attribute, event, span and metric with its
 meaning, in the same shape as the other YN tools: the tool and its version, the
 OpenTelemetry semantic-conventions release it follows, ynm's attributes, the standard attributes

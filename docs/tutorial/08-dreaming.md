@@ -232,6 +232,24 @@ like. Each judgment is stored on the memory it changed, with the questions asked
 probabilities, the model and its version, so you can see why. Judges advise; the code applies
 thresholds and does the writing.
 
+## Correct a brief
+
+The `brief` pass needs a Writer, so this tutorial's store has no brief yet:
+
+```bash
+ynm brief list user/tutorial
+```
+
+Expected:
+
+```text
+no brief of user/tutorial
+```
+
+With a Writer, the same command lists each item with an id and the memories it was drawn from.
+`ynm brief remove` and `ynm brief rewrite` take that id and a `--reason`, and a later dream does
+not undo them ([correcting a brief](../explanation/dreaming.md#correcting-a-brief)).
+
 ## Cleanup
 
 ```bash

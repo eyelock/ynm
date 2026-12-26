@@ -22,7 +22,7 @@ your machine, such as Copilot CLI, gets a one-line suggestion, and a ynh harness
 Other ways to install (a direct download, the slim build on your own Node, from source, the
 Docker image) are in [Install ynm](docs/how-to/install.md).
 
-The agent now has `memory_recall`, `memory_remember` and nine more tools; every one is also a
+The agent now has `memory_recall`, `memory_remember` and ten more tools; every one is also a
 CLI command:
 
 ```bash
@@ -31,6 +31,26 @@ ynm recall --text "before pushing"
 ```
 
 `ynm serve` is the MCP server (stdio), `ynm serve --http` the hosted service.
+
+## Use it with your AI assistant
+
+The `ynm-guide` skill helps your assistant answer questions about ynm and do the common jobs with
+you. Install it as a plugin:
+
+```bash
+claude plugin marketplace add eyelock/ynm && claude plugin install ynm-guide@ynm     # Claude Code
+copilot plugin marketplace add eyelock/ynm && copilot plugin install ynm-guide@ynm   # Copilot CLI
+codex plugin marketplace add eyelock/ynm && codex plugin add ynm-guide@ynm           # Codex
+```
+
+Or include it in a [ynh](https://github.com/eyelock/ynh) harness:
+
+```bash
+ynh include add <harness> github.com/eyelock/ynm --path .agents --pick skills/ynm-guide
+```
+
+The same marketplace has `ynm-dev`, for working on ynm itself. Neither plugin connects ynm's
+memory to your agent: `ynm client install` does that.
 
 ## Documentation
 

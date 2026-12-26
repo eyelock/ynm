@@ -1,4 +1,5 @@
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { trimSurrounding } from "@ynm/model";
 import type { S3Like } from "./s3-log.js";
 
 /**
@@ -33,7 +34,7 @@ export function auditKey(prefix: string, event: S3AuditEvent): string {
   const yyyy = String(at.getUTCFullYear()).padStart(4, "0");
   const mm = String(at.getUTCMonth() + 1).padStart(2, "0");
   const dd = String(at.getUTCDate()).padStart(2, "0");
-  const base = prefix.replace(/^\/+|\/+$/g, "");
+  const base = trimSurrounding(prefix, "/");
   return `${base ? `${base}/` : ""}${yyyy}/${mm}/${dd}/${event.id}.json`;
 }
 

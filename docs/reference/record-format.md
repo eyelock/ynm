@@ -78,6 +78,18 @@ The `data` of a namespace's [brief](../explanation/dreaming.md#the-brief), named
 | `items[].rank` | integer >= 1 | yes | 1 is the most important |
 | `items[].sources` | array of string | yes | memoryIds the item was drawn from |
 | `items[].validTo` | date-time |  | When it stops being true, if every source says |
+| `corrections` | array of object |  |  |
+| `corrections[].action` | `remove` \| `rewrite` | yes |  |
+| `corrections[].sources` | array of string | yes | memoryIds the corrected item was drawn from |
+| `corrections[].at` | date-time | yes | When it was corrected |
+| `corrections[].was` | string |  | The text before; gone once a source is forgotten |
+| `corrections[].now` | string |  | The text a rewrite put there |
+| `corrections[].reason` | string |  | Why; gone once a source is forgotten |
+| `counts` | object |  | What the dream that wrote this version did, as numbers only |
+| `counts.added` | integer >= 0 | yes |  |
+| `counts.dropped` | integer >= 0 | yes |  |
+| `counts.corrected` | integer >= 0 | yes |  |
+| `asOf` | date-time |  | When a dream last wrote the brief, set once it is corrected |
 <!-- /gen:brief-fields -->
 
 ## Ops

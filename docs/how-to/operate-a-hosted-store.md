@@ -148,7 +148,7 @@ On a hosted store a memory in `user/<person id>` can be changed only by that per
 into it, superseding, annotating and pinning, and forgetting are all refused for anyone else, and
 for every shared caller (a static token, or a token naming a client but no person). The refusal is
 a 403 with the error code `forbidden_namespace`, it appears in the audit log as a refused request
-(outcome `refused`, with that code as the reason), and the CLI commands that edit a hosted store show its message: `ynm supersede`, `ynm annotate`, `ynm pin`, `ynm review clear` and `ynm forget`, and `ynm remember` with a namespace naming someone else's `user/<person id>`. A call inside a JSON-RPC batch is answered on its own: the refused call's result carries the code, the HTTP status is not 403, and the audit event is the batch's (status 200, outcome `ok`) with that call listed with status `error`. Every other namespace (`common`,
+(outcome `refused`, with that code as the reason), and the CLI commands that edit a hosted store show its message: `ynm supersede`, `ynm annotate`, `ynm pin`, `ynm review clear` and `ynm forget` (each with `--mount` naming the store), and `ynm remember` with a namespace naming someone else's `user/<person id>`. A call inside a JSON-RPC batch is answered on its own: the refused call's result carries the code, the HTTP status is not 403, and the audit event is the batch's (status 200, outcome `ok`) with that call listed with status `error`. Every other namespace (`common`,
 `project/x`, team and session namespaces) is open to every caller holding `memory:write`, so a
 teammate can correct a shared fact. `memory_consolidate` run by a caller leaves memories that caller
 may not change alone and reports them as skipped.
