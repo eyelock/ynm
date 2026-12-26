@@ -425,6 +425,22 @@ describe("share consent", () => {
     expect(shown).not.toMatch(/alpha|bravo|carol|delta|consent/);
   });
 
+  it("counts the same answers when the sources sit in another mount than the one listed", async () => {
+    const { ynm, run, add } = make(new FakeWriter(), { enabled: true, consent: true });
+    for (const namespace of THREE)
+      await add(namespace, `In ${namespace} the release broke because the gate was skipped`, {
+        level: "distributed",
+      });
+    await run();
+    const [c] = (await ynm.reviewQueue()).filter(isShareCandidate);
+    await shareConsent(ynm, { action: "yes", namespace: "project/alpha", candidate: c?.memoryId });
+
+    const answers = { yes: 1, no: 0, unanswered: 2, open: true };
+    expect((await ynm.reviewQueue()).map((m) => m.answers)).toEqual([answers]);
+    expect((await ynm.reviewQueue("personal")).map((m) => m.answers)).toEqual([answers]);
+    expect(await ynm.reviewQueue("project")).toEqual([]);
+  });
+
   it("keeps a candidate the remaining namespaces still support, checked without the no", async () => {
     const { answer, candidates, judge, run } = await asked();
     await answer("no", "project/alpha");

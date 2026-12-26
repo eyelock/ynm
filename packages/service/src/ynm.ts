@@ -1020,11 +1020,13 @@ export class Ynm {
   async reviewQueue(
     mountId?: string
   ): Promise<Array<MemoryWithMount & { answers?: ShareAnswers }>> {
-    const all = await this.list({ includeTombstoned: true, mount: mountId });
+    this.requireMount(mountId);
+    // Every mount is read: a candidate's sources need not sit in the mount that holds it.
+    const all = await this.list({ includeTombstoned: true });
     const share = this.dreamConfig?.share;
     const byId = new Map(all.map((m) => [m.memoryId, m]));
     return all
-      .filter((m) => !m.tombstoned && m.needsReview)
+      .filter((m) => !m.tombstoned && m.needsReview && (!mountId || m.mount === mountId))
       .map((m) => {
         const shown = withoutShareSources(m);
         if (!share?.consent || !isShareCandidate(m)) return shown;
