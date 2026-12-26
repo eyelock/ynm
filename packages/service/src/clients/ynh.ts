@@ -1,5 +1,5 @@
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, join, sep } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { stringifyLike } from "./json-style.js";
 import { OLD_SKILL_NAME, OLD_SKILLS_PATH, SKILL_NAME, SKILLS_PATH, ynmSkill } from "./skill.js";
 import type { Change, ClientAdapter, ClientStatus, Detection, InstallTarget } from "./types.js";
@@ -356,6 +356,12 @@ function harnessPlan(t: InstallTarget): Change[] {
   return changes;
 }
 
+/** ynh's home, where it installs harnesses: `YNH_HOME` when set, as ynh reads it, else `~/.ynh`. */
+function ynhHome(home: string, env: NodeJS.ProcessEnv): { dir: string; shown: string } {
+  const moved = env.YNH_HOME ? resolve(env.YNH_HOME) : undefined;
+  return moved ? { dir: moved, shown: moved } : { dir: join(home, ".ynh"), shown: "~/.ynh" };
+}
+
 /**
  * ynh: in a harness (the cwd holds `.agents/harness/plugin.json`, or the deprecated `.ynh-plugin/plugin.json`, which is moved) the adapter merges ynm's server,
  * hooks and skill into it. Elsewhere it offers `ynh install github.com/eyelock/ynm`, which
@@ -364,10 +370,11 @@ function harnessPlan(t: InstallTarget): Change[] {
 export const ynh: ClientAdapter = {
   name: "ynh",
   async detect(t): Promise<Detection> {
+    const env = t.env ?? process.env;
     return detectBySignals(
       {
         bin: "ynh",
-        user: [".ynh"],
+        user: [env.YNH_HOME ? ynhHome(t.home, env).dir : ".ynh"],
         project: [join(HARNESS_DIR, "plugin.json"), join(LEGACY_HARNESS_DIR, "plugin.json")],
       },
       t
@@ -383,7 +390,7 @@ export const ynh: ClientAdapter = {
       },
     ];
   },
-  async status({ cwd, home }): Promise<ClientStatus> {
+  async status({ cwd, home, env = process.env }): Promise<ClientStatus> {
     if (existsSync(harnessManifestPath(cwd))) {
       const m = readManifest(cwd) ?? {};
       const server = !!(m as Manifest).mcp_servers?.ynm;
@@ -415,7 +422,7 @@ export const ynh: ClientAdapter = {
         ],
       };
     }
-    const dir = join(home, ".ynh");
+    const { dir, shown } = ynhHome(home, env);
     if (!existsSync(dir)) return { client: "ynh", configured: false, detail: "ynh not installed" };
     const named = (name: string) =>
       findFile(dir, "plugin.json", 5).find((f) => {
@@ -453,7 +460,7 @@ export const ynh: ClientAdapter = {
       };
     const why =
       under === YNH_LEGACY_HARNESS_NAME
-        ? `, whose launcher ~/.ynh/bin/${under} shadows the ynm CLI`
+        ? `, whose launcher ${shown}/bin/${under} shadows the ynm CLI`
         : " (its name up to v0.6.6)";
     const problem = `the harness is installed under its old name \`${under}\`${why}`;
     const fix = `run \`ynh uninstall ${id}\`, then ${reinstall}`;

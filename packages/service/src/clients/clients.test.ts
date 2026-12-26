@@ -14,6 +14,7 @@ import {
   registeredScope,
   runInProject,
   stdioServerEntry,
+  validateClient,
   YNH_ENV_PASSTHROUGH,
   YNH_HARNESS_NAME,
   YNH_LEGACY_HARNESS_NAME,
@@ -545,6 +546,30 @@ describe("ynh harness edges", () => {
       env: true,
       fix: expect.stringContaining("`ynh update github.com/eyelock/ynm/ynm-agent`"),
     });
+  });
+
+  it("looks for ynh where YNH_HOME puts it", async () => {
+    const home = mkdtempSync(join(tmpdir(), "ynm-ynh-home-"));
+    const moved = mkdtempSync(join(tmpdir(), "ynm-ynh-moved-"));
+    const env = { YNH_HOME: moved };
+    const dir = join(moved, "harnesses", "eyelock", "ynm", ".agents", "harness");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "plugin.json"), JSON.stringify({ name: YNH_LEGACY_HARNESS_NAME }));
+    expect(await ynh.status({ cwd: "/x", home, env: {} })).toMatchObject({
+      detail: "ynh not installed",
+    });
+    expect((await ynh.detect({ cwd: "/x", home, env })).detail).toBe(moved);
+    const status = await ynh.status({ cwd: "/x", home, env });
+    expect(status.configured).toBe(true);
+    expect(status.detail).toContain(`launcher ${moved}/bin/ynm shadows`);
+    vi.stubEnv("YNH_HOME", moved);
+    try {
+      const report = (await clientReports({ cwd: "/x", home })).find((r) => r.client === "ynh");
+      expect(report).toMatchObject({ detected: true, configured: true });
+      expect((await validateClient("ynh", "/x", home)).lines[0]?.detail).toMatch(/old name `ynm`/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("says to reinstall a harness installed as ynm-memory", async () => {
