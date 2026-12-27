@@ -12,6 +12,7 @@ import {
 import { z } from "zod";
 import { judgeFor } from "../judge-gate.js";
 import type { MemoryWithMount } from "../ynm.js";
+import { notCovered } from "./covered.js";
 import { BRIEF_QUESTIONS, RESTATES_QUESTION } from "./questions.js";
 import {
   addUsage,
@@ -218,9 +219,13 @@ function standing(
  */
 export async function brief(ctx: DreamContext): Promise<PassReport> {
   const r = emptyReport();
-  const all = await ctx.ynm.list({ namespace: ctx.namespace, includeTombstoned: false });
+  const listed = await ctx.ynm.list({ namespace: ctx.namespace, includeTombstoned: false });
   // Sources can have been absorbed by a memory in any namespace (promotion moves it).
-  const everything = ctx.namespace ? await ctx.ynm.list({ includeTombstoned: false }) : all;
+  const whole = ctx.namespace ? await ctx.ynm.list({ includeTombstoned: false }) : listed;
+  // What a shared memory covers is no source of a brief, so an item drawn from it goes.
+  const uncovered = await notCovered(ctx.ynm, whole);
+  const everything = whole.filter(uncovered);
+  const all = listed.filter(uncovered);
   const anywhere = sourceIndex(everything);
   const stores = new Map<string, Sources>();
   const namespaces = new Map<string, MemoryWithMount[]>();
@@ -263,6 +268,7 @@ export function unreadForBrief(
       (m) =>
         !isBrief(m) &&
         !isShareCandidate(m) &&
+        !m.coveredBy &&
         (!briefed || m.briefed !== m.current.id) &&
         !ended(m.current.validTo, now)
     );

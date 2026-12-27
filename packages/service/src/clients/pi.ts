@@ -141,6 +141,7 @@ const POSITIONAL: Record<string, string[]> = {
   brief: ["action", "namespace", "item"],
   consent: ["action", "namespace", "candidate"],
   people: ["action"],
+  review: ["action", "memoryId"],
   session: ["action", "sessionId"],
 };
 const RENAMED: Record<string, Record<string, string>> = { context: { size: "memory" } };

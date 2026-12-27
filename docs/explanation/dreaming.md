@@ -238,6 +238,29 @@ ynm consent no project/site <candidate-id>
 This is a courtesy inside one person's store, not access control: the answers are records in the
 store, `ynm export` includes them, and whoever can read the store can read them.
 
+### Approving or rejecting
+
+A candidate waits in the review queue until you approve or reject it, with `ynm review` or the
+[`memory_review`](../reference/mcp.md#memory_review) tool. `review clear` does not apply to it.
+
+```bash
+ynm review list
+ynm review approve <candidate-id>
+ynm review reject <candidate-id> --reason "too general to help"
+```
+
+- **Approve** writes the candidate's words as one shared (distributed) memory in `common`, or in
+  `--namespace`; `--mount` picks the shared store. The secret check runs on the words again, and
+  nothing changes if it refuses them. The shared memory holds no id of the memories it came
+  from, so nothing in it leads back to them.
+- **Covered.** The memories it came from are marked as covered by it. They stay in the store and
+  can be recalled, and the next brief pass drops what a brief drew from them alone. A new version
+  of one is not covered, and forgetting the shared memory uncovers them all.
+- **Refused** when a memory it was drawn from is gone. With consent on, also while any answer is
+  outstanding, or when fewer than `minNamespaces` namespaces are left. A namespace that withdrew
+  has none of its memories covered.
+- **Reject** needs a reason. The idea is proposed again only when new memories support it.
+
 ## Occurrences
 
 Some memories record events, where repetition is the point: one memory per time a test failed,

@@ -128,6 +128,32 @@ const ruleFromAll =
   ];
 
 describe("brief pass", () => {
+  it("drops an item once a shared memory covers its sources, until that one is forgotten", async () => {
+    const writer = new FakeWriter(ruleFromAll("Run the gate before tagging."));
+    const { ynm, run, add, items } = make(writer);
+    const a = await add("Release slipped: the gate was skipped.");
+    const b = await add("Release slipped again without the gate.");
+    await run();
+    const shared = await ynm.remember({
+      type: "semantic",
+      level: "distributed",
+      namespace: "common",
+      content: "Gate every release.",
+    });
+    // As an approval marks them.
+    for (const { memoryId } of [a, b]) {
+      await ynm.annotate({ memoryId, data: { coveredBy: shared.memoryId } });
+      await ynm.annotate({ memoryId, data: { briefed: "" } });
+    }
+    const asked = writer.asked.length;
+    await run({ passes: ["brief"], namespace: "team" });
+    expect(await items()).toEqual([]);
+    expect(writer.asked).toHaveLength(asked);
+    await ynm.forget({ memoryId: shared.memoryId });
+    await run();
+    expect(await items()).toHaveLength(1);
+  });
+
   it("writes one ranked reflective memory per namespace and supersedes it next time", async () => {
     const writer = new FakeWriter(ruleFromAll("Run the gate before tagging."));
     const { run, add, briefs, items } = make(writer);

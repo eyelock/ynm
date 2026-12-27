@@ -1,5 +1,6 @@
 import { Args, Flags } from "@oclif/core";
 import { isShareCandidate, type ShareAnswers } from "@ynm/model";
+import { type ApproveResult, review } from "@ynm/service";
 import { YnmCommand } from "../lib/base.js";
 import { withRecency } from "../lib/recency.js";
 
@@ -7,40 +8,55 @@ const answered = ({ yes, no, unanswered, open }: ShareAnswers): string =>
   `; ${yes} yes, ${no} no, ${unanswered} not answered${open ? "" : ", time to answer over"}`;
 
 export default class Review extends YnmCommand {
-  static override description = "List memories flagged for review, or clear a flag after deciding";
+  static override description =
+    "List memories flagged for review, clear a flag after deciding, or approve or reject a proposed shared memory";
   static override examples = [
     "<%= config.bin %> <%= command.id %> list",
     "<%= config.bin %> <%= command.id %> clear 01J...",
+    "<%= config.bin %> <%= command.id %> approve 01J...",
+    '<%= config.bin %> <%= command.id %> reject 01J... --reason "too general to help"',
   ];
   static override args = {
     action: Args.string({
       ignoreStdin: true,
       required: true,
-      options: ["list", "clear"],
-      description: "list or clear",
+      options: ["list", "clear", "approve", "reject"],
+      description: "list, clear, approve or reject",
     }),
-    memoryId: Args.string({ ignoreStdin: true, description: "Memory id (for clear)" }),
+    memoryId: Args.string({ ignoreStdin: true, description: "Memory id (clear, approve, reject)" }),
   };
   static override flags = {
     ...YnmCommand.baseFlags,
     mount: Flags.string({
       description:
-        "list: only this mount. clear: the mount that holds the memory; required for a hosted store",
+        "list: only this mount. clear: the mount that holds the memory; required for a hosted store. approve: the shared mount to write to",
+    }),
+    reason: Flags.string({ description: "reject: why" }),
+    namespace: Flags.string({
+      description: "approve: the shared namespace to write to (default common)",
     }),
   };
 
   async run(): Promise<void> {
     const { args, flags } = await this.parse(Review);
     const { ynm } = await this.open(flags);
-    if (args.action === "clear") {
+    if (args.action !== "list") {
       if (!args.memoryId) this.error("memoryId required", { exit: 2 });
-      const r = await ynm.annotate({
+      if (args.action === "reject" && !flags.reason)
+        this.error("reject needs --reason", { exit: 2 });
+      const r = await review(ynm, {
+        action: args.action,
         memoryId: args.memoryId,
+        reason: flags.reason,
+        namespace: flags.namespace,
         mount: flags.mount,
-        needsReview: false,
-        reason: "reviewed",
       });
-      this.emit(flags.json, r, () => `cleared review flag on ${r.memoryId}`);
+      this.emit(flags.json, r, () => {
+        if (args.action === "clear") return `cleared review flag on ${args.memoryId}`;
+        if (args.action === "reject") return `rejected ${args.memoryId}`;
+        const a = r as ApproveResult;
+        return `approved: shared as ${a.memoryId} in ${a.namespace} (${a.mount}); ${a.covered} memories covered`;
+      });
       return;
     }
     const q = await ynm.reviewQueue(flags.mount);

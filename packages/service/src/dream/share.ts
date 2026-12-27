@@ -12,6 +12,7 @@ import { z } from "zod";
 import { settle } from "../consent.js";
 import { findRedactions } from "../redaction.js";
 import type { MemoryWithMount } from "../ynm.js";
+import { notCovered } from "./covered.js";
 import { addUsage, type DreamContext, emptyReport, noteJudge, type PassReport } from "./types.js";
 
 /** Groups of similar memories the writer is given in one call. */
@@ -145,8 +146,10 @@ export async function share(ctx: DreamContext): Promise<PassReport> {
   }
   // An endpoint off this machine is not asked about personal memories.
   const personalAllowed = !ctx.writer.hosted;
+  const uncovered = await notCovered(ctx.ynm, [...live.values()]);
   const eligible = [...live.values()].filter(
     (m) =>
+      uncovered(m) &&
       (!ctx.namespace ||
         m.namespace === ctx.namespace ||
         m.namespace.startsWith(`${ctx.namespace}/`)) &&

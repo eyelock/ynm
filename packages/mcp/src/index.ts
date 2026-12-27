@@ -42,6 +42,7 @@ export const MCP_TOOLS = [
   "memory_consolidate",
   "memory_brief",
   "memory_consent",
+  "memory_review",
   "memory_sync",
   "memory_status",
   "memory_people",

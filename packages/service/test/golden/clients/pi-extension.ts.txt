@@ -28,6 +28,7 @@ const POSITIONAL: Record<string, string[]> = {
   brief: ["action", "namespace", "item"],
   consent: ["action", "namespace", "candidate"],
   people: ["action"],
+  review: ["action", "memoryId"],
   session: ["action", "sessionId"],
 };
 const RENAMED: Record<string, Record<string, string>> = { context: { size: "memory" } };
@@ -151,6 +152,13 @@ export default function ynm(pi: PiApi): void {
     description: "Say whether an idea this namespace's memories led to may be shared. list, given the namespace you are working in, shows each waiting candidate beside that namespace's own memories; answer yes or no to one. Answer from your own memories and the user's wishes. No answer is not a yes. Empty unless the user turned dream.share.consent on.",
     parameters: Type.Object({ "action": Type.Union([Type.Literal("list"), Type.Literal("yes"), Type.Literal("no")], {"description":"list the candidates this namespace's memories led to, or answer yes or no to one"}), "namespace": Type.String({"description":"The namespace that is asked","minLength":1,"maxLength":512}), "candidate": Type.Optional(Type.String({"description":"Candidate id from list (yes and no)"})) }, {"additionalProperties":false}),
     execute: async (_toolCallId, params) => run("consent", params as Record<string, unknown>),
+  });
+  pi.registerTool({
+    name: "memory_review",
+    label: "Memory: review",
+    description: "What waits for a decision. list shows it; clear removes a review flag. approve writes a proposed shared memory to the shared namespace; reject, with a reason, turns it down. Approve or reject only when the user decided or asked you to.",
+    parameters: Type.Object({ "action": Type.Union([Type.Literal("list"), Type.Literal("clear"), Type.Literal("approve"), Type.Literal("reject")], {"description":"list what waits for a decision, clear a flag, or approve or reject a proposed shared memory"}), "memoryId": Type.Optional(Type.String({"description":"Memory id (clear, approve, reject)"})), "reason": Type.Optional(Type.String({"description":"Why (reject)","minLength":1,"maxLength":900})), "namespace": Type.Optional(Type.String({"description":"approve: the shared namespace to write to (default common)","minLength":1,"maxLength":512})), "mount": Type.Optional(Type.String({"description":"list: only this mount. clear: the mount that holds the memory. approve: the shared mount to write to"})) }, {"additionalProperties":false}),
+    execute: async (_toolCallId, params) => run("review", params as Record<string, unknown>),
   });
   pi.registerTool({
     name: "memory_sync",

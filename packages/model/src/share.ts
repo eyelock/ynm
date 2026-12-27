@@ -4,7 +4,7 @@ import { MAX_NAMESPACE_LENGTH, UlidSchema } from "./record.js";
 /** The name a share candidate's `data` carries in `dataSchema`. */
 export const SHARE_CANDIDATE_SCHEMA = "ynm.share-candidate/v1";
 
-/** The tag on a share candidate; search leaves tagged memories out until one is approved. */
+/** The tag on a share candidate; search leaves tagged memories out. */
 export const SHARE_CANDIDATE_TAG = "share-candidate";
 
 /** The `data` of a share candidate: an idea held in several namespaces, waiting for review. */
@@ -32,6 +32,31 @@ export const ShareConsentInputSchema = z
   })
   .strict();
 export type ShareConsentInput = z.infer<typeof ShareConsentInputSchema>;
+
+export const ReviewInputSchema = z
+  .object({
+    action: z
+      .enum(["list", "clear", "approve", "reject"])
+      .describe(
+        "list what waits for a decision, clear a flag, or approve or reject a proposed shared memory"
+      ),
+    memoryId: UlidSchema.optional().describe("Memory id (clear, approve, reject)"),
+    reason: z.string().trim().min(1).max(900).optional().describe("Why (reject)"),
+    namespace: z
+      .string()
+      .min(1)
+      .max(MAX_NAMESPACE_LENGTH)
+      .optional()
+      .describe("approve: the shared namespace to write to (default common)"),
+    mount: z
+      .string()
+      .optional()
+      .describe(
+        "list: only this mount. clear: the mount that holds the memory. approve: the shared mount to write to"
+      ),
+  })
+  .strict();
+export type ReviewInput = z.infer<typeof ReviewInputSchema>;
 
 export type ShareAnswer = "yes" | "no";
 

@@ -36,6 +36,11 @@ export interface Memory {
   consentAsked?: string;
   /** How many withdrawn namespaces the last source check left out, from `data.consentChecked`. */
   consentChecked?: number;
+  /**
+   * The shared memory that now says what this one says, from an annotate record's
+   * `data.coveredBy`. A new version of this memory is not covered.
+   */
+  coveredBy?: string;
 }
 
 export interface FoldResult {
@@ -116,6 +121,12 @@ function shareReadOf(r: MemoryRecord): string | undefined {
   return r.op === "annotate" && typeof d === "string" ? d : undefined;
 }
 
+/** The `data.coveredBy` an annotate record carries, if any. */
+function coveredByOf(r: MemoryRecord): string | undefined {
+  const d = r.data?.coveredBy;
+  return r.op === "annotate" && typeof d === "string" ? d : undefined;
+}
+
 /** The consent marks an annotate record carries, folded into the memory in any order. */
 function applyConsent(m: Memory, r: MemoryRecord): void {
   if (r.op !== "annotate" || !r.data) return;
@@ -140,7 +151,10 @@ function applyConsent(m: Memory, r: MemoryRecord): void {
  */
 function isDreamMark(r: MemoryRecord): boolean {
   return (
-    (dreamedOf(r) !== undefined || briefedOf(r) !== undefined || shareReadOf(r) !== undefined) &&
+    (dreamedOf(r) !== undefined ||
+      briefedOf(r) !== undefined ||
+      shareReadOf(r) !== undefined ||
+      coveredByOf(r) !== undefined) &&
     Object.keys(r.data ?? {}).length === 1 &&
     r.tags.length === 0 &&
     r.links.length === 0 &&
@@ -169,6 +183,7 @@ export function applyRecord(m: Memory, r: MemoryRecord): void {
       if (r.pinned !== undefined) m.pinned = r.pinned;
       if (r.needsReview !== undefined) m.needsReview = r.needsReview;
       m.tombstoned = false;
+      delete m.coveredBy;
       break;
     case "annotate":
       m.tags = mergeTags(m.tags, r.tags);
@@ -181,6 +196,7 @@ export function applyRecord(m: Memory, r: MemoryRecord): void {
       m.dreamed = dreamedOf(r) ?? m.dreamed;
       m.briefed = briefedOf(r) ?? m.briefed;
       m.shareRead = shareReadOf(r) ?? m.shareRead;
+      m.coveredBy = coveredByOf(r) ?? m.coveredBy;
       applyConsent(m, r);
       break;
     case "tombstone":
@@ -226,6 +242,7 @@ function applyBefore(m: Memory, r: MemoryRecord): void {
       m.dreamed ??= dreamedOf(r);
       m.briefed ??= briefedOf(r);
       m.shareRead ??= shareReadOf(r);
+      // An annotate from before the base version marks an earlier one, so it covers nothing.
       applyConsent(m, r);
       break;
     case "tombstone":
