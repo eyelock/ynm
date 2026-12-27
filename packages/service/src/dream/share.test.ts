@@ -1,9 +1,16 @@
-import { DreamConfigSchema, isShareCandidate, withoutShareSources } from "@ynm/model";
+import {
+  DreamConfigSchema,
+  isShareCandidate,
+  SHARE_CANDIDATE_SCHEMA,
+  withoutShareSources,
+} from "@ynm/model";
 import { HeuristicJudge, type Judge, type WriteRequest, type Writer } from "@ynm/models";
 import { MemoryLog } from "@ynm/store";
 import { DEFAULT_REDACTION } from "../config.js";
 import { NOT_SUPPORTED, shareConsent, TOO_FEW_AGREE } from "../consent.js";
 import { IndexManager } from "../indexing.js";
+import { RedactionError } from "../redaction.js";
+import { review } from "../review.js";
 import { toolSpec } from "../tools.js";
 import { Ynm } from "../ynm.js";
 import { dream } from "./engine.js";
@@ -520,5 +527,140 @@ describe("share consent", () => {
       (await ynm.list({ includeTombstoned: false })).find(isShareCandidate)?.consentAsked
     ).toBeDefined();
     expect(await candidates()).toHaveLength(1);
+  });
+});
+
+describe("approve and reject", () => {
+  const FOUR = [...THREE, "project/delta"];
+
+  async function proposedIn(namespaces = THREE, share: object = {}) {
+    const made = make(new FakeWriter(), { enabled: true, ...share }, new FakeJudge());
+    const sources = await made.addGate(namespaces);
+    await made.run();
+    const [c] = await made.candidates();
+    const id = c?.memoryId ?? "";
+    const all = () => made.ynm.list({ includeTombstoned: true });
+    const byId = async (memoryId: string) => (await all()).find((m) => m.memoryId === memoryId);
+    const sharedOnes = async () =>
+      (await all()).filter((m) => m.level === "distributed" && !m.tombstoned);
+    const decide = (input: Record<string, unknown>) => review(made.ynm, { memoryId: id, ...input });
+    return { ...made, id, sources, byId, sharedOnes, decide };
+  }
+
+  it("shares nothing before approval", async () => {
+    const { sharedOnes, byId, sources } = await proposedIn();
+    expect(await sharedOnes()).toEqual([]);
+    expect((await byId(sources[0] ?? ""))?.coveredBy).toBeUndefined();
+  });
+
+  it("writes one shared memory with no way back, and covers the sources", async () => {
+    const { ynm, sources, decide, sharedOnes, byId, candidates, id } = await proposedIn();
+    const before = (await byId(sources[0] ?? ""))?.updatedAt;
+    const result = await decide({ action: "approve" });
+    const [shared, ...rest] = await sharedOnes();
+    expect(rest).toEqual([]);
+    expect(result).toMatchObject({ memoryId: shared?.memoryId, namespace: "common", covered: 3 });
+    expect(shared).toMatchObject({ namespace: "common", links: [] });
+    expect(shared?.current.content).toBe(IDEA);
+    const records = JSON.stringify(await ynm.records({ level: "distributed" } as never));
+    for (const hidden of [...sources, id]) expect(records).not.toContain(hidden);
+    for (const source of sources)
+      expect(await byId(source)).toMatchObject({
+        coveredBy: shared?.memoryId,
+        tombstoned: false,
+      });
+    expect((await byId(sources[0] ?? ""))?.updatedAt).toBe(before);
+    const hits = await ynm.recall({ text: "gate was skipped" });
+    expect(hits.map((h) => h.memoryId)).toEqual(expect.arrayContaining(sources));
+    expect(await candidates()).toEqual([]);
+    await expect(decide({ action: "approve" })).rejects.toThrow("no longer waits");
+  });
+
+  it("runs the secret check again, and changes nothing when it fails", async () => {
+    const { ynm, decide, sharedOnes, candidates, byId, sources, id } = await proposedIn();
+    await ynm.supersede({
+      memoryId: id,
+      content: `Use the key AKIA${"ABCDEFGH".repeat(2)}`,
+      data: { namespaces: 3, sources },
+      dataSchema: SHARE_CANDIDATE_SCHEMA,
+    });
+    await expect(decide({ action: "approve" })).rejects.toThrow(RedactionError);
+    expect(await sharedOnes()).toEqual([]);
+    expect(await candidates()).toHaveLength(1);
+    expect((await byId(sources[0] ?? ""))?.coveredBy).toBeUndefined();
+  });
+
+  it("covers no new version of a source", async () => {
+    const { ynm, sources, decide, byId } = await proposedIn();
+    await decide({ action: "approve" });
+    await ynm.supersede({ memoryId: sources[0] ?? "", content: "Something else entirely" });
+    expect((await byId(sources[0] ?? ""))?.coveredBy).toBeUndefined();
+  });
+
+  it("refuses when a source is gone", async () => {
+    const { ynm, sources, decide, sharedOnes } = await proposedIn();
+    await ynm.forget({ memoryId: sources[0] ?? "" });
+    await expect(decide({ action: "approve" })).rejects.toThrow("is gone");
+    expect(await sharedOnes()).toEqual([]);
+  });
+
+  it("with consent on, refuses while an answer is outstanding", async () => {
+    const { ynm, id, decide, sharedOnes } = await proposedIn(THREE, { consent: true });
+    await expect(decide({ action: "approve" })).rejects.toThrow("3 answers are outstanding");
+    for (const namespace of THREE.slice(0, 2))
+      await shareConsent(ynm, { action: "yes", namespace, candidate: id });
+    await expect(decide({ action: "approve" })).rejects.toThrow("1 answers are outstanding");
+    expect(await sharedOnes()).toEqual([]);
+    await shareConsent(ynm, { action: "yes", namespace: "project/carol", candidate: id });
+    expect(await decide({ action: "approve" })).toMatchObject({ covered: 3 });
+  });
+
+  it("with consent on, covers only the namespaces that did not withdraw", async () => {
+    const { ynm, id, decide, sources, byId } = await proposedIn(FOUR, {
+      consent: true,
+      consentDays: 2,
+    });
+    for (const namespace of THREE)
+      await shareConsent(ynm, { action: "yes", namespace, candidate: id });
+    await shareConsent(ynm, { action: "no", namespace: "project/delta", candidate: id });
+    expect(await decide({ action: "approve" })).toMatchObject({ covered: 3 });
+    expect((await byId(sources[3] ?? ""))?.coveredBy).toBeUndefined();
+  });
+
+  it("with consent on, refuses when too few namespaces remain", async () => {
+    const { later, decide, sharedOnes } = await proposedIn(THREE, {
+      consent: true,
+      consentDays: 2,
+    });
+    later(3);
+    await expect(decide({ action: "approve" })).rejects.toThrow("dropped");
+    expect(await sharedOnes()).toEqual([]);
+  });
+
+  it("rejects with a reason, and proposes again only when new memories support it", async () => {
+    const { decide, byId, id, run, addGate, candidates, sharedOnes } = await proposedIn();
+    await expect(decide({ action: "reject" })).rejects.toThrow("needs a reason");
+    await decide({ action: "reject", reason: "too vague" });
+    expect((await byId(id))?.tombstoneReason).toBe("rejected: too vague");
+    await run();
+    expect(await candidates()).toEqual([]);
+    expect(await sharedOnes()).toEqual([]);
+    await addGate(["project/echo", "project/foxtrot", "project/golf"]);
+    await run();
+    expect(await candidates()).toHaveLength(1);
+  });
+
+  it("is not cleared like a flag, and only a candidate is approved", async () => {
+    const { decide, sources, ynm } = await proposedIn();
+    await expect(decide({ action: "clear" })).rejects.toThrow("approve or reject");
+    await expect(review(ynm, { action: "approve", memoryId: sources[0] })).rejects.toThrow(
+      "not a proposed shared memory"
+    );
+  });
+
+  it("decides through the tool", async () => {
+    const { ynm, id } = await proposedIn();
+    const out = await toolSpec("memory_review")?.run(ynm, { action: "approve", memoryId: id });
+    expect(out?.data).toMatchObject({ candidate: id, covered: 3 });
   });
 });

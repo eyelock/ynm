@@ -2,7 +2,7 @@
 
 # MCP reference
 
-What `ynm serve` exposes to an MCP client: thirteen tools, four resources and three prompts,
+What `ynm serve` exposes to an MCP client: fourteen tools, four resources and three prompts,
 generated from the server definition. Every tool has a CLI command with the same input; see
 the [CLI reference](cli.md).
 
@@ -39,6 +39,7 @@ instructions and the tool descriptions below are all the guidance it receives; s
 | [`memory_consolidate`](#memory_consolidate) | [`ynm dream`](cli.md#ynm-dream) | no | no |
 | [`memory_brief`](#memory_brief) | [`ynm brief`](cli.md#ynm-brief) | no | no |
 | [`memory_consent`](#memory_consent) | [`ynm consent`](cli.md#ynm-consent) | no | no |
+| [`memory_review`](#memory_review) | [`ynm review`](cli.md#ynm-review) | no | no |
 | [`memory_sync`](#memory_sync) | [`ynm sync`](cli.md#ynm-sync) | no | no |
 | [`memory_status`](#memory_status) | [`ynm status`](cli.md#ynm-status) | yes | no |
 | [`memory_people`](#memory_people) | [`ynm people`](cli.md#ynm-people) | no | no |
@@ -230,6 +231,20 @@ CLI: `ynm consent`.
 | `action` | `list` \| `yes` \| `no` | yes |  | list the candidates this namespace's memories led to, or answer yes or no to one |
 | `namespace` | string (max 512) | yes |  | The namespace that is asked |
 | `candidate` | string |  |  | Candidate id from list (yes and no) |
+
+### memory_review
+
+What waits for a decision. list shows it; clear removes a review flag. approve writes a proposed shared memory to the shared namespace; reject, with a reason, turns it down. Approve or reject only when the user decided or asked you to.
+
+CLI: `ynm review`.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `action` | `list` \| `clear` \| `approve` \| `reject` | yes |  | list what waits for a decision, clear a flag, or approve or reject a proposed shared memory |
+| `memoryId` | string |  |  | Memory id (clear, approve, reject) |
+| `reason` | string (max 900) |  |  | Why (reject) |
+| `namespace` | string (max 512) |  |  | approve: the shared namespace to write to (default common) |
+| `mount` | string |  |  | list: only this mount. clear: the mount that holds the memory. approve: the shared mount to write to |
 
 ### memory_sync
 

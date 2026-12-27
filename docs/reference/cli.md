@@ -42,7 +42,7 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 | [`recall`](#ynm-recall) | Search memory: indexed, ranked by relevance, recency and importance |
 | [`reindex`](#ynm-reindex) | Rebuild the search index from the log |
 | [`remember`](#ynm-remember) | Record a memory; a note names similar memories already stored in the same mount and namespace, so a repeated fact can be superseded instead |
-| [`review`](#ynm-review) | List memories flagged for review, or clear a flag after deciding |
+| [`review`](#ynm-review) | List memories flagged for review, clear a flag after deciding, or approve or reject a proposed shared memory |
 | [`serve`](#ynm-serve) | Start the MCP server (stdio by default, --http for the hosted service) |
 | [`session`](#ynm-session) | Start a session (prints the context block) or end one (expires working memory) |
 | [`status`](#ynm-status) | Mounts, shard counts and index freshness. |
@@ -665,7 +665,7 @@ ynm remember --type procedural --level distributed --content "Run pnpm check bef
 
 ## ynm review
 
-List memories flagged for review, or clear a flag after deciding
+List memories flagged for review, clear a flag after deciding, or approve or reject a proposed shared memory
 
 ```text
 ynm review <action> [memoryId] [flags]
@@ -673,20 +673,26 @@ ynm review <action> [memoryId] [flags]
 
 | Argument | Required | Values | Description |
 |---|---|---|---|
-| `action` | yes | `list`, `clear` | list or clear |
-| `memoryId` | no |  | Memory id (for clear) |
+| `action` | yes | `list`, `clear`, `approve`, `reject` | list, clear, approve or reject |
+| `memoryId` | no |  | Memory id (clear, approve, reject) |
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--mount <value>` | string |  |  | list: only this mount. clear: the mount that holds the memory; required for a hosted store |
+| `--mount <value>` | string |  |  | list: only this mount. clear: the mount that holds the memory; required for a hosted store. approve: the shared mount to write to |
+| `--reason <value>` | string (max 900) |  |  | reject: why |
+| `--namespace <value>` | string (max 512) |  |  | approve: the shared namespace to write to (default common) |
 
 Common flags: `--json`, `--cwd`.
+
+MCP tool: [`memory_review`](mcp.md#memory_review).
 
 Examples:
 
 ```bash
 ynm review list
 ynm review clear 01J...
+ynm review approve 01J...
+ynm review reject 01J... --reason "too general to help"
 ```
 
 ## ynm serve

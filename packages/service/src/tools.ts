@@ -9,6 +9,7 @@ import {
   PromoteInputSchema,
   RecallQuerySchema,
   RememberInputSchema,
+  ReviewInputSchema,
   SessionEndInputSchema,
   SessionStartInputSchema,
   ShareConsentInputSchema,
@@ -21,6 +22,7 @@ import { briefCorrect } from "./brief-correct.js";
 import { shareConsent } from "./consent.js";
 import { emptyContextNote, REMEMBER_INTENT_EXAMPLES } from "./hooks/intent.js";
 import { Lifecycle } from "./lifecycle.js";
+import { review } from "./review.js";
 import { similarGuidance, similarMemories } from "./similar.js";
 import { STATIC_TOKEN_ACTOR, type Ynm } from "./ynm.js";
 
@@ -222,6 +224,17 @@ export const TOOL_SPECS = [
     readOnly: false,
     async run(ynm, input) {
       return { data: await shareConsent(ynm, input) };
+    },
+  }),
+  spec({
+    name: "memory_review",
+    command: "review",
+    description:
+      "What waits for a decision. list shows it; clear removes a review flag. approve writes a proposed shared memory to the shared namespace; reject, with a reason, turns it down. Approve or reject only when the user decided or asked you to.",
+    input: ReviewInputSchema,
+    readOnly: false,
+    async run(ynm, input) {
+      return { data: await review(ynm, input) };
     },
   }),
   spec({

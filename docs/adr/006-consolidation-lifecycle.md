@@ -138,3 +138,6 @@ None.
   drawn from answers yes or no; the reviewer sees counts only. A no, or `consentDays` without an
   answer, withdraws that namespace, and the candidate stands only if the threshold remains and the
   brief pass's source check holds. It is a courtesy inside one store, not access control.
+- 2026-12-27: approve and reject (`ynm review`, `memory_review`). Approval writes a distributed
+  memory holding no source ids and marks the sources `coveredBy`, which leaves them out of the
+  brief and share passes while that memory is not forgotten.
