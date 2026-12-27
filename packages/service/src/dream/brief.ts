@@ -255,24 +255,26 @@ export async function brief(ctx: DreamContext): Promise<PassReport> {
 
 /**
  * The memories of one namespace the next brief pass would read as new: those a brief is made from
- * (`plan`) that have not been read in their current version.
+ * (`plan`) that have not been read in their current version. `uncovered` is `notCovered`'s test.
  */
 export function unreadForBrief(
   namespace: string,
   memories: MemoryWithMount[],
-  now: number
+  now: number,
+  uncovered: (m: MemoryWithMount) => boolean
 ): MemoryWithMount[] {
-  return plan(namespace, memories).flatMap(({ store, memories: from, briefs }) => {
-    const briefed = store ? briefs.some((b) => b.level === "distributed") : briefs.length > 0;
-    return from.filter(
-      (m) =>
-        !isBrief(m) &&
-        !isShareCandidate(m) &&
-        !m.coveredBy &&
-        (!briefed || m.briefed !== m.current.id) &&
-        !ended(m.current.validTo, now)
-    );
-  });
+  return plan(namespace, memories.filter(uncovered)).flatMap(
+    ({ store, memories: from, briefs }) => {
+      const briefed = store ? briefs.some((b) => b.level === "distributed") : briefs.length > 0;
+      return from.filter(
+        (m) =>
+          !isBrief(m) &&
+          !isShareCandidate(m) &&
+          (!briefed || m.briefed !== m.current.id) &&
+          !ended(m.current.validTo, now)
+      );
+    }
+  );
 }
 
 /** What a brief's sources are looked up in: the memories by id, and what absorbed each. */

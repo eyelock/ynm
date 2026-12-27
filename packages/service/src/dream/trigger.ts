@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { type DreamConfig, isBrief } from "@ynm/model";
 import type { Ynm } from "../ynm.js";
 import { unreadForBrief } from "./brief.js";
+import { notCovered } from "./covered.js";
 import { dream } from "./engine.js";
 
 export type BriefTrigger = DreamConfig["brief"]["trigger"];
@@ -153,7 +154,7 @@ export async function dreamDue(
   const outcome = dreamOutcome(place, namespace);
   if (outcome.failedAt && now - Date.parse(outcome.failedAt) < DREAM_RETRY_MS) return false;
   const memories = await inNamespace(ynm, namespace);
-  const unread = unreadForBrief(namespace, memories, now);
+  const unread = unreadForBrief(namespace, memories, now, await notCovered(ynm, memories));
   if (!unread.length) return false;
   if (unread.length >= trigger.newMemories) return true;
   const since =

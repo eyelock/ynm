@@ -121,6 +121,22 @@ describe("the automatic brief's triggers", () => {
     expect(await t.stop()).toEqual([]);
   });
 
+  it("counts covered memories again once the shared memory is forgotten", async () => {
+    const t = make();
+    await t.remember(3);
+    const covered = await t.ynm.list();
+    const shared = await t.ynm.remember({
+      type: "semantic",
+      namespace: "common",
+      content: "the shared idea",
+    });
+    for (const { memoryId } of covered)
+      await t.ynm.annotate({ memoryId, data: { coveredBy: shared.memoryId } });
+    expect(await t.stop()).toEqual([]);
+    await t.ynm.forget({ memoryId: shared.memoryId });
+    expect(await t.stop()).toEqual([NS]);
+  });
+
   it("is due after the age with one new memory, and not with none", async () => {
     const t = make();
     await t.remember();
