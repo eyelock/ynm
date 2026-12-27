@@ -437,3 +437,32 @@ describe("Folder orphans", () => {
     expect(f.get(c.memoryId)?.versions).toBe(1);
   });
 });
+
+describe("share consent marks", () => {
+  const answer = (c: MemoryRecord, namespace: string, a: string) =>
+    on(c, "annotate", { data: { consent: { namespace, answer: a } } });
+
+  it("folds answers, the first asking and the latest check in any order", () => {
+    const c = create();
+    const records = [
+      on(c, "annotate", { data: { consentAsked: "2026-02-01T00:00:00.000Z" } }),
+      answer(c, "a", "yes"),
+      answer(c, "a", "no"),
+      answer(c, "b", "yes"),
+      answer(c, "b", "maybe"),
+      on(c, "annotate", { data: { consentAsked: "2026-03-01T00:00:00.000Z" } }),
+      on(c, "annotate", { data: { consentChecked: 2 } }),
+      on(c, "annotate", { data: { consentChecked: 1 } }),
+    ];
+    const expected = {
+      consent: { a: "no", b: "yes" },
+      consentAsked: "2026-02-01T00:00:00.000Z",
+      consentChecked: 2,
+    };
+    expect(fold([c, ...records]).memories.get(c.memoryId)).toMatchObject(expected);
+    // A no is final, whichever record is applied last.
+    const m = memoryFromBase(c);
+    for (const r of [...records].reverse()) applyRecord(m, r);
+    expect(m).toMatchObject(expected);
+  });
+});

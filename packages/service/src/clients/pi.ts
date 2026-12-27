@@ -139,6 +139,7 @@ function kebab(s: string): string {
 // these flags go by another name.
 const POSITIONAL: Record<string, string[]> = {
   brief: ["action", "namespace", "item"],
+  consent: ["action", "namespace", "candidate"],
   people: ["action"],
   session: ["action", "sessionId"],
 };

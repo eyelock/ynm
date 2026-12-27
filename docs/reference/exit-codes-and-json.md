@@ -125,7 +125,9 @@ is worked out when the command runs, not stored.
 
 `review list` prints the same shape, limited to memories with `needsReview`. A share candidate
 (`dataSchema` `ynm.share-candidate/v1`) has `data.namespaces`, the number of namespaces, and
-`list` and `review list` leave its `data.sources` out.
+`list` and `review list` leave its `data.sources` out. With `dream.share.consent` on, `review list`
+adds `answers` to a candidate: `{ "yes": 1, "no": 0, "unanswered": 2, "open": true }`, counts of
+the namespaces asked and whether they can still answer.
 
 ### context
 

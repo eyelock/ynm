@@ -139,6 +139,19 @@ export const DreamConfigSchema = z
           .max(50)
           .default(3)
           .describe("In how many namespaces of one store an idea must be held to be proposed"),
+        consent: z
+          .boolean()
+          .default(false)
+          .describe(
+            "Also ask each namespace whose memories led to a candidate to say yes or no to it"
+          ),
+        consentDays: z
+          .number()
+          .int()
+          .min(1)
+          .max(365)
+          .default(30)
+          .describe("After this many days without an answer, a namespace counts as withdrawn"),
       })
       .strict()
       .prefault({})

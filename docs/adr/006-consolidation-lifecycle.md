@@ -132,5 +132,9 @@ None.
   later dream does not write the item back without a source written since.
 - 2026-12-24: the share pass, off by default. It proposes an idea held in `minNamespaces`
   namespaces of one store as a personal candidate flagged for review, with a `shareRead` mark on
-  each memory it has read. The local index groups the memories and only the Writer reads them.
+  each memory it has read. The local index groups the memories and only the Writer reads them to find ideas.
   A candidate is left out of recall, the context block, the other passes and the wiki.
+- 2026-12-26: consent, off by default (`dream.share.consent`). Each namespace a candidate was
+  drawn from answers yes or no; the reviewer sees counts only. A no, or `consentDays` without an
+  answer, withdraws that namespace, and the candidate stands only if the threshold remains and the
+  brief pass's source check holds. It is a courtesy inside one store, not access control.

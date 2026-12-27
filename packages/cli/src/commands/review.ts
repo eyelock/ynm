@@ -1,7 +1,10 @@
 import { Args, Flags } from "@oclif/core";
-import { isShareCandidate } from "@ynm/model";
+import { isShareCandidate, type ShareAnswers } from "@ynm/model";
 import { YnmCommand } from "../lib/base.js";
 import { withRecency } from "../lib/recency.js";
+
+const answered = ({ yes, no, unanswered, open }: ShareAnswers): string =>
+  `; ${yes} yes, ${no} no, ${unanswered} not answered${open ? "" : ", time to answer over"}`;
 
 export default class Review extends YnmCommand {
   static override description = "List memories flagged for review, or clear a flag after deciding";
@@ -47,7 +50,7 @@ export default class Review extends YnmCommand {
         ? q
             .map(
               (m, i) =>
-                `${m.memoryId}  ${m.type.padEnd(10)} ${m.mount.padEnd(9)} ${m.current.summary ?? ""}${isShareCandidate(m) ? `  [found in ${m.current.data?.namespaces} namespaces]` : ""}${authors[i] ? `  (${authors[i]})` : ""}`
+                `${m.memoryId}  ${m.type.padEnd(10)} ${m.mount.padEnd(9)} ${m.current.summary ?? ""}${isShareCandidate(m) ? `  [found in ${m.current.data?.namespaces} namespaces${m.answers ? answered(m.answers) : ""}]` : ""}${authors[i] ? `  (${authors[i]})` : ""}`
             )
             .join("\n")
         : "nothing to review"

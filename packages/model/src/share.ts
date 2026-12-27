@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UlidSchema } from "./record.js";
+import { MAX_NAMESPACE_LENGTH, UlidSchema } from "./record.js";
 
 /** The name a share candidate's `data` carries in `dataSchema`. */
 export const SHARE_CANDIDATE_SCHEMA = "ynm.share-candidate/v1";
@@ -22,11 +22,40 @@ export function isShareCandidate(m: { current: { dataSchema?: string } }): boole
   return m.current.dataSchema === SHARE_CANDIDATE_SCHEMA;
 }
 
-/** A memory as a person is shown it: a share candidate without the ids it was drawn from. */
+export const ShareConsentInputSchema = z
+  .object({
+    action: z
+      .enum(["list", "yes", "no"])
+      .describe("list the candidates this namespace's memories led to, or answer yes or no to one"),
+    namespace: z.string().min(1).max(MAX_NAMESPACE_LENGTH).describe("The namespace that is asked"),
+    candidate: UlidSchema.optional().describe("Candidate id from list (yes and no)"),
+  })
+  .strict();
+export type ShareConsentInput = z.infer<typeof ShareConsentInputSchema>;
+
+export type ShareAnswer = "yes" | "no";
+
+/** How the namespaces asked about a candidate have answered: numbers only, never which. */
+export interface ShareAnswers {
+  yes: number;
+  no: number;
+  unanswered: number;
+  /** False once the time to answer has passed, when no answer counts as withdrawn. */
+  open: boolean;
+}
+
+/**
+ * A memory as a person is shown it: a share candidate without the ids it was drawn from, or who
+ * answered what.
+ */
 export function withoutShareSources<
   M extends { current: { dataSchema?: string; data?: Record<string, unknown> } },
 >(m: M): M {
   if (!isShareCandidate(m) || !m.current.data) return m;
   const { sources: _, ...data } = m.current.data;
-  return { ...m, current: { ...m.current, data } };
+  const shown = { ...m, current: { ...m.current, data } } as M & Record<string, unknown>;
+  delete shown.consent;
+  delete shown.consentAsked;
+  delete shown.consentChecked;
+  return shown;
 }

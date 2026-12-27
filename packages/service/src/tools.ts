@@ -11,12 +11,14 @@ import {
   RememberInputSchema,
   SessionEndInputSchema,
   SessionStartInputSchema,
+  ShareConsentInputSchema,
   SupersedeInputSchema,
   SyncInputSchema,
 } from "@ynm/model";
 import type { z } from "zod";
 import { z as zod } from "zod";
 import { briefCorrect } from "./brief-correct.js";
+import { shareConsent } from "./consent.js";
 import { emptyContextNote, REMEMBER_INTENT_EXAMPLES } from "./hooks/intent.js";
 import { Lifecycle } from "./lifecycle.js";
 import { similarGuidance, similarMemories } from "./similar.js";
@@ -209,6 +211,17 @@ export const TOOL_SPECS = [
     readOnly: false,
     async run(ynm, input) {
       return { data: await briefCorrect(ynm, input) };
+    },
+  }),
+  spec({
+    name: "memory_consent",
+    command: "consent",
+    description:
+      "Say whether an idea this namespace's memories led to may be shared. list, given the namespace you are working in, shows each waiting candidate beside that namespace's own memories; answer yes or no to one. Answer from your own memories and the user's wishes. No answer is not a yes. Empty unless the user turned dream.share.consent on.",
+    input: ShareConsentInputSchema,
+    readOnly: false,
+    async run(ynm, input) {
+      return { data: await shareConsent(ynm, input) };
     },
   }),
   spec({

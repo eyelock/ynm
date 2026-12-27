@@ -1,8 +1,10 @@
-import { DreamConfigSchema, isShareCandidate } from "@ynm/model";
+import { DreamConfigSchema, isShareCandidate, withoutShareSources } from "@ynm/model";
 import { HeuristicJudge, type Judge, type WriteRequest, type Writer } from "@ynm/models";
 import { MemoryLog } from "@ynm/store";
 import { DEFAULT_REDACTION } from "../config.js";
+import { NOT_SUPPORTED, shareConsent, TOO_FEW_AGREE } from "../consent.js";
 import { IndexManager } from "../indexing.js";
+import { toolSpec } from "../tools.js";
 import { Ynm } from "../ynm.js";
 import { dream } from "./engine.js";
 import { wordingProblem } from "./share.js";
@@ -37,11 +39,19 @@ class FakeWriter implements Writer {
   }
 }
 
-function make(writer: Writer = new FakeWriter(), share: object = { enabled: true }) {
+function make(
+  writer: Writer = new FakeWriter(),
+  share: object = { enabled: true },
+  judge: Judge = new HeuristicJudge()
+) {
   let t = 0;
-  const now = () => new Date(Date.parse("2026-09-29T00:00:00.000Z") + ++t * 1000);
+  let days = 0;
+  const now = () =>
+    new Date(Date.parse("2026-09-29T00:00:00.000Z") + days * 86_400_000 + ++t * 1000);
+  const later = (n: number) => {
+    days += n;
+  };
   const settings = DreamConfigSchema.parse({ judgeOnWrite: false, share });
-  const judge: Judge = new HeuristicJudge();
   const ynm = new Ynm({
     mounts: [
       { id: "personal", level: "personal", location: "p", log: new MemoryLog("p", "personal") },
@@ -71,7 +81,7 @@ function make(writer: Writer = new FakeWriter(), share: object = { enabled: true
     return ids;
   };
   const candidates = async () => (await ynm.reviewQueue()).filter(isShareCandidate);
-  return { ynm, run, add, addGate, candidates };
+  return { ynm, run, add, addGate, candidates, later };
 }
 
 const THREE = ["project/alpha", "project/bravo", "project/carol"];
@@ -295,5 +305,220 @@ describe("wording check", () => {
   it("matches a namespace as a whole word only", () => {
     expect(wordingProblem("Alphabetise the list.", [], THREE)).toBeUndefined();
     expect(wordingProblem("Bravo deploys need care.", [], THREE)).toBe("namespace");
+  });
+});
+
+/** A judge that records what it is asked and says the sources support the summary, or not. */
+class FakeJudge {
+  readonly name = "fake-judge";
+  readonly calibrated = false;
+  readonly hosted = false;
+  readonly asked: Array<{ summary: string; sources: string }> = [];
+  unsupported = 0;
+  limits() {
+    return { stateTokens: 60_000, requestTokens: 100_000, maxChoices: 50 };
+  }
+  async judge(state: unknown) {
+    this.asked.push(state as { summary: string; sources: string });
+    return {
+      answers: {
+        unsupported: { type: "noul", noul: this.unsupported },
+        wrongDate: { type: "noul", noul: 0 },
+      },
+      model: "fake",
+    } as never;
+  }
+}
+
+describe("share consent", () => {
+  const FOUR = [...THREE, "project/delta"];
+
+  async function asked(namespaces = FOUR, share: object = {}) {
+    const judge = new FakeJudge();
+    const made = make(new FakeWriter(), { enabled: true, consent: true, ...share }, judge);
+    await made.addGate(namespaces);
+    await made.run();
+    const [c] = await made.candidates();
+    const id = c?.memoryId ?? "";
+    const answer = (action: "yes" | "no", namespace: string) =>
+      shareConsent(made.ynm, { action, namespace, candidate: id });
+    const list = async (namespace: string) =>
+      (await shareConsent(made.ynm, { action: "list", namespace })).candidates;
+    const stored = async () =>
+      (await made.ynm.list({ includeTombstoned: true })).find((m) => m.memoryId === id);
+    return { ...made, judge, id, answer, list, stored };
+  }
+
+  it("leaves a candidate waiting when nothing can check it, and reports a failed check", async () => {
+    const writer = new FakeWriter();
+    const { ynm, run, addGate, candidates } = make(writer, { enabled: true, consent: true });
+    await addGate(FOUR);
+    await run();
+    const [c] = await candidates();
+    await shareConsent(ynm, { action: "no", namespace: "project/alpha", candidate: c?.memoryId });
+    // The heuristic judge cannot read support, and this store has a writer that only shares.
+    const failed = await run();
+    expect(failed.passes.share?.notes.join(" ")).toContain("a source check failed");
+    Object.assign(writer, { name: "none" });
+    const waiting = await run();
+    expect(waiting.passes.share?.notes.join(" ")).toContain("waits for a source check");
+    expect(await candidates()).toHaveLength(1);
+  });
+
+  it("answers through the tool", async () => {
+    const { ynm, id } = await asked();
+    const tool = toolSpec("memory_consent");
+    const out = await tool?.run(ynm, { action: "yes", namespace: "project/alpha", candidate: id });
+    expect(out?.data).toMatchObject({ asked: true, candidates: [{ id, answer: "yes" }] });
+  });
+
+  it("is off by default: nothing is asked and review counts no answers", async () => {
+    const { ynm, run, addGate, candidates } = make();
+    await addGate(THREE);
+    await run();
+    const [c] = await candidates();
+    expect(c).not.toHaveProperty("answers");
+    const listed = await shareConsent(ynm, { action: "list", namespace: "project/alpha" });
+    expect(listed).toEqual({ namespace: "project/alpha", asked: false, candidates: [] });
+    await expect(
+      shareConsent(ynm, { action: "yes", namespace: "project/alpha", candidate: c?.memoryId })
+    ).rejects.toThrow("consent is off");
+  });
+
+  it("shows a namespace the candidates it contributed to, beside its own sources only", async () => {
+    const { list, id } = await asked();
+    const [c, ...rest] = await list("project/alpha");
+    expect(rest).toEqual([]);
+    expect(c).toMatchObject({ id, text: IDEA, until: "2026-10-29" });
+    expect(c?.sources.map((s) => s.content)).toEqual([
+      "In project/alpha the release broke because the gate was skipped",
+    ]);
+    expect(JSON.stringify(c)).not.toMatch(/bravo|carol|delta/);
+    expect(await list("project/other")).toEqual([]);
+  });
+
+  it("takes yes or no, only from a namespace that was asked, and no is final", async () => {
+    const { ynm, answer, list, id } = await asked();
+    await expect(answer("yes", "project/other")).rejects.toThrow("no candidate");
+    await expect(shareConsent(ynm, { action: "no", namespace: "project/alpha" })).rejects.toThrow(
+      "needs a candidate id"
+    );
+    await answer("yes", "project/alpha");
+    expect((await list("project/alpha"))[0]?.answer).toBe("yes");
+    await answer("no", "project/alpha");
+    await expect(answer("yes", "project/alpha")).rejects.toThrow("final");
+    expect((await list("project/alpha"))[0]).toMatchObject({ id, answer: "no" });
+  });
+
+  it("shows the reviewer how many answered what, never which", async () => {
+    const { ynm, answer, candidates } = await asked();
+    await answer("yes", "project/alpha");
+    await answer("no", "project/bravo");
+    const [c] = await candidates();
+    expect(c?.answers).toEqual({ yes: 1, no: 1, unanswered: 2, open: true });
+    const shown = JSON.stringify([
+      await ynm.reviewQueue(),
+      (await ynm.list({ includeTombstoned: false }))
+        .filter(isShareCandidate)
+        .map(withoutShareSources),
+    ]);
+    expect(shown).not.toMatch(/alpha|bravo|carol|delta|consent/);
+  });
+
+  it("counts the same answers when the sources sit in another mount than the one listed", async () => {
+    const { ynm, run, add } = make(new FakeWriter(), { enabled: true, consent: true });
+    for (const namespace of THREE)
+      await add(namespace, `In ${namespace} the release broke because the gate was skipped`, {
+        level: "distributed",
+      });
+    await run();
+    const [c] = (await ynm.reviewQueue()).filter(isShareCandidate);
+    await shareConsent(ynm, { action: "yes", namespace: "project/alpha", candidate: c?.memoryId });
+
+    const answers = { yes: 1, no: 0, unanswered: 2, open: true };
+    expect((await ynm.reviewQueue()).map((m) => m.answers)).toEqual([answers]);
+    expect((await ynm.reviewQueue("personal")).map((m) => m.answers)).toEqual([answers]);
+    expect(await ynm.reviewQueue("project")).toEqual([]);
+  });
+
+  it("keeps a candidate the remaining namespaces still support, checked without the no", async () => {
+    const { answer, candidates, judge, run } = await asked();
+    await answer("no", "project/alpha");
+    expect(await candidates()).toHaveLength(1);
+    expect(judge.asked).toHaveLength(1);
+    expect(judge.asked[0]?.summary).toBe(IDEA);
+    expect(judge.asked[0]?.sources).toContain("project/bravo");
+    expect(judge.asked[0]?.sources).not.toContain("project/alpha");
+    // Checked once for each withdrawal.
+    await run();
+    expect(judge.asked).toHaveLength(1);
+  });
+
+  it("drops a candidate the remaining memories do not support, and does not propose it again", async () => {
+    const { answer, candidates, judge, stored, run } = await asked();
+    judge.unsupported = 1;
+    await answer("no", "project/alpha");
+    expect(await candidates()).toEqual([]);
+    expect((await stored())?.tombstoneReason).toBe(NOT_SUPPORTED);
+    await run();
+    expect(await candidates()).toEqual([]);
+  });
+
+  it("drops a candidate when too few namespaces remain", async () => {
+    const { answer, candidates, judge, stored } = await asked(THREE);
+    await answer("no", "project/alpha");
+    expect(await candidates()).toEqual([]);
+    expect((await stored())?.tombstoneReason).toBe(TOO_FEW_AGREE);
+    expect(judge.asked).toEqual([]);
+  });
+
+  it("counts no answer as withdrawn after 30 days, never as a yes", async () => {
+    const { answer, candidates, later, run, stored, list } = await asked();
+    for (const ns of THREE) await answer("yes", ns);
+    later(29);
+    await run();
+    expect((await candidates())[0]?.answers).toEqual({ yes: 3, no: 0, unanswered: 1, open: true });
+    later(2);
+    expect((await candidates())[0]?.answers).toEqual({ yes: 3, no: 0, unanswered: 1, open: false });
+    expect(await list("project/delta")).toEqual([]);
+    await expect(answer("yes", "project/delta")).rejects.toThrow("no candidate");
+    await run();
+    // Three remain and support it: it stands, with the silent one withdrawn.
+    expect(await candidates()).toHaveLength(1);
+    expect((await stored())?.consentChecked).toBe(1);
+  });
+
+  it("drops a candidate nobody answered, after the configured time", async () => {
+    const { candidates, later, run, stored } = await asked(FOUR, { consentDays: 2 });
+    later(3);
+    await run();
+    expect(await candidates()).toEqual([]);
+    expect((await stored())?.tombstoneReason).toBe(TOO_FEW_AGREE);
+  });
+
+  it("starts the time to answer for a candidate that was waiting before consent was on", async () => {
+    const { ynm, run, addGate, candidates } = make();
+    await addGate(THREE);
+    await run();
+    const settings = ynm.dreamSettings;
+    if (!settings) throw new Error("no settings");
+    expect(
+      (await ynm.list({ includeTombstoned: false })).find(isShareCandidate)?.consentAsked
+    ).toBe(undefined);
+    settings.share.consent = true;
+    await dream(
+      ynm,
+      { passes: ["share"] },
+      {
+        judge: new HeuristicJudge(),
+        writer: new FakeWriter(),
+        config: settings,
+        now: () => ynm.clock(),
+      }
+    );
+    expect(
+      (await ynm.list({ includeTombstoned: false })).find(isShareCandidate)?.consentAsked
+    ).toBeDefined();
+    expect(await candidates()).toHaveLength(1);
   });
 });

@@ -2,7 +2,7 @@
 
 # MCP reference
 
-What `ynm serve` exposes to an MCP client: twelve tools, four resources and three prompts,
+What `ynm serve` exposes to an MCP client: thirteen tools, four resources and three prompts,
 generated from the server definition. Every tool has a CLI command with the same input; see
 the [CLI reference](cli.md).
 
@@ -38,6 +38,7 @@ instructions and the tool descriptions below are all the guidance it receives; s
 | [`memory_session`](#memory_session) | [`ynm session`](cli.md#ynm-session) | no | no |
 | [`memory_consolidate`](#memory_consolidate) | [`ynm dream`](cli.md#ynm-dream) | no | no |
 | [`memory_brief`](#memory_brief) | [`ynm brief`](cli.md#ynm-brief) | no | no |
+| [`memory_consent`](#memory_consent) | [`ynm consent`](cli.md#ynm-consent) | no | no |
 | [`memory_sync`](#memory_sync) | [`ynm sync`](cli.md#ynm-sync) | no | no |
 | [`memory_status`](#memory_status) | [`ynm status`](cli.md#ynm-status) | yes | no |
 | [`memory_people`](#memory_people) | [`ynm people`](cli.md#ynm-people) | no | no |
@@ -217,6 +218,18 @@ CLI: `ynm brief`.
 | `item` | string |  |  | Item id from list (remove and rewrite) |
 | `text` | string (max 500) |  |  | The item's new text (rewrite) |
 | `reason` | string (max 500) |  |  | Why (remove and rewrite) |
+
+### memory_consent
+
+Say whether an idea this namespace's memories led to may be shared. list, given the namespace you are working in, shows each waiting candidate beside that namespace's own memories; answer yes or no to one. Answer from your own memories and the user's wishes. No answer is not a yes. Empty unless the user turned dream.share.consent on.
+
+CLI: `ynm consent`.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `action` | `list` \| `yes` \| `no` | yes |  | list the candidates this namespace's memories led to, or answer yes or no to one |
+| `namespace` | string (max 512) | yes |  | The namespace that is asked |
+| `candidate` | string |  |  | Candidate id from list (yes and no) |
 
 ### memory_sync
 

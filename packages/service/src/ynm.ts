@@ -36,6 +36,7 @@ import {
   ContextQuerySchema,
   ForgetInputSchema,
   isBrief,
+  isShareCandidate,
   loginKey,
   MemoryRecordSchema,
   mergePeopleText,
@@ -51,6 +52,7 @@ import {
   RememberInputSchema,
   resolvePerson,
   SHARE_CANDIDATE_TAG,
+  type ShareAnswers,
   SupersedeInputSchema,
   summarize,
   ulid,
@@ -70,6 +72,7 @@ import {
 } from "@ynm/store";
 import { briefSections } from "./brief-section.js";
 import type { ContextTag } from "./config.js";
+import { consentState } from "./consent.js";
 import { RERANK_QUESTION, WRITE_QUESTIONS } from "./dream/questions.js";
 import type { FreshnessReport, IndexManager } from "./indexing.js";
 import { judgeFor } from "./judge-gate.js";
@@ -486,6 +489,11 @@ export class Ynm {
       level: record.level,
       revision: res.shards[0]?.revision ?? "",
     };
+  }
+
+  /** The `dream` settings this store was opened with. */
+  get dreamSettings(): DreamConfig | undefined {
+    return this.dreamConfig;
   }
 
   /** The patterns the redaction gate refuses in shared memory. */
@@ -1009,10 +1017,22 @@ export class Ynm {
   }
 
   /** Memories waiting for a human or agent decision after a low-confidence model call. */
-  async reviewQueue(mountId?: string): Promise<MemoryWithMount[]> {
-    return (await this.list({ includeTombstoned: false, mount: mountId }))
-      .filter((m) => m.needsReview)
-      .map(withoutShareSources);
+  async reviewQueue(
+    mountId?: string
+  ): Promise<Array<MemoryWithMount & { answers?: ShareAnswers }>> {
+    this.requireMount(mountId);
+    // Every mount is read: a candidate's sources need not sit in the mount that holds it.
+    const all = await this.list({ includeTombstoned: true });
+    const share = this.dreamConfig?.share;
+    const byId = new Map(all.map((m) => [m.memoryId, m]));
+    return all
+      .filter((m) => !m.tombstoned && m.needsReview && (!mountId || m.mount === mountId))
+      .map((m) => {
+        const shown = withoutShareSources(m);
+        if (!share?.consent || !isShareCandidate(m)) return shown;
+        const { answers } = consentState(m, byId, share, this.clock());
+        return { ...shown, answers };
+      });
   }
 
   async indexStatus(): Promise<FreshnessReport[]> {
