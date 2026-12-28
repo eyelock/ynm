@@ -63,8 +63,9 @@ a bounded number of judgments.
 ## The brief
 
 A brief is what a new session needs from a namespace, condensed ahead of time: a ranked list of
-rules and current facts. It is one `reflective` memory per namespace (one in each shared store
-that holds the namespace, see below), with the subject `brief:<namespace>`. A dream that changes it supersedes it. Its `data` holds the
+rules and current facts. It is a `reflective` memory with the subject `brief:<namespace>`. A
+namespace usually has one; a shared namespace has one in each shared store that holds it, and a
+personal one beside them for its personal memories (see [below](#the-brief)). A dream that changes it supersedes it. Its `data` holds the
 items (`dataSchema` `ynm.brief/v1`, [the brief's shape](../reference/record-format.md#brief-data)),
 and its content is the same list as text. Session namespaces get none.
 
@@ -93,14 +94,18 @@ takes no items from a personal one.
 - **Every draft is checked.** Each new or changed item is checked against its sources for claims
   they do not support and wrong dates. An item that fails is left out, its sources are flagged
   for review, and any item it would have replaced stays.
-- **Personal stays personal.** A brief with any personal source is personal. A namespace other
-  than someone's own `user/<id>` that holds shared memory is a shared one, and its brief is made
-  from shared memory only. When anything personal is involved, the check never goes to a hosted
+- **Personal stays personal.** A brief with any personal source is personal, and is never synced.
+  A namespace other than someone's own `user/<id>` that holds shared memory is a shared one: each
+  shared brief is made from shared memory only, and its personal memories get a personal brief of
+  their own, made from them alone. Each memory is read for one brief, so a rule needs its two
+  sources on the same side. When a namespace with a personal brief comes to hold shared memory,
+  that brief keeps only the items that rest on a personal memory. When anything personal is involved, the check never goes to a hosted
   judge, even with `dream.hostedJudgePersonal` on: the Writer's model does it. Nor is the write of
   a personal brief judged by a hosted judge.
 - **One store's text stays in that store.** A shared brief is made from one shared store and
   written to it, so a namespace held by two stores (`common`, say) has a brief in each. Only a
-  personal brief takes from more than one.
+  personal brief takes from more than one. Session start and `ynm context` print the items of all
+  of a namespace's briefs together, the same words once.
 - **It has a size.** The text stays within `dream.brief.maxChars` (4000 characters). A new item
   in a full brief merges with a lower-ranked one, or takes its place.
 - **It follows its sources.** An item whose sources all state an end (`validTo`) ends with the
@@ -133,8 +138,8 @@ ynm brief rewrite common <item> --text "Tag releases from main only." --reason "
 An agent does the same with the [`memory_brief`](../reference/mcp.md#memory_brief) tool. The
 `<item>` is the id `list` prints beside each item. It follows the item's text, not its rank, so a
 dream that reorders the brief does not move your correction onto another item, and a rewritten
-item gets a new id. A namespace held by two stores has a brief in each, and an item is corrected
-in every one that holds it. The command reads the stores mounted on this machine; for a brief in
+item gets a new id. A namespace can have several briefs (one in each shared store, and a personal
+one); `list` shows each, and an item is corrected in every one that holds it. The command reads the stores mounted on this machine; for a brief in
 a hosted store, use that server's `memory_brief` tool.
 
 The correction takes effect at once and is kept in the brief against the item's sources, so it

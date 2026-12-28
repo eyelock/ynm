@@ -389,16 +389,70 @@ describe("brief pass", () => {
     expect((await briefs("user/u")).map((m) => m.level)).toEqual(["personal"]);
   });
 
-  it("makes a shared namespace's brief from shared memories only", async () => {
-    const writer = new FakeWriter(ruleFromAll("ours"));
-    const { run, ynm, add, briefs, items } = make(writer);
-    await ynm.remember({ type: "episodic", namespace: "team", content: "private note" });
-    const a = await add("a");
-    const b = await add("b");
+  it("briefs a namespace holding both levels as two, each from its own memories", async () => {
+    const writer = new FakeWriter((s) => [
+      ...s.items.map((i) => ({ keep: i.id })),
+      {
+        text: s.memories.map((m) => m.content).join(" "),
+        kind: "rule",
+        sources: s.memories.map((m) => m.id),
+      },
+    ]);
+    const judge = new FakeJudge(true);
+    const { run, ynm, add, briefs } = make(writer, judge, { hostedJudgePersonal: true });
+    const note = (content: string) =>
+      ynm.remember({ type: "episodic", namespace: "team", content });
+    await note("private one");
+    await note("private two");
+    await add("ours one");
+    await add("ours two");
     await run();
-    expect(writer.asked[0]?.memories.map((m) => m.content)).toEqual(["a", "b"]);
-    expect((await briefs()).map((m) => m.level)).toEqual(["distributed"]);
-    expect((await items())[0]?.sources).toEqual([a.memoryId, b.memoryId]);
+    const held = async () =>
+      Object.fromEntries((await briefs()).map((m) => [m.level, m.current.content]));
+    expect(await held()).toEqual({
+      distributed: "1. ours one ours two",
+      personal: "1. private one private two",
+    });
+    expect(judge.sent.join("\n")).not.toContain("private");
+
+    // Each memory was read for its own brief, so nothing is read twice.
+    const asked = writer.asked.length;
+    await run();
+    expect(writer.asked).toHaveLength(asked);
+    await note("private three");
+    await run();
+    expect(writer.asked.at(-1)?.memories.map((m) => m.content)).toEqual(["private three"]);
+  });
+
+  it("leaves a personal brief what rests on personal memory once its namespace is shared", async () => {
+    const writer = new FakeWriter((s) => [
+      ...s.items.map((i) => ({ keep: i.id })),
+      ...s.memories.map((m) => ({ text: m.content, kind: "fact", sources: [m.id] })),
+    ]);
+    const { run, ynm, add, briefs } = make(writer);
+    await ynm.remember({ type: "episodic", namespace: "team", content: "private" });
+    await run();
+    // An item drawn from shared memory alone, as a brief made before the split can hold.
+    const shared = await add("ours");
+    const [old] = await briefs();
+    const data = BriefSchema.parse(old?.current.data);
+    await ynm.supersede({
+      memoryId: old?.memoryId as string,
+      content: old?.current.content as string,
+      data: {
+        items: [
+          ...data.items,
+          { text: "from ours", kind: "fact", rank: 2, sources: [shared.memoryId] },
+        ],
+      },
+      dataSchema: "ynm.brief/v1",
+    });
+    await run();
+    expect(Object.fromEntries((await briefs()).map((m) => [m.level, m.current.content]))).toEqual({
+      distributed: "1. ours",
+      personal: "1. private",
+    });
+    expect((await briefs()).find((m) => m.level === "personal")?.memoryId).toBe(old?.memoryId);
   });
 
   it.each(["team", "user/u"])(
@@ -635,15 +689,18 @@ describe("brief pass", () => {
 
   it("takes no item from a personal brief into a shared one", async () => {
     const writer = new FakeWriter(ruleFromAll("drawn from private notes"));
-    const { run, ynm, add, items, briefs } = make(writer);
+    const { run, ynm, add, briefs } = make(writer);
     const mine = await ynm.remember({ type: "episodic", namespace: "team", content: "private a" });
     await ynm.remember({ type: "episodic", namespace: "team", content: "private b" });
     await run();
     await add("shared copy", { links: [{ rel: "derives-from", to: mine.memoryId }] });
     writer.draft = (s) => s.items.map((i) => ({ keep: i.id }));
     await run();
-    expect(await items()).toEqual([]);
-    expect((await briefs()).map((m) => m.level)).toEqual(["distributed"]);
+    // The personal one still holds it, on a personal source; the shared one took nothing over.
+    expect((await briefs()).map((m) => [m.level, m.current.content]).sort()).toEqual([
+      ["distributed", "No items."],
+      ["personal", "1. drawn from private notes"],
+    ]);
   });
 
   it.each(["writer", "judge"])(

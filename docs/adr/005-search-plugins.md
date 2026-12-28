@@ -86,7 +86,8 @@ summary its writer gave; one that does not fit is left out, and the last line sa
 names `ynm recall`.
 
 With named namespaces, the first is the reader's own and the rest are shared, and each one's brief
-(ADR-006) is printed item by item, in this order: pinned memories; the shared namespaces' briefs;
+(ADR-006; a namespace with several has their items together, the same text once) is printed item by
+item, in this order: pinned memories; the shared namespaces' briefs;
 each listed tag's newest; the reader's own brief by rank; then end-dated memories written since that
 namespace's brief (pinned ones are already at the top). The other memories of a namespace with a
 brief are not listed, and count as left out; a namespace with no brief item standing (none written,

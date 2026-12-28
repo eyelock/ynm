@@ -49,9 +49,11 @@ nearest neighbours of the same type and mount), capped per pass by `maxPairsPerR
    after the Noul battery (unsupported claim, lost fact, wrong date) passes.
 6. Normalise: relative dates are rewritten to absolute from `recordedAt` (no model); importance
    re-scored.
-7. Brief: for each namespace (and each shared store holding it), one `reflective` record with the subject `brief:<namespace>`, a
-   ranked list of rules and current facts in its `data` (requires a Writer). Each new item is
-   checked against its sources before it is written.
+7. Brief: for each namespace, `reflective` records with the subject `brief:<namespace>`, each a
+   ranked list of rules and current facts in its `data` (requires a Writer). A `user/<id>` or
+   personal-only namespace has one, made from everything; a shared namespace has one in each shared
+   store, made from that store alone, and a personal one made from its personal memories alone.
+   Each new item is checked against its sources before it is written.
 
 The wiki projection (ADR-010) is regenerated afterwards if enabled.
 
@@ -141,3 +143,8 @@ None.
 - 2026-12-27: approve and reject (`ynm review`, `memory_review`). Approval writes a distributed
   memory holding no source ids and marks the sources `coveredBy`, which leaves them out of the
   brief and share passes while that memory is not forgotten.
+- 2026-12-28: a namespace holding both levels also gets a personal brief (ynm #297), amending the
+  2026-12-23 rule that it is briefed from shared memory only. The personal brief is made from
+  personal memories alone, so each memory is still read for one brief and one `briefed` mark
+  serves. Chosen over a personal brief made from everything, which would read shared memories
+  twice and repeat the shared briefs' items.

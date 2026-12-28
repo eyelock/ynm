@@ -212,7 +212,8 @@ function standing(
  * The brief pass: reflective memories for each namespace, each a ranked list of rules and current
  * facts (`BriefSchema`), made from the current brief and the memories it has not read yet. Shared
  * memory is briefed one store at a time, each brief made from and kept in its own store (`plan`);
- * only a personal brief is made from more than one. Every new or changed item is checked against
+ * only a personal brief is made from more than one. A shared namespace's personal memories get a
+ * personal brief of their own. Every new or changed item is checked against
  * its sources. A namespace whose writer, judge or write fails keeps its last
  * brief, less any item that lost a source, and its memories stay unread. The pass forgets no memory; the only thing it retires is a
  * brief that another brief has replaced.
@@ -263,18 +264,16 @@ export function unreadForBrief(
   now: number,
   uncovered: (m: MemoryWithMount) => boolean
 ): MemoryWithMount[] {
-  return plan(namespace, memories.filter(uncovered)).flatMap(
-    ({ store, memories: from, briefs }) => {
-      const briefed = store ? briefs.some((b) => b.level === "distributed") : briefs.length > 0;
-      return from.filter(
-        (m) =>
-          !isBrief(m) &&
-          !isShareCandidate(m) &&
-          (!briefed || m.briefed !== m.current.id) &&
-          !ended(m.current.validTo, now)
-      );
-    }
-  );
+  return plan(namespace, memories.filter(uncovered)).flatMap(({ memories: from, briefs }) => {
+    const briefed = briefs.length > 0;
+    return from.filter(
+      (m) =>
+        !isBrief(m) &&
+        !isShareCandidate(m) &&
+        (!briefed || m.briefed !== m.current.id) &&
+        !ended(m.current.validTo, now)
+    );
+  });
 }
 
 /** What a brief's sources are looked up in: the memories by id, and what absorbed each. */
@@ -302,26 +301,38 @@ interface Target {
   memories: MemoryWithMount[];
   /** The briefs it replaces, newest first. */
   briefs: MemoryWithMount[];
+  /** The namespace's other briefs: not replaced, read only for what their owner corrected. */
+  others: MemoryWithMount[];
+  /** The personal brief of a shared namespace, holding only what rests on personal memory. */
+  beside?: boolean;
 }
 
 /**
  * The briefs a namespace gets. A namespace other than someone's own `user/<id>` that holds shared
  * memory, and any namespace holding nothing personal, gets one for each shared store, so one
- * store's text never reaches another. Otherwise it gets one personal brief, made from everything.
+ * store's text never reaches another; the shared one also gets a personal brief beside them, made
+ * from its personal memories alone, so no memory is read for two briefs. Otherwise it gets one
+ * personal brief, made from everything.
  */
 function plan(namespace: string, memories: MemoryWithMount[]): Target[] {
   const shared =
     !namespace.startsWith("user/") &&
     memories.some((m) => !isBrief(m) && m.level === "distributed");
-  if (!shared && memories.some((m) => m.level === "personal"))
-    return [{ memories, briefs: memories.filter(isBrief) }];
+  const personal = memories.filter((m) => m.level === "personal");
+  const all = memories.filter(isBrief);
+  const target = (of: Omit<Target, "others">): Target => ({
+    ...of,
+    others: all.filter((b) => !of.briefs.includes(b)),
+  });
+  if (!shared && personal.length) return [target({ memories, briefs: all })];
   const inStores = memories.filter((m) => m.level === "distributed");
-  return [...new Set(inStores.map((m) => m.mount))].sort().map((store) => ({
-    store,
-    memories: inStores.filter((m) => m.mount === store),
-    // A personal brief left in a namespace that is now shared is replaced too.
-    briefs: memories.filter((m) => isBrief(m) && (m.level === "personal" || m.mount === store)),
-  }));
+  const targets = [...new Set(inStores.map((m) => m.mount))].sort().map((store) => {
+    const mine = inStores.filter((m) => m.mount === store);
+    return target({ store, memories: mine, briefs: mine.filter(isBrief) });
+  });
+  if (personal.length)
+    targets.push(target({ memories: personal, briefs: personal.filter(isBrief), beside: true }));
+  return targets;
 }
 
 /**
@@ -330,6 +341,7 @@ function plan(namespace: string, memories: MemoryWithMount[]): Target[] {
  */
 function startingPoint(
   briefs: MemoryWithMount[],
+  { others, beside }: Pick<Target, "others" | "beside">,
   forgotten: MemoryWithMount[],
   { byId, heirs }: Sources,
   { store, now }: { store?: string; now: number }
@@ -343,8 +355,9 @@ function startingPoint(
   const before = current ? carryOver([current, ...live.filter((m) => m !== current)]) : [];
   const stood = standing(before, byId, heirs, now);
   // A personal brief's corrections reach a shared one as ids and dates only: no words.
-  const mine = [...briefs, ...forgotten].filter((m) => !store || m.mount === store);
-  const theirs = store ? [...briefs, ...forgotten].filter((m) => m.level === "personal") : [];
+  const every = [...briefs, ...others, ...forgotten];
+  const mine = every.filter((m) => !store || m.mount === store);
+  const theirs = store ? every.filter((m) => m.level === "personal") : [];
   const recorded = [
     ...correctionsOf(mine.filter((m) => m.level === level || !store)),
     ...correctionsOf(theirs).map(({ action, sources, at }) => ({ action, sources, at })),
@@ -355,6 +368,8 @@ function startingPoint(
       standingCorrections(recorded, follow(byId, heirs)).map((c) => [JSON.stringify(c), c])
     ).values(),
   ];
+  // What rests on shared memory alone is the shared briefs' to say.
+  const own = (i: Item) => !beside || i.sources.some((s) => byId.get(s)?.level === "personal");
   return {
     current,
     live,
@@ -362,7 +377,7 @@ function startingPoint(
     orphaned: stood.orphaned,
     lost: stood.lost,
     corrections,
-    items: uncorrected(stood.items, corrections),
+    items: uncorrected(stood.items, corrections).filter(own),
   };
 }
 
@@ -375,7 +390,7 @@ async function briefNamespace(
   ctx: DreamContext,
   r: PassReport,
   namespace: string,
-  { store, memories, briefs }: Target,
+  { store, memories, briefs, others, beside }: Target,
   { byId, heirs }: Sources,
   forgotten: MemoryWithMount[]
 ): Promise<void> {
@@ -383,7 +398,8 @@ async function briefNamespace(
   const now = ctx.now().getTime();
   const level: Level = store ? "distributed" : "personal";
   const sources = { byId, heirs };
-  const from = (of: MemoryWithMount[]) => startingPoint(of, forgotten, sources, { store, now });
+  const from = (of: MemoryWithMount[]) =>
+    startingPoint(of, { others, beside }, forgotten, sources, { store, now });
   const { current, live, before, orphaned, lost, corrections, items: kept } = from(briefs);
   let items = kept;
   // A memory's mark says it was read, not that a brief still holds what came of it: with no live
@@ -443,8 +459,8 @@ async function briefNamespace(
     // dream starts from the corrected brief, with every check a correction brings.
     if (
       !ctx.dryRun &&
-      JSON.stringify(correctionsOf(await reread(ctx.ynm, briefs))) !==
-        JSON.stringify(correctionsOf(briefs))
+      JSON.stringify(correctionsOf(await reread(ctx.ynm, [...briefs, ...others]))) !==
+        JSON.stringify(correctionsOf([...briefs, ...others]))
     )
       throw new Error("corrected while the dream ran; the next dream reads these memories again");
     changes = briefChanges(level, { items, corrections }, current, briefs, reading);
