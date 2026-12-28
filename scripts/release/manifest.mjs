@@ -8,6 +8,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { escapeRegExp } from "../lib/escape.mjs";
 
 const [version, dirArg] = process.argv.slice(2);
 if (!version) {
@@ -17,7 +18,7 @@ if (!version) {
 const root = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 const dir = dirArg ? resolve(dirArg) : join(root, "dist-release");
 
-const escaped = version.replace(/[.+]/g, "\\$&");
+const escaped = escapeRegExp(version);
 const pattern = new RegExp(
   `^ynm_${escaped}_(?:(?:(darwin|linux)_(arm64|amd64)|(slim))\\.tar\\.gz|(lambda)\\.zip)$`
 );
