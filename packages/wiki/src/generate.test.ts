@@ -42,6 +42,18 @@ describe("slug", () => {
   it("caps the slug at 80 characters", () => {
     expect(slug("a".repeat(200))).toHaveLength(80);
   });
+  it("trims dashes from both ends only", () => {
+    expect(slug("--a--b--")).toBe("a-b");
+    expect(slug("-")).toBe("untitled");
+    expect(slug("- - -")).toBe("untitled");
+  });
+  it("stays fast on very long runs of punctuation", () => {
+    const start = Date.now();
+    expect(slug("-".repeat(500_000))).toBe("untitled");
+    expect(slug("a-".repeat(250_000))).toHaveLength(80);
+    expect(slug("!".repeat(500_000) + "x")).toBe("x");
+    expect(Date.now() - start).toBeLessThan(2000);
+  });
 });
 
 describe("generateWiki", () => {

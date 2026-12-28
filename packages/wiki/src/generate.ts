@@ -17,15 +17,21 @@ export interface WikiInput {
   author?: (actor: string) => string | undefined;
 }
 
+/** Drop dashes from both ends of `s`. */
+function trimDashes(s: string): string {
+  let start = 0;
+  let end = s.length;
+  while (start < end && s[start] === "-") start++;
+  while (end > start && s[end - 1] === "-") end--;
+  return s.slice(start, end);
+}
+
 export function slug(s: string): string {
-  return (
-    s
-      .toLowerCase()
-      .replace(/^(entity|topic):/, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 80) || "untitled"
-  );
+  const collapsed = s
+    .toLowerCase()
+    .replace(/^(entity|topic):/, "")
+    .replace(/[^a-z0-9]+/g, "-");
+  return trimDashes(collapsed).slice(0, 80) || "untitled";
 }
 
 function frontmatter(fields: Record<string, unknown>): string {
