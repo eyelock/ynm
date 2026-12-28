@@ -4,7 +4,7 @@ import { IsoDateTimeSchema, MAX_NAMESPACE_LENGTH, type MemoryType, UlidSchema } 
 /** The name a brief's `data` carries in `dataSchema`. */
 export const BRIEF_DATA_SCHEMA = "ynm.brief/v1";
 
-/** A namespace's brief is the reflective memory with this subject. */
+/** A brief of a namespace is a reflective memory with this subject. */
 export const briefSubject = (namespace: string): string => `brief:${namespace}`;
 
 /** True for the brief of its own namespace. */

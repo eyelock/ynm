@@ -395,19 +395,41 @@ describe("correcting a brief", () => {
     expect((await data()).corrections).toHaveLength(1);
   });
 
-  it("puts no words from a personal brief's corrections into a shared one", async () => {
-    const { ynm, run, data, add, forgetBrief, correct } = make();
-    const a = await add("a");
-    await add("b");
-    await ynm.remember({ type: "episodic", namespace: "team", content: "private" });
-    // Holds shared memory, so this is a shared brief.
+  it("corrects both briefs of a namespace, with no personal words in the shared one", async () => {
+    const writer = new FakeWriter((s) => [
+      ...s.items.map((i) => ({ keep: i.id })),
+      {
+        text: s.memories.map((m) => m.content).join(" "),
+        kind: "rule",
+        sources: s.memories.map((m) => m.id),
+      },
+    ]);
+    const { ynm, run, add, list, correct } = make(writer);
+    await add("ours one");
+    await add("ours two");
+    for (const content of ["private one", "private two"])
+      await ynm.remember({ type: "episodic", namespace: "team", content });
     await run();
-    expect((await data()).items).toHaveLength(1);
-    await correct("remove");
-    await forgetBrief();
+    const texts = async () =>
+      Object.fromEntries((await list()).map((b) => [b.level, b.items.map((i) => i.text)]));
+    expect(await texts()).toEqual({
+      distributed: ["ours one ours two"],
+      personal: ["private one private two"],
+    });
+    await correct("rewrite", "private reworded", "private one private two");
+    await correct("rewrite", "ours reworded", "ours one ours two");
+    await correct("remove", undefined, "private reworded");
+    await add("ours three");
+    await add("ours four");
     await run();
-    expect(a.memoryId).toBeTruthy();
-    expect((await data()).items).toEqual([]);
+    expect(await texts()).toEqual({
+      distributed: ["ours reworded", "ours three ours four"],
+      personal: [],
+    });
+    const shared = (await ynm.list({ namespace: "team", includeTombstoned: true })).filter(
+      (m) => m.level === "distributed"
+    );
+    expect(JSON.stringify(shared.map((m) => m.current))).not.toContain("private");
   });
 
   it("refuses a correction with no item, no reason or no text, and a secret in shared text", async () => {

@@ -110,6 +110,44 @@ describe("session start with briefs", () => {
     expect(block.included).toHaveLength(3);
   });
 
+  it("prints both briefs of a shared namespace, the same words once, within the size", async () => {
+    const ynm = store([], undefined, [
+      {
+        id: "project",
+        level: "distributed",
+        location: "d",
+        log: new MemoryLog("d", "distributed"),
+      },
+    ]);
+    await writeBrief(ynm, "project/api", ["held in both", "private item"]);
+    const item = { kind: "fact", sources: ["01M0000000000000000000BBBB"] };
+    await ynm.remember({
+      type: "reflective",
+      level: "distributed",
+      namespace: "project/api",
+      subject: briefSubject("project/api"),
+      content: "shared",
+      data: {
+        items: [
+          { ...item, rank: 1, text: "shared item" },
+          { ...item, rank: 2, text: "held in both" },
+        ],
+      },
+      dataSchema: BRIEF_DATA_SCHEMA,
+    });
+    for (const named of [namespace, ["project/api"]]) {
+      const block = await ynm.context({ namespace: named, size: "large" });
+      expect(lines(block.markdown).sort()).toEqual(["held in both", "private item", "shared item"]);
+    }
+    const hook = await sessionStartHook(ynm, {}, ["project/api"], "large", home);
+    const printed = hook.hookSpecificOutput?.additionalContext as string;
+    expect(printed.match(/held in both/g)).toHaveLength(1);
+    expect(printed).toContain("private item");
+    expect(printed).toContain("shared item");
+    const small = await ynm.context({ namespace: ["project/api"], budgetTokens: 30 });
+    expect(small.tokens).toBeLessThanOrEqual(30);
+  });
+
   it("lists memories by rank where a namespace has no brief yet", async () => {
     const ynm = store();
     await say(ynm, "a memory");
