@@ -597,6 +597,45 @@ describe("approve and reject", () => {
     expect((await byId(sources[0] ?? ""))?.coveredBy).toBeUndefined();
   });
 
+  it("covers no source changed since it was proposed", async () => {
+    const { ynm, sources, decide, byId } = await proposedIn();
+    await ynm.supersede({ memoryId: sources[0] ?? "", content: "Something else entirely" });
+    expect(await decide({ action: "approve" })).toMatchObject({ covered: 2 });
+    expect((await byId(sources[0] ?? ""))?.coveredBy).toBeUndefined();
+    expect((await byId(sources[1] ?? ""))?.coveredBy).toBeDefined();
+  });
+
+  it("covers a source that was only annotated since", async () => {
+    const { ynm, sources, decide } = await proposedIn();
+    await ynm.annotate({ memoryId: sources[0] ?? "", tags: ["later"] });
+    expect(await decide({ action: "approve" })).toMatchObject({ covered: 3 });
+  });
+
+  it.each([
+    ["before", true],
+    ["after", false],
+  ])("proposes sources changed %s the approval again", async (_, before) => {
+    const { ynm, sources, decide, run, candidates } = await proposedIn();
+    const change = async () => {
+      for (const [i, memoryId] of sources.entries())
+        await ynm.supersede({
+          memoryId,
+          content: `In ${THREE[i]} the release broke because the gate was skipped again`,
+        });
+    };
+    if (before) {
+      await change();
+      // The pass reads the new versions while the candidate still waits.
+      await run();
+      expect(await decide({ action: "approve" })).toMatchObject({ covered: 0 });
+    } else {
+      await decide({ action: "approve" });
+      await change();
+    }
+    await run();
+    expect(await candidates()).toHaveLength(1);
+  });
+
   it("refuses when a source is gone", async () => {
     const { ynm, sources, decide, sharedOnes } = await proposedIn();
     await ynm.forget({ memoryId: sources[0] ?? "" });

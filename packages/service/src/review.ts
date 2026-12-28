@@ -6,7 +6,7 @@ import {
   ReviewInputSchema,
   ShareCandidateSchema,
 } from "@ynm/model";
-import { consentState, settle } from "./consent.js";
+import { APPROVED, consentState, settle } from "./consent.js";
 import { ForbiddenNamespaceError, type MemoryWithMount, type Ynm } from "./ynm.js";
 
 export interface ApproveResult {
@@ -66,7 +66,8 @@ async function approvable(ynm: Ynm, candidate: MemoryWithMount): Promise<MemoryW
 
 /**
  * Writes a candidate as one shared memory, which passes the secret check like any shared write and
- * holds nothing that leads back to its sources, and marks the sources as covered by it.
+ * holds nothing that leads back to its sources, and marks the sources as covered by it. A source
+ * that changed since the candidate was drawn from it is not covered.
  */
 export async function approve(
   ynm: Ynm,
@@ -75,6 +76,8 @@ export async function approve(
 ): Promise<ApproveResult> {
   const candidate = await waiting(ynm, memoryId);
   const sources = await approvable(ynm, candidate);
+  const { versions } = ShareCandidateSchema.parse(candidate.current.data);
+  const unchanged = sources.filter((m) => versions?.[m.memoryId] === m.current.id);
   const shared = await ynm.remember(
     {
       type: "semantic",
@@ -84,18 +87,22 @@ export async function approve(
     },
     mount
   );
-  for (const m of sources) {
+  for (const m of unchanged) {
     await ynm.annotate({ memoryId: m.memoryId, data: { coveredBy: shared.memoryId } });
     // So a brief reads it again if the shared memory is ever forgotten.
     if (m.briefed) await ynm.annotate({ memoryId: m.memoryId, data: { briefed: "" } });
   }
-  await ynm.forget({ memoryId, reason: `approved: shared as ${shared.memoryId}` });
+  // The share pass may have read a changed source while the candidate still waited: read it again.
+  for (const m of sources)
+    if (!unchanged.includes(m) && m.shareRead)
+      await ynm.annotate({ memoryId: m.memoryId, data: { shareRead: "" } });
+  await ynm.forget({ memoryId, reason: `${APPROVED}shared as ${shared.memoryId}` });
   return {
     candidate: memoryId,
     memoryId: shared.memoryId,
     mount: shared.mount,
     namespace: shared.namespace ?? namespace,
-    covered: sources.length,
+    covered: unchanged.length,
   };
 }
 

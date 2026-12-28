@@ -142,7 +142,9 @@ None.
   brief pass's source check holds. It is a courtesy inside one store, not access control.
 - 2026-12-27: approve and reject (`ynm review`, `memory_review`). Approval writes a distributed
   memory holding no source ids and marks the sources `coveredBy`, which leaves them out of the
-  brief and share passes while that memory is not forgotten.
+  brief and share passes while that memory is not forgotten. A source changed since the
+  candidate was drawn from it is not marked and can be proposed again: the candidate records the
+  version of each source it read (ynm #305).
 - 2026-12-28: a namespace holding both levels also gets a personal brief (ynm #297), amending the
   2026-12-23 rule that it is briefed from shared memory only. The personal brief is made from
   personal memories alone, so each memory is still read for one brief and one `briefed` mark

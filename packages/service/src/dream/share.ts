@@ -9,7 +9,7 @@ import {
   summarize,
 } from "@ynm/model";
 import { z } from "zod";
-import { settle } from "../consent.js";
+import { APPROVED, settle } from "../consent.js";
 import { findRedactions } from "../redaction.js";
 import type { MemoryWithMount } from "../ynm.js";
 import { notCovered } from "./covered.js";
@@ -130,7 +130,11 @@ export async function share(ctx: DreamContext): Promise<PassReport> {
     const pending = !m.tombstoned && m.needsReview;
     // A decided candidate still counts when a source is gone: its other sources are not new.
     if (!pending || data.sources.every((id) => live.has(id))) {
-      earlier.push({ sources: data.sources, pending });
+      // A source that changed before or after an approval is new again, so it may be proposed.
+      const counted = m.tombstoneReason?.startsWith(APPROVED)
+        ? data.sources.filter((id) => live.get(id)?.current.id === data.versions?.[id])
+        : data.sources;
+      earlier.push({ sources: counted, pending });
       if (pending && ctx.config.share.consent && !ctx.dryRun) await tidy(ctx, r, m, live);
     } else if (!ctx.dryRun) {
       // Its text may hold what a forgotten memory said, so it goes, and what is left is read again.
@@ -358,7 +362,11 @@ async function propose(
         content: text,
         summary: summarize(text),
         tags: [SHARE_CANDIDATE_TAG],
-        data: { namespaces, sources },
+        data: {
+          namespaces,
+          sources,
+          versions: Object.fromEntries(found.map((m) => [m.memoryId, m.current.id])),
+        },
         dataSchema: SHARE_CANDIDATE_SCHEMA,
       },
       undefined,
