@@ -14,6 +14,10 @@ export const ShareCandidateSchema = z.object({
     .array(UlidSchema)
     .min(1)
     .describe("memoryIds it was drawn from; kept out of what review and list print"),
+  versions: z
+    .record(UlidSchema, UlidSchema)
+    .optional()
+    .describe("By memoryId, the version of each source that was read; kept out like sources"),
 });
 export type ShareCandidate = z.infer<typeof ShareCandidateSchema>;
 
@@ -77,7 +81,7 @@ export function withoutShareSources<
   M extends { current: { dataSchema?: string; data?: Record<string, unknown> } },
 >(m: M): M {
   if (!isShareCandidate(m) || !m.current.data) return m;
-  const { sources: _, ...data } = m.current.data;
+  const { sources: _, versions: __, ...data } = m.current.data;
   const shown = { ...m, current: { ...m.current, data } } as M & Record<string, unknown>;
   delete shown.consent;
   delete shown.consentAsked;

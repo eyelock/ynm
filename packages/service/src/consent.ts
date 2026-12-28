@@ -18,6 +18,9 @@ export const TOO_FEW_AGREE = "not enough namespaces are left to share it";
 /** Why a candidate is dropped when the memories left do not say what it says. */
 export const NOT_SUPPORTED = "the memories left do not support it";
 
+/** How the reason an approved candidate is forgotten with begins. */
+export const APPROVED = "approved: ";
+
 type ShareSettings = DreamConfig["share"];
 
 export interface ConsentState {

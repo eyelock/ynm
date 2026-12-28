@@ -200,8 +200,8 @@ The setting is ignored in a repository's
   pattern is left out. These checks are on the wording: read a candidate before you share it,
   since it may still hint at where it came from.
 - **What you see.** `ynm review list` shows the idea and the count. The ids of the memories it
-  was drawn from are kept in the record, so that approval can mark them, and are not printed by
-  `review list` or `list`. `export` is a copy of the store and includes them.
+  was drawn from, and of the version of each that was read, are kept in the record, so that
+  approval can mark them, and are not printed by `review list` or `list`. `export` is a copy of the store and includes them.
 - **It is not memory yet.** Recall, the context block, the other passes and the wiki leave a
   candidate out. Nothing is shared by this pass.
 - **Once each.** A memory is read once per version. An idea already waiting is not proposed
@@ -258,7 +258,8 @@ ynm review reject <candidate-id> --reason "too general to help"
   `--namespace`; `--mount` picks the shared store. The secret check runs on the words again, and
   nothing changes if it refuses them. The shared memory holds no id of the memories it came
   from, so nothing in it leads back to them.
-- **Covered.** The memories it came from are marked as covered by it. They stay in the store and
+- **Covered.** The memories it came from are marked as covered by it, unless one changed after
+  the candidate was drawn from it: that one stays uncovered and can be proposed again. They stay in the store and
   can be recalled, and the next brief pass drops what a brief drew from them alone. A new version
   of one is not covered, and forgetting the shared memory uncovers them all.
 - **Refused** when a memory it was drawn from is gone. With consent on, also while any answer is
