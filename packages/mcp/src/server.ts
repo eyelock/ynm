@@ -8,6 +8,7 @@ import {
 import { guidance, guidanceNames, type Level } from "@ynm/model";
 import {
   emptyContextNote,
+  ForbiddenNamespaceError,
   openYnm,
   REMEMBER_INTENT_EXAMPLES,
   TOOL_SPECS,
@@ -26,7 +27,7 @@ import {
   withSpan,
 } from "@ynm/telemetry";
 import { z } from "zod";
-import { jsonBytes, recordCall } from "./audit.js";
+import { jsonBytes, recordCall, recordRefusal } from "./audit.js";
 import { storeFor } from "./identity.js";
 
 export interface YnmServerOptions {
@@ -173,6 +174,8 @@ export function createYnmServer(
               return toolResult(r.data, r.guidance);
             } catch (err) {
               recordCall({ tool: spec.name, status: "error", inputBytes });
+              if (err instanceof ForbiddenNamespaceError)
+                recordRefusal({ code: err.code, message: err.message });
               span.outcome("error", err instanceof Error ? err.name || "Error" : typeof err);
               return errorResult(err);
             }

@@ -115,9 +115,11 @@ the store is not wrapped at all (below).
 
 One span per unit of ynm's own work, and one per call out to a store. Each emits a
 `<unit>.started` event (a log record with an event name, in the span's context) as it begins, and
-ends with `ynm.outcome` (`ok`, `error`, `refused`) and its status set from it: `ok` sets OK,
+ends with `ynm.outcome` (`ok`, `error`, `refused`, `skipped`) and its status set from it: `ok` sets OK,
 `error` sets ERROR and `error.type` (the error's class name, never its message), `refused` leaves
-it unset, as a 4xx is the caller's doing.
+it unset, as a 4xx is the caller's doing, and `skipped` does too, with a `ynm.warning`, for work
+left out on purpose (a remote mount that is not signed in). A remote call's failure is the one
+error whose message is exported, as the status message, redacted like any attribute.
 
 | Unit | Span name, kind | Where |
 |---|---|---|
@@ -183,13 +185,30 @@ of the active span, or a new trace.
 
 **Resource.** `service.name=ynm`, `service.version` from the compiled version module (the same
 value as `ynm-mcp --version`), and a random `service.instance.id` per process.
-`OTEL_RESOURCE_ATTRIBUTES` and `OTEL_SERVICE_NAME` win over these.
+`OTEL_RESOURCE_ATTRIBUTES` and `OTEL_SERVICE_NAME` win over these. `YNR_RESOURCE_ATTRIBUTES`, the
+session resource variable of ynr ADR-006, is merged between the two: its `service.*` keys are
+ignored, and `OTEL_RESOURCE_ATTRIBUTES` wins for any other key both carry.
 
 **Metrics** are durations of the units above, on histograms whose attributes are only those the
 registry declares for them (tool name, method, route, status code, store operation and provider,
 dream pass, outcome), and a counter of failed exports. A span's attributes reach a metric only
 through that list, so a mount, namespace, memory id or trace id cannot. Each metric's declared
 cardinality limit is set on the SDK as a view.
+
+**A spool gets fewer of them** (ynm #259). With no `ynr serve` cleaning the spool, every write
+stays on disk, and ynm writes one file for each short process. On one developer machine 62% of
+its bytes there over 7 days were metrics, mostly failure counters at zero. So, to a spool only (an OTLP endpoint is sent everything), the metric exporter is
+wrapped:
+
+- A command writes only a failure counter that is not zero. Its span already has its duration.
+- A server, `ynm serve` or the Lambda function, writes its metrics, without the failure counters
+  at zero, only when a value changed since its last write.
+- A server writes its full set every 12 hours, so its file does not look abandoned to `ynr`, and
+  the monthly rollup, which reads each month's last day, has a value every day.
+
+The cost: where `ynr serve` runs, its long-term daily totals (13 months) no longer include the
+duration of ynm commands. The spans keep it for as long as records are kept. No named query or
+dashboard used it.
 
 ### No content
 
@@ -383,3 +402,5 @@ that disagrees with the installed release.
 - 2026-11-07: `make gen` moves the semantic-conventions pin to the installed release, and a
   semantic-conventions bump arrives alone in its own Dependabot group. The ADR no longer names the
   version, which the manifest holds.
+- 2026-12-24: fewer metrics are written to a spool (ynm #259); OTLP export is unchanged.
+- 2026-12-26: `YNR_RESOURCE_ATTRIBUTES` is merged into the resource (ynm #253).

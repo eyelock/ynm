@@ -9,16 +9,20 @@ import {
   PromoteInputSchema,
   RecallQuerySchema,
   RememberInputSchema,
+  ReviewInputSchema,
   SessionEndInputSchema,
   SessionStartInputSchema,
+  ShareConsentInputSchema,
   SupersedeInputSchema,
   SyncInputSchema,
 } from "@ynm/model";
 import type { z } from "zod";
 import { z as zod } from "zod";
 import { briefCorrect } from "./brief-correct.js";
+import { shareConsent } from "./consent.js";
 import { emptyContextNote, REMEMBER_INTENT_EXAMPLES } from "./hooks/intent.js";
 import { Lifecycle } from "./lifecycle.js";
+import { review } from "./review.js";
 import { similarGuidance, similarMemories } from "./similar.js";
 import { STATIC_TOKEN_ACTOR, type Ynm } from "./ynm.js";
 
@@ -193,7 +197,7 @@ export const TOOL_SPECS = [
     name: "memory_consolidate",
     command: "dream",
     description:
-      "Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.",
+      "Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief, share. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.",
     input: ConsolidateInputSchema,
     readOnly: false,
     async run(ynm, input) {
@@ -209,6 +213,28 @@ export const TOOL_SPECS = [
     readOnly: false,
     async run(ynm, input) {
       return { data: await briefCorrect(ynm, input) };
+    },
+  }),
+  spec({
+    name: "memory_consent",
+    command: "consent",
+    description:
+      "Say whether an idea this namespace's memories led to may be shared. list, given the namespace you are working in, shows each waiting candidate beside that namespace's own memories; answer yes or no to one. Answer from your own memories and the user's wishes. No answer is not a yes. Empty unless the user turned dream.share.consent on.",
+    input: ShareConsentInputSchema,
+    readOnly: false,
+    async run(ynm, input) {
+      return { data: await shareConsent(ynm, input) };
+    },
+  }),
+  spec({
+    name: "memory_review",
+    command: "review",
+    description:
+      "What waits for a decision. list shows it; clear removes a review flag. approve writes a proposed shared memory to the shared namespace; reject, with a reason, turns it down. Approve or reject only when the user decided or asked you to.",
+    input: ReviewInputSchema,
+    readOnly: false,
+    async run(ynm, input) {
+      return { data: await review(ynm, input) };
     },
   }),
   spec({

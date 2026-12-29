@@ -74,15 +74,15 @@ export function parseNamespaceShares(values: string[]): NamespaceShare[] {
   return out;
 }
 
-/** One name in a context query: a namespace, with room for its `=100%` share. */
-const NamespaceShareSchema = z.string().max(MAX_NAMESPACE_LENGTH + "=100%".length);
-/** Each name in a list is checked against every other, so the list is bounded too. */
-const MAX_NAMESPACES = 100;
-
 /** The named sizes of a context block, in characters of markdown. */
 export const CONTEXT_SIZES = { small: 3000, medium: 6000, large: 10_000 } as const;
 export type ContextSize = keyof typeof CONTEXT_SIZES;
 export const ContextSizeSchema = z.enum(["small", "medium", "large"]);
+
+/** One name in a context query: a namespace, with room for its `=100%` share. */
+const NamespaceShareSchema = z.string().max(MAX_NAMESPACE_LENGTH + "=100%".length);
+/** Each name in a list is checked against every other, so the list is bounded too. */
+const MAX_NAMESPACES = 100;
 
 /** A single prefix as before, or a list of namespaces, each with an optional share. */
 export const ContextNamespacesSchema = z

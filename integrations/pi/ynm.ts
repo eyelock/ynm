@@ -26,7 +26,9 @@ function kebab(s: string): string {
 // these flags go by another name.
 const POSITIONAL: Record<string, string[]> = {
   brief: ["action", "namespace", "item"],
+  consent: ["action", "namespace", "candidate"],
   people: ["action"],
+  review: ["action", "memoryId"],
   session: ["action", "sessionId"],
 };
 const RENAMED: Record<string, Record<string, string>> = { context: { size: "memory" } };
@@ -133,8 +135,8 @@ export default function ynm(pi: PiApi): void {
   pi.registerTool({
     name: "memory_consolidate",
     label: "Memory: consolidate",
-    description: "Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.",
-    parameters: Type.Object({ "passes": Type.Optional(Type.Array(Type.Union([Type.Literal("expire"), Type.Literal("promote"), Type.Literal("dedupe"), Type.Literal("contradict"), Type.Literal("reflect"), Type.Literal("normalise"), Type.Literal("brief")]), {"description":"Passes to run","default":["expire","promote","dedupe","contradict","reflect","normalise","brief"]})), "namespace": Type.Optional(Type.String({"description":"Restrict to a namespace prefix","maxLength":512})), "dryRun": Type.Optional(Type.Boolean({"description":"Report the candidates each pass would consider, calling no model","default":false})), "judge": Type.Optional(Type.Boolean({"description":"With dryRun, judge the candidates and report what would change (calls the model)","default":false})), "maxPairs": Type.Optional(Type.Integer({"description":"Cap on judged pairs this run","maximum":9007199254740991})) }, {"additionalProperties":false}),
+    description: "Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief, share. Judged by the configured Judge; uncalibrated judges flag for review instead of acting.",
+    parameters: Type.Object({ "passes": Type.Optional(Type.Array(Type.Union([Type.Literal("expire"), Type.Literal("promote"), Type.Literal("dedupe"), Type.Literal("contradict"), Type.Literal("reflect"), Type.Literal("normalise"), Type.Literal("brief"), Type.Literal("share")]), {"description":"Passes to run","default":["expire","promote","dedupe","contradict","reflect","normalise","brief","share"]})), "namespace": Type.Optional(Type.String({"description":"Restrict to a namespace prefix","maxLength":512})), "dryRun": Type.Optional(Type.Boolean({"description":"Report the candidates each pass would consider, calling no model","default":false})), "judge": Type.Optional(Type.Boolean({"description":"With dryRun, judge the candidates and report what would change (calls the model)","default":false})), "maxPairs": Type.Optional(Type.Integer({"description":"Cap on judged pairs this run","maximum":9007199254740991})) }, {"additionalProperties":false}),
     execute: async (_toolCallId, params) => run("dream", params as Record<string, unknown>),
   });
   pi.registerTool({
@@ -143,6 +145,20 @@ export default function ynm(pi: PiApi): void {
     description: "A namespace's brief, the short list of rules and current facts that dreaming keeps. list shows each item with its id and the memories it was drawn from; remove or rewrite one, with a reason, when the user says it is wrong or no longer wanted. A later dream does not write a corrected item back unless a newer memory supports it.",
     parameters: Type.Object({ "action": Type.Union([Type.Literal("list"), Type.Literal("remove"), Type.Literal("rewrite")], {"description":"list the items with their sources, or remove or rewrite one"}), "namespace": Type.String({"description":"The namespace whose brief it is","minLength":1,"maxLength":512}), "item": Type.Optional(Type.String({"description":"Item id from list (remove and rewrite)"})), "text": Type.Optional(Type.String({"description":"The item's new text (rewrite)","minLength":1,"maxLength":500})), "reason": Type.Optional(Type.String({"description":"Why (remove and rewrite)","minLength":1,"maxLength":500})) }, {"additionalProperties":false}),
     execute: async (_toolCallId, params) => run("brief", params as Record<string, unknown>),
+  });
+  pi.registerTool({
+    name: "memory_consent",
+    label: "Memory: consent",
+    description: "Say whether an idea this namespace's memories led to may be shared. list, given the namespace you are working in, shows each waiting candidate beside that namespace's own memories; answer yes or no to one. Answer from your own memories and the user's wishes. No answer is not a yes. Empty unless the user turned dream.share.consent on.",
+    parameters: Type.Object({ "action": Type.Union([Type.Literal("list"), Type.Literal("yes"), Type.Literal("no")], {"description":"list the candidates this namespace's memories led to, or answer yes or no to one"}), "namespace": Type.String({"description":"The namespace that is asked","minLength":1,"maxLength":512}), "candidate": Type.Optional(Type.String({"description":"Candidate id from list (yes and no)"})) }, {"additionalProperties":false}),
+    execute: async (_toolCallId, params) => run("consent", params as Record<string, unknown>),
+  });
+  pi.registerTool({
+    name: "memory_review",
+    label: "Memory: review",
+    description: "What waits for a decision. list shows it; clear removes a review flag. approve writes a proposed shared memory to the shared namespace; reject, with a reason, turns it down. Approve or reject only when the user decided or asked you to.",
+    parameters: Type.Object({ "action": Type.Union([Type.Literal("list"), Type.Literal("clear"), Type.Literal("approve"), Type.Literal("reject")], {"description":"list what waits for a decision, clear a flag, or approve or reject a proposed shared memory"}), "memoryId": Type.Optional(Type.String({"description":"Memory id (clear, approve, reject)"})), "reason": Type.Optional(Type.String({"description":"Why (reject)","minLength":1,"maxLength":900})), "namespace": Type.Optional(Type.String({"description":"approve: the shared namespace to write to (default common)","minLength":1,"maxLength":512})), "mount": Type.Optional(Type.String({"description":"list: only this mount. clear: the mount that holds the memory. approve: the shared mount to write to"})) }, {"additionalProperties":false}),
+    execute: async (_toolCallId, params) => run("review", params as Record<string, unknown>),
   });
   pi.registerTool({
     name: "memory_sync",

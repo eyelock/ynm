@@ -1,13 +1,27 @@
 import { MemoryLog } from "@ynm/store";
 import { DEFAULT_REDACTION } from "./config.js";
 import { IndexManager } from "./indexing.js";
+import { sameRemoteUrl } from "./remote/auth.js";
 import { TOOL_SPECS } from "./tools.js";
 import { Ynm } from "./ynm.js";
+
+/** Runs `fn` and fails if it takes anywhere near as long as a quadratic scan of its input would. */
+function quickly<T>(fn: () => T): T {
+  const start = performance.now();
+  const out = fn();
+  expect(performance.now() - start).toBeLessThan(1000);
+  return out;
+}
 
 /** A long run of `c` that is not at the end: the worst case for an expression like `/c+$/`. */
 const run = (c: string) => `a${c.repeat(60_000)}b`;
 
 describe("long input to the service", () => {
+  it("compares remote urls in linear time", () => {
+    expect(quickly(() => sameRemoteUrl(run("/"), "x"))).toBe(false);
+    expect(sameRemoteUrl("https://h/mcp//", "https://h/mcp")).toBe(true);
+  });
+
   it("is refused by every tool that takes a namespace", () => {
     const long = "a".repeat(513);
     // Values each tool needs before its namespace is looked at.

@@ -232,3 +232,12 @@ describe("a committed file cannot choose where memory goes", () => {
     expect(load().redaction).toEqual(["LOCAL"]);
   });
 });
+
+describe("a committed file cannot turn the share pass on", () => {
+  it.each([".ynm/config.json", ".ynm/config.local.json"])("from %s", async (path) => {
+    const repo = await createRepo();
+    put(repo, path, JSON.stringify({ dream: { share: { enabled: true, minNamespaces: 2 } } }));
+    await track(repo, path);
+    expect(dreamIn(repo).share).toMatchObject({ enabled: false, minNamespaces: 3 });
+  });
+});

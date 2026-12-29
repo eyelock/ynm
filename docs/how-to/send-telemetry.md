@@ -99,8 +99,11 @@ also reads. Running that `ynr serve` is the deployment's job; ynm never starts i
 | A call to a model: the Claude CLI, an OpenAI-compatible endpoint or TypeSafe | `ynm.model` (client; `ynm.model.provider` is `claude-cli`, `openai-compatible` or `typesafe`) | `ynm.model.started` | `ynm.model.call.duration` |
 
 Each unit sends a `started` event as it begins and its span when it ends, so a crash shows as a
-start with no finish. Every span ends with `ynm.outcome` (`ok`, `error` or `refused`) and its
-status set from it; a failure adds `error.type`, the error's class name. A server also forwards
+start with no finish. Every span ends with `ynm.outcome` (`ok`, `error`, `refused` or `skipped`) and its
+status set from it; a failure adds `error.type`, the error's class name. A call to a remote mount
+that is not signed in is `skipped`: no error status, and a `ynm.warning` attribute saying to run
+`ynm login`. A stored sign-in that the store refuses (expired and not refreshable, or revoked) is not
+skipped: it is an `error` span with `error.type` `RemoteSignInRefusedError`. A failed remote call also carries its reason as the status message. A server also forwards
 its own stderr lines (the one-line request log and the `[ynm-mcp …]` messages) as log records,
 and prints them exactly as before. `ynm hook` sends nothing: it runs on every turn of an agent
 session and stays as fast as it was.
@@ -108,6 +111,29 @@ session and stays as fast as it was.
 Every record carries `service.name` `ynm`, `service.version` and a `service.instance.id` per
 process. `OTEL_RESOURCE_ATTRIBUTES` adds to them or overrides them, for example
 `OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=staging`.
+
+ynm also merges `YNR_RESOURCE_ATTRIBUTES`, the session's attributes, such as `ynh.session.id`, in
+the same format, for a vendor CLI that does not pass `OTEL_RESOURCE_ATTRIBUTES` to the processes
+it starts.
+For a key both carry, `OTEL_RESOURCE_ATTRIBUTES` wins. A `service.*` key in
+`YNR_RESOURCE_ATTRIBUTES` is ignored, as is a pair that cannot be parsed. Unset, nothing changes.
+
+ynm reads it once, as it starts. A shared server, such as `ynm serve --http` serving many
+sessions, therefore holds at most one session's values, the ones it was started with: its records
+are not placed in the sessions that call it.
+
+To an OTLP endpoint, ynm sends every metric in this table and the failure counters below. To a
+ynr spool it writes fewer, because a write stays on disk until something removes it:
+
+- A command (`ynm recall`) writes no metrics, except a failure counter
+  (`ynm.telemetry.export.failures`, `ynm.telemetry.spool.dropped` or
+  `ynm.telemetry.spool.errors`) that is not zero. Its span already has its duration.
+- A server (`ynm serve` over stdio or HTTP, and the Lambda function) writes its metrics only when
+  a value changed since its last write, and leaves out failure counters at zero.
+- A server also writes its full set, failure counters at zero included, every 12 hours.
+
+So where `ynr serve` runs, its long-term daily totals do not include the duration of ynm
+commands. The `ynm.command` spans hold it for as long as records are kept.
 
 `ynm telemetry registry --format json` prints every attribute, event, span and metric with its
 meaning, in the same shape as the other YN tools: the tool and its version, the
@@ -206,6 +232,7 @@ And ynr's:
 | Variable | Effect |
 |---|---|
 | `YNR_SPOOL` | The folder to write OTLP JSON lines in, when no OTLP endpoint is set. Created if missing |
+| `YNR_RESOURCE_ATTRIBUTES` | The session's resource attributes, merged under `OTEL_RESOURCE_ATTRIBUTES`. Does not turn telemetry on |
 | `XDG_STATE_HOME` | Where ynr's laptop spool lives: ynm writes to `$XDG_STATE_HOME/ynr/spool/local` when it exists and nothing else is set. Default `~/.local/state` |
 
 These and `YNM_TELEMETRY_NAMESPACES` are also in the

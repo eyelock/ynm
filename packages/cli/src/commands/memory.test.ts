@@ -110,6 +110,8 @@ describe("ynm memory commands, human output", () => {
     const missing = ynm(dir, "review", "clear");
     expect(missing.status).toBe(2);
     expect(missing.stderr).toMatch(/memoryId required/);
+    expect(ynm(dir, "review", "reject", id).status).toBe(2);
+    expect(ynm(dir, "review", "approve", id).stderr).toContain("not a proposed shared memory");
     const cleared = ynm(dir, "review", "clear", id);
     expect(cleared.status, cleared.stderr).toBe(0);
     expect(cleared.stdout.trim()).toBe(`cleared review flag on ${id}`);

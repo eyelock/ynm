@@ -1,7 +1,7 @@
 import type { MemoryRecord } from "@ynm/model";
 import { ulid } from "@ynm/model";
 import { fold, foldWithSnapshot, parseJsonl, serializeJsonl, snapshotData } from "@ynm/store";
-import fc from "fast-check";
+import * as fc from "fast-check";
 
 /** Builds a random but valid op sequence over a small set of memories (ADR-002 semantics). */
 const opSequence = fc
@@ -64,15 +64,19 @@ function summary(records: MemoryRecord[]) {
 describe("fold properties (ADR-002)", () => {
   it("is independent of record order", () => {
     fc.assert(
-      fc.property(opSequence, fc.infiniteStream(fc.nat()), (records, shuffle) => {
-        const shuffled = [...records];
-        const it = shuffle[Symbol.iterator]();
-        for (let i = shuffled.length - 1; i > 0; i--) {
-          const j = (it.next().value as number) % (i + 1);
-          [shuffled[i], shuffled[j]] = [shuffled[j] as MemoryRecord, shuffled[i] as MemoryRecord];
+      fc.property(
+        opSequence,
+        fc.iterator(fc.nat(), { minLength: Number.POSITIVE_INFINITY }),
+        (records, shuffle) => {
+          const shuffled = [...records];
+          const it = shuffle[Symbol.iterator]();
+          for (let i = shuffled.length - 1; i > 0; i--) {
+            const j = (it.next().value as number) % (i + 1);
+            [shuffled[i], shuffled[j]] = [shuffled[j] as MemoryRecord, shuffled[i] as MemoryRecord];
+          }
+          expect(summary(shuffled)).toEqual(summary(records));
         }
-        expect(summary(shuffled)).toEqual(summary(records));
-      })
+      )
     );
   });
 

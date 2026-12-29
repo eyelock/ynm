@@ -1,4 +1,4 @@
-import type { MemoryRecord } from "@ynm/model";
+import { isShareCandidate, type MemoryRecord } from "@ynm/model";
 import type { Memory } from "@ynm/store";
 
 export interface WikiPage {
@@ -51,6 +51,8 @@ function memoryLine(m: Memory): string {
 export function generateWiki(input: WikiInput): WikiPage[] {
   const at = input.generatedAt ?? new Date().toISOString();
   const memories = [...input.memories]
+    // A share candidate is a proposal under review, not memory.
+    .filter((m) => !isShareCandidate(m))
     .filter((m) => !m.tombstoned)
     .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
   const pages: WikiPage[] = [];

@@ -46,19 +46,16 @@ class ${klass} < Formula
 
 const test = `  test do
     assert_match "@ynm/cli/#{version}", shell_output("#{bin}/ynm --version")
-    system "#{bin}/ynm", "serve", "--help"
+    system bin/"ynm", "serve", "--help"
   end
 end
 `;
 
 if (which === "ynm") {
   process.stdout.write(`${header("Ynm")}
-  version "${version}"
   license "MIT"
 
   depends_on "git"
-
-  conflicts_with "ynm-slim", because: "both install a \`ynm\` executable"
 
   on_macos do
 ${platform("darwin", "amd64", "Hardware::CPU.intel?")}
@@ -70,13 +67,14 @@ ${platform("linux", "amd64", "Hardware::CPU.intel? && Hardware::CPU.is_64_bit?")
 ${platform("linux", "arm64", "Hardware::CPU.arm? && Hardware::CPU.is_64_bit?")}
   end
 
+  conflicts_with "ynm-slim", because: "both install a \`ynm\` executable"
+
 ${test}`);
 } else {
   const a = asset("slim", "any", "any");
   process.stdout.write(`${header("YnmSlim")}
   url "${download(a.file)}"
   sha256 "${a.sha256}"
-  version "${version}"
   license "MIT"
 
   depends_on "git"
@@ -89,7 +87,7 @@ ${test}`);
     bin.install "bin/ynm"
     # Run on Homebrew's node, whatever node is first on PATH.
     inreplace bin/"ynm", 'node="\${YNM_NODE:-node}"',
-              "node=\\"\\\${YNM_NODE:-#{Formula["node"].opt_bin}/node}\\""
+              "node=\\"\${YNM_NODE:-#{formula_opt_bin("node")}/node}\\""
   end
 
 ${test}`);

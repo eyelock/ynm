@@ -18,7 +18,7 @@ import { compilePatterns, logBody, redactText } from "./redact.js";
 import type { Runtime } from "./sdk.js";
 
 /** How a unit of work ended; span status is set from it. */
-export type Outcome = "ok" | "error" | "refused";
+export type Outcome = "ok" | "error" | "refused" | "skipped";
 export type AttributeValue = string | number | boolean | readonly string[];
 /** Attributes as callers pass them; undefined values are dropped. */
 export type Attributes = Record<string, AttributeValue | undefined>;
@@ -30,8 +30,12 @@ export type LogLevel = "info" | "warn" | "error";
 export interface SpanHandle {
   /** Adds attributes to the span, such as counts known only at the end. */
   set(attributes: Attributes): void;
-  /** Sets the outcome (`ok` unless the function throws, which makes it `error`). */
-  outcome(outcome: Outcome, errorType?: string): void;
+  /**
+   * Sets the outcome (`ok` unless the function throws, which makes it `error`). `reason` is the
+   * span status message of an `error`; only a caller that knows its text is safe to export gives
+   * one, since a thrown error's message is never exported on its own.
+   */
+  outcome(outcome: Outcome, errorType?: string, reason?: string): void;
 }
 
 /** A span ended by its caller, for work that is not one async function (a streamed scan). */
@@ -151,6 +155,11 @@ export interface StartOptions {
    */
   recheck?: boolean;
   /**
+   * A long-lived server. To a spool it writes metrics when they change, and all of them every 12
+   * hours; without this, a command, which writes only failure counters that are not zero (ADR-018).
+   */
+  server?: boolean;
+  /**
    * The longest one export may take, retries included. A short-lived process sets it to its exit
    * bound, so a collector that is down cannot hold the process open after its work is done.
    */
@@ -219,6 +228,7 @@ export function startTelemetry(opts: StartOptions): Promise<boolean> {
         target,
         exporters: opts.exporters,
         exportTimeoutMs: opts.exportTimeoutMs,
+        server: opts.server,
         clean,
       })
     )

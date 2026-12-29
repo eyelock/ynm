@@ -136,7 +136,7 @@ instead of only recording events.
 like any other memory; it ranks well because it is recent and summarises several sources.
 
 **What ynm does.** Two passes produce it. The `brief` pass keeps one
-[brief](dreaming.md#the-brief) for each namespace, a ranked list of rules and current facts whose
+[brief](dreaming.md#the-brief) of each namespace (more than one for a shared namespace), a ranked list of rules and current facts whose
 items name their sources instead of linking to them. The `reflect` pass writes reflections: for each subject with at least
 three episodes it asks the Writer for a summary that reports only facts, dates and outcomes the
 episodes contain, then asks the Judge a battery of questions (unsupported claim? lost fact?

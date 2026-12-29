@@ -1,4 +1,4 @@
-import { toolSpec } from "@ynm/service";
+import { dreamStatus, toolSpec } from "@ynm/service";
 import { YnmCommand } from "../lib/base.js";
 
 export default class Status extends YnmCommand {
@@ -15,6 +15,10 @@ export default class Status extends YnmCommand {
     const { ynm, loaded, worktree } = await this.open(flags);
     const status = await ynm.status();
     const index = await ynm.indexStatus();
+    const dreams = await dreamStatus(ynm, loaded.config.dream.brief.trigger, {
+      home: loaded.home,
+      repo: worktree.mainRepoPath,
+    });
     const value = {
       name: "ynm",
       version: this.config.version,
@@ -22,6 +26,7 @@ export default class Status extends YnmCommand {
       repo: worktree.isGitRepo ? worktree.mainRepoPath : null,
       ...status,
       index,
+      ...(dreams.length ? { dreams } : {}),
     };
     this.emit(flags.json, value, () =>
       [
@@ -37,6 +42,15 @@ export default class Status extends YnmCommand {
           return `  ${m.id.padEnd(10)} ${m.level.padEnd(12)} ${m.provider.padEnd(10)} ${cols.filter(Boolean).join("  ")}`;
         }),
         ...(status.mounts.length ? [] : ["  no mounts"]),
+        ...dreams.map((d) =>
+          [
+            `dream ${d.namespace}: ${d.lastDreamed ? `last ${d.lastDreamed}` : "never"}`,
+            d.running ? "running now" : "",
+            d.failed ? `failed ${d.failed.at}: ${d.failed.error}` : "",
+          ]
+            .filter(Boolean)
+            .join(", ")
+        ),
       ].join("\n")
     );
   }

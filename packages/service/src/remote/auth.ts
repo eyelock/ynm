@@ -29,6 +29,7 @@ import {
   type StoredOAuthClientInformation,
   type StoredOAuthTokens,
 } from "@modelcontextprotocol/client";
+import { trimTrailing } from "@ynm/model";
 
 /** Where a remote mount's credentials live: <ynmHome>/auth/<mountId>.json, mode 0600, dir 0700. */
 export function remoteAuthPath(home: string, mountId: string): string {
@@ -50,7 +51,7 @@ interface StoredRemoteAuth {
 /** Whether two mount urls name the same server: a trailing slash does not make a different one. */
 export function sameRemoteUrl(a: string | undefined, b: string | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
-  return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+  return trimTrailing(a, "/") === trimTrailing(b, "/");
 }
 
 function readStored(home: string, mountId: string, url: string): StoredRemoteAuth {

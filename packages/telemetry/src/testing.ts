@@ -38,6 +38,7 @@ export interface ExportedLog {
   attributes: Record<string, unknown>;
   traceId?: string;
   spanId?: string;
+  resource: Record<string, unknown>;
 }
 
 export interface Exported {
@@ -87,6 +88,7 @@ export async function startMemoryTelemetry(
         attributes: { ...x.attributes },
         traceId: x.spanContext?.traceId,
         spanId: x.spanContext?.spanId,
+        resource: { ...x.resource.attributes },
       }));
       const m = metrics.getMetrics();
       return { spans: s, logs: l, metrics: m, text: JSON.stringify({ s, l, m }) };

@@ -376,6 +376,7 @@ export function createLambdaHandler(opts: LambdaHandlerOptions = {}): LambdaHand
     env: cfg.env,
     redaction: DEFAULT_REDACTION,
     bridgeConsole: !opts.quiet,
+    server: true,
   });
   let opened = false;
   const open = opts.getYnm ?? serviceCache(serverOpts);
