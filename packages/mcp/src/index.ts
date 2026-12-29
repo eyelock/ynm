@@ -165,7 +165,9 @@ export async function main(argv: readonly string[]): Promise<void> {
     (y) => [...new Set(y.mounts.map((m) => m.level))],
     () => undefined
   );
-  const factory = () => createYnmServer({ ...opts, levels, version: RELEASE_VERSION }, getYnm);
+  const stdio = args.mode === "stdio";
+  const factory = () =>
+    createYnmServer({ ...opts, levels, stdio, version: RELEASE_VERSION }, getYnm);
   if (args.mode === "http") {
     const host = args.host ?? "localhost";
     const { auth, local } = resolveHttpAuth(

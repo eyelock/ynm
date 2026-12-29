@@ -17,14 +17,18 @@ import {
   serviceCache,
 } from "./index.js";
 
-async function connected(cwd: string, home = mkdtempSync(join(tmpdir(), "ynm-mcp-home-"))) {
+async function connected(
+  cwd: string,
+  home = mkdtempSync(join(tmpdir(), "ynm-mcp-home-")),
+  stdio = false
+) {
   const env = {
     ...process.env,
     YNM_HOME: join(home, ".ynm"),
     YNM_USER: "proto",
     YNM_NO_CLAUDE_CLI: "1",
   };
-  const opts = { cwd, env };
+  const opts = { cwd, env, stdio };
   const server = createYnmServer(opts, serviceCache(opts));
   const [clientT, serverT] = InMemoryTransport.createLinkedPair();
   await server.connect(serverT);
@@ -82,6 +86,13 @@ describe("loopback serve uses the local token (ADR-017)", () => {
 });
 
 describe("ynm MCP server over JSON-RPC (ADR-008)", () => {
+  it("does not offer memory_people over stdio, where nobody is signed in", async () => {
+    const { client, close } = await connected(await createRepo(1), undefined, true);
+    const names = (await client.listTools()).tools.map((t) => t.name).sort();
+    expect(names).toEqual(MCP_TOOLS.filter((n) => n !== "memory_people").sort());
+    await close();
+  });
+
   it("lists the fourteen tools, three resources and three prompts", async () => {
     const { client, close } = await connected(await createRepo(1));
     const tools = await client.listTools();

@@ -56,9 +56,10 @@ describe("tier1 generated docs", () => {
       "sixteen",
     ];
     const n = TOOL_SPECS.length;
+    // The README speaks of a local client, which over stdio is not offered `memory_people`.
     const readme = readFileSync(join(repoRoot, "README.md"), "utf8");
     expect(readme, "README.md names the wrong number of tools").toContain(
-      `\`memory_remember\` and ${words[n - 2]} more tools`
+      `\`memory_remember\` and ${words[n - 3]} more tools`
     );
     const mcp = readFileSync(join(repoRoot, "docs", "reference", "mcp.md"), "utf8");
     expect(mcp, "docs/reference/mcp.md names the wrong number of tools").toContain(

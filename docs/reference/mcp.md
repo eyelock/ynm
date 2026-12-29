@@ -6,6 +6,9 @@ What `ynm serve` exposes to an MCP client: fourteen tools, four resources and th
 generated from the server definition. Every tool has a CLI command with the same input; see
 the [CLI reference](cli.md).
 
+A local client over stdio (`ynm serve` with no `--http`) is offered every tool but
+`memory_people`: it acts on the signed-in caller, and nobody is signed in over stdio.
+
 ## Server instructions
 
 Sent to the client in the `initialize` result, and built from the levels the server

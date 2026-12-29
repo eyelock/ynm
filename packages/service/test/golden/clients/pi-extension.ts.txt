@@ -177,8 +177,8 @@ export default function ynm(pi: PiApi): void {
   pi.registerTool({
     name: "memory_people",
     label: "Memory: people",
-    description: "Who you are on this store, and how you appear to others: whoami shows your person id and login; nickname sets the name shown on what you write (a nickname, visible to everyone who can read the store); clear removes it. Needs a signed-in caller.",
-    parameters: Type.Object({ "action": Type.Union([Type.Literal("whoami"), Type.Literal("nickname"), Type.Literal("clear")], {"description":"whoami: your person id and login; nickname: set yours; clear: remove yours"}), "nickname": Type.Optional(Type.String({"description":"For nickname: how you appear to everyone who can read the store; not a real name","minLength":1,"maxLength":64})) }, {"additionalProperties":false}),
+    description: "Who you are on this machine: whoami shows the actor your memories are recorded as. A nickname is set by a signed-in person on a hosted store, not from here.",
+    parameters: Type.Object({ "action": Type.Literal("whoami", {"description":"whoami: who you are"}) }, {"additionalProperties":false}),
     execute: async (_toolCallId, params) => run("people", params as Record<string, unknown>),
   });
 }

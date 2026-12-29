@@ -42,6 +42,11 @@ export interface YnmServerOptions {
    * inferred from `noPersonal`: personal and distributed, or distributed alone.
    */
   levels?: readonly Level[];
+  /**
+   * The client is a local one, over stdio: nobody is signed in there, so `memory_people`, which
+   * acts on the signed-in caller, is not offered.
+   */
+  stdio?: boolean;
 }
 
 function levelLine(levels: readonly Level[]): string {
@@ -130,6 +135,7 @@ export function createYnmServer(
   );
 
   for (const spec of TOOL_SPECS as readonly ToolSpec[]) {
+    if (opts.stdio && spec.name === "memory_people") continue;
     server.registerTool(
       spec.name,
       {

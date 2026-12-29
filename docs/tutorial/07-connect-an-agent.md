@@ -589,7 +589,7 @@ JS
 node /tmp/ynm-tutorial/work/mcp-call.mjs
 ```
 
-Expected: first the fourteen tool names, one per line:
+Expected: first the thirteen tool names, one per line:
 
 ```text
 memory_remember
@@ -605,8 +605,10 @@ memory_consent
 memory_review
 memory_sync
 memory_status
-memory_people
 ```
+
+A hosted server has a fourteenth, `memory_people`: it acts on the signed-in caller, and nobody
+is signed in over stdio.
 
 Then the recall result: a JSON object with a `data` array holding one hit, the Tuesday memory,
 with the same fields as `ynm recall --json` (`memoryId`, `mount` set to `personal`, `score`,
