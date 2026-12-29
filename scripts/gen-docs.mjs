@@ -473,9 +473,9 @@ function slugger() {
       .trim()
       .replace(/`/g, "")
       .toLowerCase()
-      // One pass, like docsify, so anchors match the published site. A nested tag such as
-      // `<a<b>c>` leaves `<ac>` behind, but the next step drops every `<` and `>`, and the slug
-      // is only ever used as a link anchor, never as HTML.
+      // One pass, like docsify, so anchors match the published site. A pass can leave a `<` or `>`
+      // behind, but the next step drops both, and the slug is only ever used as a link anchor,
+      // never as HTML.
       .replace(/<[^>]+>/g, "")
       .replace(/[ -⁯⸀-⹿\\'!"#$%&()*+,./:;<=>?@[\]^`{|}~]/g, "")
       .replace(/\s/g, "-")
