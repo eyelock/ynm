@@ -205,6 +205,9 @@ person id)
 and `session/<id>` (required for working memory). Session ids are lowercased and every run of
 characters outside `[a-z0-9._-]` becomes `-`.
 
+A namespace filter takes the namespace and everything below it, and is case-sensitive: stored
+namespaces are lowercase, so a capitalised filter matches nothing.
+
 ## Export format
 
 `ynm export` writes records in this format, one per line, including history and tombstones.

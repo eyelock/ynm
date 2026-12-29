@@ -192,9 +192,9 @@ export class SqliteIndex implements MemoryIndex {
     }
     const nsPrefix = q.namespace && normaliseNamespacePrefix(q.namespace);
     if (nsPrefix) {
-      // SQLite's LIKE has no escape character until the query names one.
-      clauses.push("(m.namespace = ? OR m.namespace LIKE ? ESCAPE '\\')");
-      params.push(nsPrefix, `${nsPrefix.replace(/[\\%_]/g, "\\$&")}/%`);
+      // Children by range, not LIKE: LIKE ignores ASCII case. "0" is the character after "/".
+      clauses.push("(m.namespace = ? OR (m.namespace >= ? AND m.namespace < ?))");
+      params.push(nsPrefix, `${nsPrefix}/`, `${nsPrefix}0`);
     }
     if (q.subject) {
       clauses.push("m.subject = ?");
