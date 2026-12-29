@@ -1,5 +1,5 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 
 export type Transport =
   | { kind: "stdio"; command: string; args: string[] }
@@ -80,7 +80,7 @@ export function onPath(bin: string, env: NodeJS.ProcessEnv = process.env): boole
 export interface ClientSignals {
   /** The client's executable. */
   bin: string;
-  /** User-level footprint, relative to home. */
+  /** User-level footprint, relative to home, or absolute when the client's home was moved. */
   user: string[];
   /** Project-level footprint, relative to the project. */
   project: string[];
@@ -92,11 +92,11 @@ export interface ClientSignals {
  */
 export function detectBySignals(s: ClientSignals, t: DetectTarget): Detection {
   const path = onPath(s.bin, t.env);
-  const user = s.user.find((p) => existsSync(join(t.home, p)));
+  const user = s.user.find((p) => existsSync(isAbsolute(p) ? p : join(t.home, p)));
   const project = s.project.find((p) => existsSync(join(t.cwd, p)));
   const fired = [
     ...(path ? [`${s.bin} on PATH`] : []),
-    ...(user ? [`~/${user}`] : []),
+    ...(user ? [isAbsolute(user) ? user : `~/${user}`] : []),
     ...(project ? [project] : []),
   ];
   return {
@@ -135,7 +135,7 @@ export interface ClientAdapter {
   readonly name: string;
   detect(target: DetectTarget): Promise<Detection>;
   plan(target: InstallTarget): Promise<Change[]>;
-  status(target: Pick<InstallTarget, "cwd" | "home">): Promise<ClientStatus>;
+  status(target: DetectTarget): Promise<ClientStatus>;
 }
 
 export function stdioServerEntry(t: Transport): Record<string, unknown> {
