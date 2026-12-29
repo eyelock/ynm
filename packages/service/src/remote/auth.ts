@@ -47,6 +47,12 @@ interface StoredRemoteAuth {
   discovery?: OAuthDiscoveryState;
 }
 
+/** Whether two mount urls name the same server: a trailing slash does not make a different one. */
+export function sameRemoteUrl(a: string | undefined, b: string | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+}
+
 function readStored(home: string, mountId: string, url: string): StoredRemoteAuth {
   const file = remoteAuthPath(home, mountId);
   if (!existsSync(file)) return { url };
@@ -58,7 +64,7 @@ function readStored(home: string, mountId: string, url: string): StoredRemoteAut
   }
   const stored = parsed as Partial<StoredRemoteAuth> | null;
   // A mount re-pointed at another server must sign in again: its credentials belong to the old one.
-  if (!stored || stored.url !== url) return { url };
+  if (!stored || !sameRemoteUrl(stored.url, url)) return { url };
   return stored as StoredRemoteAuth;
 }
 
@@ -315,7 +321,7 @@ export function hasRemoteCredentials(home: string, mountId: string, url?: string
   if (!existsSync(file)) return false;
   try {
     const stored = JSON.parse(readFileSync(file, "utf8")) as Partial<StoredRemoteAuth>;
-    if (url !== undefined && stored.url !== url) return false;
+    if (url !== undefined && !sameRemoteUrl(stored.url, url)) return false;
     return Boolean(stored.tokens);
   } catch {
     return false;
