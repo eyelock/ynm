@@ -6,7 +6,7 @@
 
 - [#309](https://github.com/eyelock/ynm/pull/309) [`d3f2200`](https://github.com/eyelock/ynm/commit/d3f2200d0e1e617badebc71dd393cc19cdf70011) Thanks [@eyelock](https://github.com/eyelock)! - A trailing slash on a mount url no longer makes the stored sign-in read as missing ([#307](https://github.com/eyelock/ynm/issues/307)).
 
-- [#308](https://github.com/eyelock/ynm/pull/308) [`1a7d785`](https://github.com/eyelock/ynm/commit/1a7d78578093cbcb5d5a66446aabdd8837cd580b) Thanks [@eyelock](https://github.com/eyelock)! - `ynm client status`, `ynm doctor` and `ynm validate` look for ynh in `YNH_HOME` when it is set, instead of reporting ynh as not installed.
+- [#308](https://github.com/eyelock/ynm/pull/308) [`1a7d785`](https://github.com/eyelock/ynm/commit/1a7d78578093cbcb5d5a66446aabdd8837cd580b) Thanks [@eyelock](https://github.com/eyelock)! - `ynm client status` and `ynm doctor` look for ynh in `YNH_HOME` when it is set, instead of reporting ynh as not installed.
 
 ## 0.6.5
 
