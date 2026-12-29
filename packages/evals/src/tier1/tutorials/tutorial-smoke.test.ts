@@ -33,7 +33,7 @@ describe("tutorial smoke (every command block exits zero)", () => {
         cwd: tmpdir(),
         encoding: "utf8",
         timeout: 600_000,
-        env: sandboxEnv(root),
+        env: sandboxEnv(root, blocks),
       });
       const lastStep = (r.stdout.match(/### step \d+[^\n]*/g) ?? []).pop();
       expect(r.status, `${file} failed at ${lastStep ?? "start"}\n${r.stderr.slice(-2000)}`).toBe(
