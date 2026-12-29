@@ -106,8 +106,9 @@ bench-public:
 # Freeze a release's evals (docs/how-to/cut-a-release.md, step 3), then run the M6 gate. V defaults
 # to the version `make version` set. Tier 2 needs the `claude` CLI as the writer and a
 # TYPESAFE_API_KEY for the judge, from the environment or ~/.ynm/env (read at run time, never
-# written), and spends tokens: this target sets YNM_EVAL_CALIBRATED=1 and YNM_EVAL_CLAUDE_CLI=1,
-# without which those suites skip and the gate then misses their keys. Of the tier 2 suites only
+# written; an empty value fails the check), and spends tokens: this target sets
+# YNM_EVAL_CALIBRATED=1 and YNM_EVAL_CLAUDE_CLI=1, without which those suites skip and the gate
+# then misses their keys. Of the tier 2 suites only
 # reflect-verify (faithfulness) calls the writer; the other three never do (dedupe seeds with one
 # but runs its dream passes with a writer that throws). The tier 3 public benchmarks also set
 # YNM_BENCH_ANSWER=1, so the reports carry an answering block from the writer and the calibrated
@@ -116,7 +117,7 @@ bench-public:
 V ?= $(shell node -p "require('./packages/cli/package.json').version")
 FREEZE_ENV = YNM_BASELINE_VERSION=$(V) YNM_WRITE_BASELINE=1
 freeze: build
-	@[ -n "$$TYPESAFE_API_KEY" ] || grep -qsE '^[[:space:]]*(export[[:space:]]+)?TYPESAFE_API_KEY=' "$${YNM_HOME:-$$HOME/.ynm}/env" || { echo "freeze: TYPESAFE_API_KEY is not set (environment or ~/.ynm/env); tier 2 would skip"; exit 1; }
+	@node packages/evals/scripts/check-judge-key.mjs
 	@command -v claude >/dev/null 2>&1 || { echo "freeze: the claude CLI is not on your PATH; reflect-verify needs it as the writer"; exit 1; }
 	$(FREEZE_ENV) YNM_BENCH_LARGE=1 pnpm bench
 	$(FREEZE_ENV) pnpm --filter @ynm/evals exec vitest run src/tier1/retrieval src/tier1/semantics
