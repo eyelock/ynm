@@ -125,6 +125,18 @@ export function runIndexConformance(name: string, create: () => Promise<MemoryIn
       }
     });
 
+    it("matches a namespace prefix case-sensitively, the namespace and its children alike", async () => {
+      const ix = await create();
+      const own = doc({ namespace: "org/x" });
+      const child = doc({ namespace: "org/x/sub" });
+      await ix.upsert([own, child]);
+      const ids = async (namespace: string) =>
+        (await ix.search({ namespace, limit: 10 })).map((h) => h.memoryId).sort();
+      expect(await ids("org/x")).toEqual([own.memoryId, child.memoryId].sort());
+      for (const ns of ["ORG/X", "Org/x", "org/X"]) expect(await ids(ns), ns).toEqual([]);
+      await ix.close();
+    });
+
     it("leaves out memories that ended at or before validAt, whatever the offset", async () => {
       const ix = await create();
       const ends = (validTo: string | null | undefined) =>
