@@ -15,7 +15,8 @@ Releases follow Gitflow (CONTRIBUTING.md, "Branches and pull requests"): changes
      writer);
    - `TYPESAFE_API_KEY` in the environment or in `~/.ynm/env` (the eval code reads that file at
      run time, never overriding the environment): the calibrated judge needs it, together with
-     `YNM_EVAL_CALIBRATED=1`;
+     `YNM_EVAL_CALIBRATED=1`. A variable that is set but empty is not replaced by the file's value,
+     so `make freeze` stops before running any suite;
    - tokens to spend: the tier 2 suites call paid models, capped by `YNM_EVAL_TOKEN_BUDGET`.
 
    `make freeze` builds the packages first (a fresh worktree needs `pnpm install` and then the
