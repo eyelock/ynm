@@ -88,9 +88,10 @@ and the Lambda function decide once, as they start.
 ### What stays on disk
 
 With no `ynr serve` running, nothing ships the spool, so ynm keeps its own files there within a
-limit: **256 MiB and 50,000 files** in the folder, plus up to an hour's writing. At most once an
-hour, a command or server that is writing removes the oldest of them, and counts each removal in
-`.ynm.trim` beside them; `ynr doctor` shows the count. It removes no other tool's files. A file
+limit: **256 MiB and 50,000 files** in the folder, plus up to an hour's writing. About once an
+hour, or a few times in a row while catching up, a command or server that is writing removes the
+oldest of them, and counts each removal in `.ynm.trim` beside them; `ynr doctor` shows the count.
+It removes no other tool's files. A file
 still open, or left by a killed process, counts towards the limit but is removed only once it has
 not been written to for 7 days, so the limit can be passed for a while.
 
@@ -273,10 +274,12 @@ retried past their timeout or reported as errors.
 
 Writing to a spool is the same. Batches are written about once a second, and each command, stdio
 session and function invocation flushes its file to disk as it ends, giving up after 2 seconds on
-a slow disk. Each process's files are capped (8 MiB a file, 64 MiB in all); past the cap, and when
-the folder cannot be written at all, records are dropped and counted in
-`ynm.telemetry.spool.dropped` and `ynm.telemetry.spool.errors`, and ynm carries on with its
-output and exit code unchanged.
+a slow disk. Each process's files are capped (8 MiB a file, 64 MiB in all). At that cap, in a
+folder held to [the limit below](#what-stays-on-disk), the process removes its own oldest closed
+file and counts it in `.ynm.trim`. Where it cannot (in any other folder, for one), and when the folder
+cannot be written at all, records are dropped and counted in `ynm.telemetry.spool.dropped`;
+failed writes are also counted in `ynm.telemetry.spool.errors`. ynm carries on with its output and
+exit code unchanged.
 
 ## Turn it off
 

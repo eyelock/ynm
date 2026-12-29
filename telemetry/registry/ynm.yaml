@@ -678,7 +678,7 @@ groups:
     stability: development
     brief: >
       Spans, log records and metric points the ynr spool writer did not write: its files reached
-      their cap, one export was over the line limit, or the writer had closed. Reported only when
+      their cap with none it could remove, one export was over the line limit, or the writer had closed. Reported only when
       writing to the spool.
     attributes: []
     annotations:

@@ -1,7 +1,7 @@
 /**
  * What of its metrics ynm writes to a ynr spool (ADR-018). With no `ynr serve` cleaning the spool,
- * every write stays on disk, so ynm writes less there than it sends to an OTLP endpoint. Only
- * loaded by `sdk.ts`.
+ * a write stays on disk until the folder limit removes it, so ynm writes less there than it sends
+ * to an OTLP endpoint. Only loaded by `sdk.ts`.
  */
 import { ExportResultCode } from "@opentelemetry/core";
 import type { MetricData, PushMetricExporter, ResourceMetrics } from "@opentelemetry/sdk-metrics";

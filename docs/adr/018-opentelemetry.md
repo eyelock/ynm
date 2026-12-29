@@ -195,8 +195,9 @@ dream pass, outcome), and a counter of failed exports. A span's attributes reach
 through that list, so a mount, namespace, memory id or trace id cannot. Each metric's declared
 cardinality limit is set on the SDK as a view.
 
-**A spool gets fewer of them** (ynm #259). With no `ynr serve` cleaning the spool, every write
-stays on disk, and ynm writes one file for each short process. On one developer machine 62% of
+**A spool gets fewer of them** (ynm #259). With no `ynr serve` cleaning the spool, a write stays
+on disk until the folder limit removes it, and ynm writes one file for each short process. On one
+developer machine 62% of
 its bytes there over 7 days were metrics, mostly failure counters at zero. So, to a spool only (an OTLP endpoint is sent everything), the metric exporter is
 wrapped:
 
@@ -296,8 +297,10 @@ that disagrees with the installed release.
 - Every exporter is wrapped: a failed or throwing export is counted in
   `ynm.telemetry.export.failures` and swallowed. The SDK's diagnostics stay silent.
 - The spool writer never reports a failure to the SDK. Each line is one synchronous append, so a
-  batch written survives the process dying; its files are capped (8 MiB a file, 64 MiB a writer);
-  what it drops and the filesystem operations that fail or time out are counted in
+  batch written survives the process dying; its files are capped (8 MiB a file, 64 MiB a writer).
+  At the writer's cap, in a `local` or `factory` folder not inside `runs` or `services`, it removes
+  its own oldest closed file and counts it in `.ynm.trim`; where it cannot, it drops the records.
+  What it drops and the filesystem operations that fail or time out are counted in
   `ynm.telemetry.spool.dropped` and `ynm.telemetry.spool.errors`, two registry metrics beside
   the export failures, observed from the writer's `stats()`.
 - **Flushing to disk.** `flushTelemetry` forces the providers to export and then calls the
@@ -354,7 +357,8 @@ that disagrees with the installed release.
   workflow's own `GITHUB_TOKEN` (with `packages: read`) into the runner's, and the Docker build
   does the same inside a BuildKit secret mount. Users never need it: every release artefact
   inlines the exporter.
-- On a laptop where `ynr serve` has made its spool, every ynm command and server writes telemetry
+- On a laptop whose spool exists (made by `ynr init`, `ynr serve` or `mkdir`), every ynm command and
+  server writes telemetry
   with nothing set; `OTEL_SDK_DISABLED=true` stops it.
 
 ## Open questions
