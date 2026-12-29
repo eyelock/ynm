@@ -175,6 +175,10 @@ describe("pi adapter (ADR-013)", () => {
     >();
     mod.default({ registerTool: (t: Tool) => tools.set(t.name, t) });
     expect([...tools.keys()]).toEqual(TOOL_SPECS.map((t) => t.name));
+    // Nobody is signed in on this machine, so no nickname or clear (ynm #288).
+    const people = JSON.stringify(tools.get("memory_people")?.parameters);
+    expect(people).toContain('"whoami"');
+    expect(people).not.toMatch(/nickname|clear/);
     expect((tools.get("memory_remember")?.parameters as { kind: string } | undefined)?.kind).toBe(
       "Object"
     );
