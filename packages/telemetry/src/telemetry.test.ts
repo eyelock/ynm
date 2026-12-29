@@ -1,5 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  truncateSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -384,6 +395,47 @@ describe("the ynr spool", () => {
     ]);
     expect(spooled.events).toContain("ynm.command.started");
     expect(spooled.metrics).toEqual([]);
+  });
+
+  it("keeps ynm's files in the laptop spool within 256 MiB with no ynr serve", async () => {
+    const state = scratch();
+    const dir = join(state, "ynr", "spool", "local");
+    mkdirSync(dir, { recursive: true });
+    const MiB = 1024 * 1024;
+    // Sparse files an earlier process left, oldest first: 320 MiB of ynm's and one of ynh's.
+    const leave = (name: string, minutesAgo: number) => {
+      const path = join(dir, name);
+      writeFileSync(path, "");
+      truncateSync(path, 8 * MiB);
+      const at = new Date(Date.now() - minutesAgo * 60_000);
+      utimesSync(path, at, at);
+    };
+    const id = "6f1c2a9e-3b7d-4c51-9a40-1d2e3f4a5b6c";
+    const ynm = Array.from(
+      { length: 40 },
+      (_, i) => `ynm-${id}-${String(i + 1).padStart(6, "0")}.jsonl`
+    );
+    ynm.forEach((name, i) => {
+      leave(name, 100 - i);
+    });
+    leave(`ynh-${id}-000001.jsonl`, 200);
+
+    expect(await startTelemetry({ version: "1", env: { XDG_STATE_HOME: state } })).toBe(true);
+    await withSpan("ynm remember", {}, async () => {});
+    await shutdownTelemetry();
+
+    const left = readdirSync(dir).filter((f) => f.startsWith("ynm-"));
+    const bytes = left.reduce((sum, f) => sum + statSync(join(dir, f)).size, 0);
+    expect(bytes).toBeLessThanOrEqual(256 * MiB);
+    expect(existsSync(join(dir, ynm[0] ?? ""))).toBe(false);
+    expect(existsSync(join(dir, ynm.at(-1) ?? ""))).toBe(true);
+    expect(existsSync(join(dir, `ynh-${id}-000001.jsonl`))).toBe(true);
+    // Every removal is counted.
+    const passes = readFileSync(join(dir, ".ynm.trim"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { files: number });
+    expect(passes.at(-1)?.files).toBe(ynm.filter((f) => !left.includes(f)).length);
   });
 
   it("never fails or blocks when the spool cannot be written", async () => {

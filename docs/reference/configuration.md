@@ -325,7 +325,7 @@ a spool. `ynm hook` never sends telemetry.
 | `TRACEPARENT`, `TRACESTATE` | The W3C trace a command or stdio server joins. With telemetry on, ynm sets them for each process it starts, to the span it runs in |
 | `YNR_SPOOL` | With no OTLP endpoint, turns telemetry on and writes OTLP JSON lines into this folder: ynm's own folder in a ynr spool (hosted, `<spool root>/services/ynm`). Created if missing |
 | `YNR_RESOURCE_ATTRIBUTES` | The session's resource attributes (`key=value,…`, percent-encoded), added to every record; `OTEL_RESOURCE_ATTRIBUTES` wins for a key both carry, and `service.*` is ignored. Does not turn telemetry on. Read once, at start, so a server shared by several sessions cannot place its records in them |
-| `XDG_STATE_HOME` | With no endpoint and no `YNR_SPOOL`, telemetry is written to `$XDG_STATE_HOME/ynr/spool/local` when that folder exists. Default `~/.local/state`. A server that found no spool looks again once a minute |
+| `XDG_STATE_HOME` | With no endpoint and no `YNR_SPOOL`, telemetry is written to `$XDG_STATE_HOME/ynr/spool/local` when that folder exists (`ynr init` creates it). ynm keeps its own files there within [256 MiB and 50,000 files](../how-to/send-telemetry.md#what-stays-on-disk). Default `~/.local/state`. A server that found no spool looks again once a minute |
 | `YNM_TELEMETRY_NAMESPACES` | `1` adds the namespace a store call was limited to (`ynm.namespace`) to its span. Off by default, because a namespace can name a person |
 
 ### Internal

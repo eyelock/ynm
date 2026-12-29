@@ -1173,7 +1173,7 @@ export const REGISTRY = {
       "name": "ynm.telemetry.spool.dropped",
       "instrument": "counter",
       "unit": "{record}",
-      "brief": "Spans, log records and metric points the ynr spool writer did not write: its files reached their cap, one export was over the line limit, or the writer had closed. Reported only when writing to the spool.",
+      "brief": "Spans, log records and metric points the ynr spool writer did not write: its files reached their cap with none it could remove, one export was over the line limit, or the writer had closed. Reported only when writing to the spool.",
       "attributes": []
     },
     {
