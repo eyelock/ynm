@@ -13,7 +13,9 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     globals: true,
-    setupFiles: [fileURLToPath(new URL("./tmpdir-cleanup.js", import.meta.url))],
+    setupFiles: ["./tmpdir-cleanup.js", "./trace-env.js"].map((f) =>
+      fileURLToPath(new URL(f, import.meta.url))
+    ),
     environment: "node",
     include: ["src/**/*.test.ts", "test/**/*.test.ts"],
     // A developer running ynr has a spool at ~/.local/state/ynr/spool/local, which would turn
