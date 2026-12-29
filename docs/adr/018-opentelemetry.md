@@ -404,3 +404,6 @@ that disagrees with the installed release.
   version, which the manifest holds.
 - 2026-12-24: fewer metrics are written to a spool (ynm #259); OTLP export is unchanged.
 - 2026-12-26: `YNR_RESOURCE_ATTRIBUTES` is merged into the resource (ynm #253).
+- 2026-12-29: with no `ynr serve`, the spool exporter (0.7.1, eyelock/ynr#232) keeps ynm's own
+  files in the laptop spool within 256 MiB and 50,000 files, removing the oldest and counting each
+  removal (eyelock/ynm#260).

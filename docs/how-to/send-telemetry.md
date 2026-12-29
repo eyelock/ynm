@@ -52,10 +52,19 @@ JSON lines, one export per line, and `ynr serve` reads them and ships them on. W
 instead of a network endpoint means a batch already written survives ynm being killed, and there
 is no endpoint to reach.
 
-On a laptop there is nothing to set beyond installing ynr (`brew install eyelock/tap/ynr`). Once `ynr serve` has created its spool, every `ynm` command
-and server finds `~/.local/state/ynr/spool/local` and writes there:
+On a laptop there is nothing to set beyond installing ynr (`brew install eyelock/tap/ynr`) and
+creating its spool once. `ynr init` (ynr 0.7.0 or later) creates it, and so does `ynr serve`. Without ynr, make the
+folder yourself:
 
 ```bash
+mkdir -p -m 700 "${XDG_STATE_HOME:-$HOME/.local/state}/ynr/spool/local"
+```
+
+From then on, every `ynm` command and server finds `~/.local/state/ynr/spool/local` and writes
+there, whether or not `ynr serve` is running:
+
+```bash
+ynr init
 ynm status
 ls ~/.local/state/ynr/spool/local
 ```
@@ -76,13 +85,28 @@ once a minute and starts writing when it appears. Work already in progress at th
 spans, and a store the server opened before then has no store spans until it restarts. A command
 and the Lambda function decide once, as they start.
 
+### What stays on disk
+
+With no `ynr serve` running, nothing ships the spool, so ynm keeps its own files there within a
+limit: **256 MiB and 50,000 files** in the folder, plus up to an hour's writing. At most once an
+hour, a command or server that is writing removes the oldest of them, and counts each removal in
+`.ynm.trim` beside them; `ynr doctor` shows the count. It removes no other tool's files. A file
+still open, or left by a killed process, counts towards the limit but is removed only once it has
+not been written to for 7 days, so the limit can be passed for a while.
+
+The limit applies only in a folder named `local` or `factory` that is not inside `runs` or
+`services`, and not on Windows. ynr's
+[spool reference](https://github.com/eyelock/ynr/blob/main/docs/reference/spool.md#the-folder-limit)
+has the full rules.
+
 ### When hosted
 
 A hosted server writes to a spool when its deployment gives it one: set `YNR_SPOOL` to the
 `services/ynm` folder under the spool's root, for example
 `YNR_SPOOL=/var/lib/ynr/spool/services/ynm`, on a volume that a `ynr serve` beside the server
 also reads. Running that `ynr serve` is the deployment's job; ynm never starts it. Install ynr with
-`brew install eyelock/tap/ynr`. With no
+`brew install eyelock/tap/ynr`. A `services/ynm` folder
+is not held to the limit above: the `ynr serve` beside the server is what empties it. With no
 `YNR_SPOOL` and no endpoint, a hosted server sends nothing, so use an OTLP endpoint if there is no
 `ynr` beside it.
 
