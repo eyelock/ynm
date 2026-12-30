@@ -13,7 +13,7 @@ rules:
   - id: "RP1"
     path: ".agents/skills/ynm-deploy/SKILL.md"
     message: "*docker run -d*"
-    reason: "Misparse: the image is ynm:local, tagged by the docker build on the line before; 'docker run -d' is the detach flag."
+    reason: "Misparse: the image is ynm:0.0.0-local, tagged by the docker build on the line before; 'docker run -d' is the detach flag."
   - id: "MP1"
     path: ".agents/skills/ynm-agent/evals/eval_queries.json"
     message: "*Persistent Context Injection*"
