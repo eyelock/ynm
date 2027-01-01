@@ -92,7 +92,7 @@ import {
   reapplyMoves,
 } from "./move.js";
 import { findRedactions, RedactionError } from "./redaction.js";
-import type { RemoteStore } from "./remote/store.js";
+import { type RemoteStore, RemoteToolError } from "./remote/store.js";
 import {
   expandMe,
   parseContextSetting,
@@ -569,6 +569,7 @@ export class Ynm {
         level: q.level,
         namespace: asked === undefined && !everywhere ? this.defaultScope(mount) : q.namespace,
         namespaces,
+        ownUsers: asked === undefined && !everywhere ? this.ownUsers() : undefined,
         subject: q.subject,
         tags: q.tags,
         dataKey: q.dataKey,
@@ -608,7 +609,11 @@ export class Ynm {
     out.sort((a, b) => b.score - a.score || (a.updatedAt < b.updatedAt ? 1 : -1));
     // A remote takes one namespace a call.
     const remote = (
-      await Promise.all(remoteNamespaces.map((namespace) => this.remoteRecall({ ...q, namespace })))
+      await Promise.all(
+        remoteNamespaces.map((namespace) =>
+          this.remoteRecall({ ...q, namespace }, everywhere && namespace === undefined)
+        )
+      )
     ).flat();
     return this.rerank(q, remote.length ? fuse([out, ...remote]) : out);
   }
@@ -622,13 +627,14 @@ export class Ynm {
   }
 
   /** Each reachable remote's hits for the query; a remote that fails is noted and skipped. */
-  private async remoteRecall(q: RecallQuery): Promise<RecallHit[][]> {
-    // `everywhere` is about the local mounts, and an older remote refuses a key it does not know.
+  private async remoteRecall(q: RecallQuery, everywhere: boolean): Promise<RecallHit[][]> {
     const { mount: _m, level: _l, everywhere: _e, ...query } = q;
     const lists = await Promise.all(
       this.remotesFor(q).map(async (r) => {
         try {
-          const hits = await r.call<RecallHit[]>("memory_recall", query);
+          const hits = await this.askRemote(query, everywhere, (a) =>
+            r.call<RecallHit[]>("memory_recall", a)
+          );
           this.remoteIssues.delete(r.id);
           // A hosted store holds only distributed memory; an older one leaves the level out.
           return (hits ?? []).map((h) => ({ ...h, mount: r.id, level: "distributed" as const }));
@@ -639,6 +645,25 @@ export class Ynm {
       })
     );
     return lists.filter((l) => l.length);
+  }
+
+  /**
+   * A load from a remote. `everywhere` goes with it, so the remote lifts its own default
+   * (ADR-024). One older than ADR-022 refuses the key; it loads whole anyway, so it is asked
+   * again without.
+   */
+  private async askRemote<T>(
+    args: Record<string, unknown>,
+    everywhere: boolean,
+    send: (args: Record<string, unknown>) => Promise<T>
+  ): Promise<T> {
+    if (everywhere)
+      try {
+        return await send({ ...args, everywhere });
+      } catch (err) {
+        if (!(err instanceof RemoteToolError && err.message.includes("everywhere"))) throw err;
+      }
+    return send(args);
   }
 
   /**
@@ -712,11 +737,20 @@ export class Ynm {
 
   /**
    * What a load with nothing named reads from a mount (ADR-022). The personal store opens in every
-   * project, so only the user's own namespace comes from it. A project's store loads whole.
+   * project, so only the user's own namespace comes from it. Any other store loads all but other
+   * people's `user/` namespaces (`ownUsers`).
    */
   private defaultScope(mount: Mount): string | undefined {
     if (mount.level !== "personal") return undefined;
     return userNamespace(this.caller?.person ?? this.userId);
+  }
+
+  /**
+   * The `user/` namespaces a load with nothing named may read, in any store (ADR-024): the
+   * caller's own. A shared caller is no person, so has none.
+   */
+  private ownUsers(): string[] {
+    return this.sharedActor ? [] : [userNamespace(this.caller?.person ?? this.userId)];
   }
 
   /** A context query with its namespaces chosen by `requestedList`, unless it asks for everything. */
@@ -784,9 +818,10 @@ export class Ynm {
       // search keeps a long run of repeats from crowding out the candidates that can.
       // Each named namespace is searched on its own, so none crowds out another's candidates.
       for (const namespace of prefixes) {
+        const unnamed = q.namespace === undefined && !q.everywhere;
         const base = {
-          namespace:
-            q.namespace === undefined && !q.everywhere ? this.defaultScope(mount) : namespace,
+          namespace: unnamed ? this.defaultScope(mount) : namespace,
+          ownUsers: unnamed ? this.ownUsers() : undefined,
           level: q.level,
           type: q.type,
           excludeTags: [OCCURRENCE_TAG, SHARE_CANDIDATE_TAG],
@@ -1009,6 +1044,7 @@ export class Ynm {
       level?: Level[];
       namespace?: string | string[];
       text?: string;
+      everywhere?: boolean;
       /** The whole block's budget: characters when `chars`, else tokens. */
       budget: number;
       chars: boolean;
@@ -1044,9 +1080,10 @@ export class Ynm {
             .filter((a) => !named || a.budgetTokens > 0)
             .map(async ({ namespace, bucket, budgetTokens }) => {
               try {
-                const block = await r.context(
+                const block = await this.askRemote(
                   { namespace, text: q.text, budgetTokens },
-                  REMOTE_CONTEXT_TIMEOUT_MS
+                  !!q.everywhere,
+                  (a) => r.context(a, REMOTE_CONTEXT_TIMEOUT_MS)
                 );
                 if (held) {
                   const took = q.chars ? block.markdown.length : block.tokens;

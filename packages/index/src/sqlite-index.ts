@@ -201,6 +201,12 @@ export class SqliteIndex implements MemoryIndex {
       clauses.push(
         `(${q.namespaces.map((n) => under(normaliseNamespacePrefix(n))).join(" OR ") || "0"})`
       );
+    if (q.ownUsers) {
+      // "user0" is the first name after every child of "user".
+      const mine = q.ownUsers.map((n) => under(normaliseNamespacePrefix(n)));
+      const notAUsers = "NOT (m.namespace >= 'user/' AND m.namespace < 'user0')";
+      clauses.push(`(${[notAUsers, ...mine].join(" OR ")})`);
+    }
     if (q.subject) {
       clauses.push("m.subject = ?");
       params.push(q.subject);

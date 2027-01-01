@@ -169,8 +169,9 @@ the context block. Recall and list still return it. Nor does a memory whose end 
 (`--valid-to`) has passed.
 
 With no namespace named, recall and the block read your own namespace, `user/<your user id>`,
-from your personal store, and everything in the project's store. A personal note filed anywhere
-else loads only when you name its namespace, or ask for everything:
+from your personal store, and everything in the project's store except other people's `user/`
+namespaces. A personal note filed anywhere else, or another person's note in a shared store, loads
+only when you name its namespace, or ask for everything:
 
 ```bash
 ynm context --everywhere

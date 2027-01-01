@@ -2,6 +2,7 @@
 
 Status: accepted (2027-01-01)
 Satisfies: NFR-4
+Amended by: [ADR-024](024-other-peoples-notes.md), its last consequence
 
 ## Context
 

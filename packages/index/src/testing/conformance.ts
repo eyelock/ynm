@@ -115,6 +115,23 @@ export function runIndexConformance(name: string, create: () => Promise<MemoryIn
       await ix.close();
     });
 
+    it("leaves out every user/ namespace but those in ownUsers, matching whole names", async () => {
+      const ix = await create();
+      const names = ["user/u", "user/u/sub", "user/uu", "user/other", "team/a", "users/x"];
+      const docs = names.map((namespace) => doc({ namespace }));
+      await ix.upsert(docs);
+      const found = async (q: Omit<Parameters<MemoryIndex["search"]>[0], "limit">) =>
+        (await ix.search({ ...q, limit: 20 }))
+          .map((h) => docs.find((d) => d.memoryId === h.memoryId)?.namespace)
+          .sort();
+      expect(await found({ ownUsers: ["user/u"] })).toEqual(
+        ["team/a", "user/u", "user/u/sub", "users/x"].sort()
+      );
+      expect(await found({ ownUsers: [] })).toEqual(["team/a", "users/x"]);
+      expect(await found({})).toEqual([...names].sort());
+      await ix.close();
+    });
+
     it("matches a namespace and its children when the name holds LIKE wildcards or a backslash", async () => {
       const ix = await create();
       for (const ns of ["org/my_proj", "org/100%", "org/a\\b"]) {
