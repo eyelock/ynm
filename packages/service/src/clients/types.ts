@@ -155,8 +155,8 @@ export function stdioServerEntry(t: Transport): Record<string, unknown> {
  */
 export function runsSameHook(command: string | undefined, ours: string): boolean {
   const event = ours.slice(ours.lastIndexOf(" ") + 1);
-  // `hook`'s own flags (each may take a value) can come before the event.
+  // `hook`'s own flags (each may take a value, quoted if it has spaces) can come before the event.
   return new RegExp(
-    `(?:^|[\\s/;&|("'=])ynm["']?\\s+hook\\s+(?:--[\\w-]+(?:[=\\s](?!-)\\S+)?\\s+)*${event}(?![\\w-])`
+    `(?:^|[\\s/;&|("'=])ynm["']?\\s+hook\\s+(?:--[\\w-]+(?:[=\\s](?!-)(?:"[^"]*"|'[^']*'|[^\\s"'])+)?\\s+)*${event}(?![\\w-])`
   ).test(command ?? "");
 }

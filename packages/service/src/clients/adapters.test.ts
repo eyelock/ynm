@@ -24,6 +24,7 @@ import {
   planLines,
   typeboxSource,
 } from "./index.js";
+import { runsSameHook } from "./types.js";
 
 const stdio = { kind: "stdio" as const, command: "ynm", args: ["serve"] };
 const http = { kind: "http" as const, url: "https://memory.example.com/mcp", bearer: "t0k3n" };
@@ -423,6 +424,14 @@ describe("a hook the user changed (ynm #339)", () => {
     const status = await claudeCode.status(t);
     expect(status.hooks).toBe(true);
     expect(status.checked?.[2]).toContain(`SessionStart runs \`${changed.SessionStart}\``);
+  });
+
+  it.each([
+    'ynm hook --cwd "/a b/c" session-start',
+    "ynm hook --cwd '/a b/c' session-start",
+    'ynm hook --cwd="/a b/c" session-start',
+  ])("counts a quoted flag value before the event: %s", (command) => {
+    expect(runsSameHook(command, "ynm hook session-start")).toBe(true);
   });
 
   it("another event's hook, or another program's, does not count", async () => {
