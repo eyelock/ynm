@@ -1,0 +1,6 @@
+{
+  "reindex@100000": "Measured on a machine loaded at 22 to 40 on 8 cores by other builds; not measured again, by decision of 2027-01-01. The release changes only ynm client install (#340), which this timing does not run. Compare the next release's timings with 0.7.0, not with these.",
+  "recall@100000": "Measured on a machine loaded at 22 to 40 on 8 cores by other builds; not measured again, by decision of 2027-01-01. The release changes only ynm client install (#340), which this timing does not run. Compare the next release's timings with 0.7.0, not with these.",
+  "context@100000": "Measured on a machine loaded at 22 to 40 on 8 cores by other builds; not measured again, by decision of 2027-01-01. The release changes only ynm client install (#340), which this timing does not run. Compare the next release's timings with 0.7.0, not with these.",
+  "remember+index@100000": "Measured on a machine loaded at 22 to 40 on 8 cores by other builds; not measured again, by decision of 2027-01-01. The release changes only ynm client install (#340), which this timing does not run. Compare the next release's timings with 0.7.0, not with these."
+}
