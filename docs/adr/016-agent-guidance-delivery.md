@@ -57,6 +57,9 @@ upgrade with the binary.
   `{"hookSpecificOutput": {"hookEventName", "additionalContext"}}` or `{}`. A hook never blocks
   and never fails the session: empty or non-JSON input, an unknown event or any error prints
   `{}`, exits 0, and writes the error to stderr. stdout carries nothing but the one JSON line.
+  One exception: when `session-start` cannot open or read the store, it answers with one line
+  saying memory couldn't be read and how to read it again, because a session told nothing takes
+  it that there is no memory. A busy or damaged index alone does not get there (ADR-005).
 - The launcher answers `ynm hook` before loading oclif, and the store-free parts (event names,
   parsing, the intent test) live in a module with no imports (`@ynm/service/hook-intent`), so
   the prompt hook and a throttled stop start in about the time Node itself takes.

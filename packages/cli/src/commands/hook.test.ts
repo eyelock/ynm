@@ -328,12 +328,12 @@ describe("ynm hook", () => {
     expect(remoteRefs()).toMatch(/refs\/notes\/ynm\/distributed\//);
   }, 30_000);
 
-  it("an error opening the store becomes {} with the message on stderr", () => {
+  it("an error opening the store says at session start that memory could not be read", () => {
     const home = mkdtempSync(join(tmpdir(), "ynm-hook-home-"));
     writeFileSync(join(home, "config.json"), "{bad");
     const r = ynmWith(cwd, { input: "{}", env: { YNM_HOME: home } }, "hook", "session-start");
     expect(r.status).toBe(0);
-    expect(JSON.parse(r.stdout)).toEqual({});
+    expect(r.stdout).toContain("Memory couldn't be read at session start");
     expect(r.stderr).toMatch(/^ynm hook: .*JSON/);
   });
 });

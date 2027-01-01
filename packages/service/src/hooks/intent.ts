@@ -121,3 +121,16 @@ export function promptHook(input: HookInput, saveNamespace?: string): HookOutput
     ? hookContext("prompt", rememberNudge(saveNamespace))
     : {};
 }
+
+/**
+ * Session start when memory could not be read at all: one line saying so and how to read it again,
+ * so a session is never left to think it has none.
+ */
+export function memoryUnreadHook(err: unknown, namespaces: string[] = []): HookOutput {
+  const why = (err as Error).message.split("\n")[0];
+  const command = ["ynm context", ...namespaces.map((n) => `--namespace ${n}`)].join(" ");
+  return hookContext(
+    "session-start",
+    `${SESSION_START_PREFIX}\n\nMemory couldn't be read at session start (${why}). Read it again with the memory_context tool or \`${command}\`.`
+  );
+}

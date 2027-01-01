@@ -13,6 +13,18 @@ import { ensureSelfIgnoring } from "./self-ignoring.js";
 
 export type IndexProvider = "sqlite-fts" | "memory";
 
+/** The index could not be opened, whatever stopped it: its folder, its file or another process. */
+class IndexUnopenedError extends Error {}
+
+/** A failure of the index itself, never of the store: locked, damaged or not openable. */
+export const isIndexError = (err: unknown): boolean =>
+  err instanceof IndexUnopenedError ||
+  (err as { code?: string } | null)?.code === "ERR_SQLITE_ERROR";
+
+const warn = (mount: Mount, what: string, err: unknown): void => {
+  process.stderr.write(`ynm: index of ${mount.id} ${what}: ${(err as Error).message}\n`);
+};
+
 export interface IndexLocator {
   /** Where a mount's index file lives; ignored for the memory provider. */
   fileFor(mount: Mount): string;
@@ -50,13 +62,17 @@ export class IndexManager {
   async indexFor(mount: Mount): Promise<MemoryIndex> {
     let ix = this.open.get(mount.id);
     if (!ix) {
-      if (this.provider === "memory") ix = new InMemoryIndex();
-      else {
-        const file = this.locator.fileFor(mount);
-        if (file !== ":memory:") ensureSelfIgnoring(dirname(file));
-        ix = new SqliteIndex(file);
+      try {
+        if (this.provider === "memory") ix = new InMemoryIndex();
+        else {
+          const file = this.locator.fileFor(mount);
+          if (file !== ":memory:") ensureSelfIgnoring(dirname(file));
+          ix = new SqliteIndex(file);
+        }
+        await ix.open();
+      } catch (err) {
+        throw new IndexUnopenedError((err as Error).message, { cause: err });
       }
-      await ix.open();
       this.open.set(mount.id, ix);
     }
     return ix;
@@ -74,7 +90,10 @@ export class IndexManager {
   }
 
   async rebuild(mount: Mount): Promise<number> {
-    const ix = await this.indexFor(mount);
+    return this.fill(await this.indexFor(mount), mount);
+  }
+
+  private async fill(ix: MemoryIndex, mount: Mount): Promise<number> {
     const revisions = await this.currentRevisions(mount);
     const records: MemoryRecord[] = [];
     for await (const r of mount.log.scan()) records.push(r);
@@ -108,10 +127,38 @@ export class IndexManager {
   }
 
   /**
+   * The index to answer a read from. When it cannot be brought up to date (another process holds
+   * it for longer than the wait, or it cannot be opened), one built in memory from the store.
+   * The old index is never read then: it may hold what has since been purged, forgotten or changed.
+   */
+  async forRead(mount: Mount): Promise<MemoryIndex> {
+    try {
+      return await this.ensureFresh(mount);
+    } catch (err) {
+      if (!isIndexError(err)) throw err;
+      warn(mount, "not brought up to date", err);
+    }
+    const fromStore = new SqliteIndex(":memory:");
+    await fromStore.open();
+    await this.fill(fromStore, mount);
+    return fromStore;
+  }
+
+  /**
    * Exact incremental update after this process appended `record`. If another writer touched the
    * shard since the index last saw it, the shard's revision is dropped so the next read rebuilds.
    */
   async afterWrite(mount: Mount, record: MemoryRecord, result: AppendResult): Promise<void> {
+    try {
+      await this.apply(mount, record, result);
+    } catch (err) {
+      if (!isIndexError(err)) throw err;
+      // The record is saved. The index still holds the old shard revision, so a later read rebuilds.
+      warn(mount, "not updated after a save", err);
+    }
+  }
+
+  private async apply(mount: Mount, record: MemoryRecord, result: AppendResult): Promise<void> {
     const ix = await this.indexFor(mount);
     const seen = await ix.revisions();
     let stale = false;

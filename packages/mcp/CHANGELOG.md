@@ -1,5 +1,13 @@
 # @ynm/mcp
 
+## 0.5.3
+
+### Patch Changes
+
+- Updated dependencies [[`ae8d6bb`](https://github.com/eyelock/ynm/commit/ae8d6bbd399a72e5b355ef02e694c3fc87278e21)]:
+  - @ynm/index@0.3.13
+  - @ynm/service@0.8.1
+
 ## 0.5.2
 
 ### Patch Changes

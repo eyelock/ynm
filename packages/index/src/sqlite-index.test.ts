@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,4 +29,28 @@ describe("SqliteIndex specifics", () => {
     expect((await b.search({ text: "persisted", limit: 5 })).length).toBe(1);
     await b.close();
   });
+
+  /** Another process that holds the file for `ms`: a wait here blocks this one's event loop. */
+  async function holdElsewhere(file: string, ms: number) {
+    const script = `
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync(process.argv[1]);
+      db.exec("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; CREATE TABLE held (x); COMMIT;");
+      process.stdout.write("held");
+      setTimeout(() => db.close(), Number(process.argv[2]));`;
+    const child = spawn(process.execPath, ["-e", script, file, String(ms)]);
+    await once(child.stdout, "data");
+    return child;
+  }
+
+  it("waits for a lock when opening, and fails once the wait is over", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "ynm-ix-")), "index.sqlite");
+    const held = await holdElsewhere(file, 1500);
+    await expect(new SqliteIndex(file, 100).open()).rejects.toThrow("database is locked");
+    const waiting = new SqliteIndex(file, 10_000);
+    await waiting.open();
+    expect(await waiting.count()).toBe(0);
+    await waiting.close();
+    held.kill();
+  }, 30_000);
 });
