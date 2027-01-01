@@ -47,11 +47,16 @@ export function briefSections(
       const at = brief?.asOf ?? from.updatedAt;
       if (at > (writtenAt.get(namespace) ?? "")) writtenAt.set(namespace, at);
     }
-    const items = read
+    const ranked = read
       .flatMap(({ from, brief }) => (brief?.items ?? []).map((i) => ({ ...i, from })))
       .filter((i) => !i.validTo || Date.parse(i.validTo) > Date.parse(now))
       .sort((a, b) => a.rank - b.rank);
-    const current = new Set(items.map((i) => briefItemId(i.text)));
+    // Two briefs of a namespace can hold the same words: they are printed once, at the best rank.
+    const byHash = new Map<string, (typeof ranked)[number]>();
+    for (const i of ranked)
+      if (!byHash.has(briefItemId(i.text))) byHash.set(briefItemId(i.text), i);
+    const items = [...byHash.values()];
+    const current = new Set(byHash.keys());
     hashes.set(namespace, [...current]);
     const before = last[namespace] && new Set(last[namespace].items);
     const added = before ? [...current].filter((h) => !before.has(h)).length : 0;

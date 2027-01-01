@@ -148,6 +148,7 @@ Expected:
 
 ```text
 expire: 0/0 changed
+retention: 0/0 changed
 nothing new since the last run; only expiry ran
 ```
 

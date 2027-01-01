@@ -91,6 +91,20 @@ export function typeboxSource(s: Json): string {
   }
 }
 
+/**
+ * Pi runs the CLI on this machine, where nobody is signed in, and `ynm people` sets or clears a
+ * nickname only for a person id, so Pi's `memory_people` offers `whoami` alone.
+ */
+function piSpec(spec: ToolSpec): ToolSpec {
+  if (spec.name !== "memory_people") return spec;
+  return {
+    ...spec,
+    description:
+      "Who you are on this machine: whoami shows the actor your memories are recorded as. A nickname is set by a signed-in person on a hosted store, not from here.",
+    input: z.object({ action: z.literal("whoami").describe("whoami: who you are") }).strict(),
+  };
+}
+
 /** Source for one Pi tool: the schema in TypeBox and an `execute` that shells out to `ynm <command> --json`. */
 function toolSource(spec: ToolSpec): string {
   const json = z.toJSONSchema(spec.input, { io: "input", unrepresentable: "any" }) as Json;
@@ -109,7 +123,8 @@ export const PI_EXTENSION_HEADER =
 
 /**
  * The Pi extension: one file, no dependencies beyond Pi's own TypeBox, one tool per `TOOL_SPECS`
- * entry, executed through the ynm CLI with `--json` (the concrete reason for CLI parity, ADR-008).
+ * entry (`piSpec` narrows one of them), executed through the ynm CLI with `--json` (the concrete
+ * reason for CLI parity, ADR-008).
  */
 export function piExtensionSource(): string {
   return `${PI_EXTENSION_HEADER}
@@ -139,7 +154,9 @@ function kebab(s: string): string {
 // these flags go by another name.
 const POSITIONAL: Record<string, string[]> = {
   brief: ["action", "namespace", "item"],
+  consent: ["action", "namespace", "candidate"],
   people: ["action"],
+  review: ["action", "memoryId"],
   session: ["action", "sessionId"],
 };
 const RENAMED: Record<string, Record<string, string>> = { context: { size: "memory" } };
@@ -194,7 +211,7 @@ function run(command: string, params: Record<string, unknown>): Promise<ToolResu
 }
 
 export default function ynm(pi: PiApi): void {
-${(TOOL_SPECS as readonly ToolSpec[]).map(toolSource).join("\n")}
+${(TOOL_SPECS as readonly ToolSpec[]).map((spec) => toolSource(piSpec(spec))).join("\n")}
 }
 `;
 }

@@ -1,5 +1,32 @@
 # @ynm/service
 
+## 0.7.0
+
+### Minor Changes
+
+- [#224](https://github.com/eyelock/ynm/pull/224) [`853a1f6`](https://github.com/eyelock/ynm/commit/853a1f6e0a6474b78fb1bd64c820ef3f0ffd7ddb) Thanks [@eyelock](https://github.com/eyelock)! - `ynm init` no longer leaves a repository's own pre-push hook alone and ynm's check out: when a pre-push hook already exists (a plain hook, lefthook, husky's generated shim, or a `core.hooksPath` directory), init chains to it. The existing hook runs first, kept beside ynm's as `pre-push.ynm-prev`; if it fails the push stops and ynm's check does not run; then `ynm sync --quiet` runs. `git status --porcelain` is unchanged, so a hook that is tracked, or in an un-ignored directory inside the work tree, is still left alone with a note (part 3 of ynm [#128](https://github.com/eyelock/ynm/issues/128)).
+
+- [#183](https://github.com/eyelock/ynm/pull/183) [`4818593`](https://github.com/eyelock/ynm/commit/481859379920c2079c7c1bc40b44abd1d5cbfa0d) Thanks [@eyelock](https://github.com/eyelock)! - A loopback `ynm serve --http` with no authentication configured now requires a local token, as ADR-017 decides: 32 random bytes generated on first start into `serve-token` in the ynm home (mode 600). A request without it is refused, `/health` reports `auth: local-token`, and `ynm client install <client> --http <loopback url> --scope user` reads the token itself. The start-up line names the token file and never prints the token, and with `--scope project` (the default) and no `--token` the install is refused, so the token is never written into a file in the work tree. `--no-auth` still serves without authentication (ynm [#179](https://github.com/eyelock/ynm/issues/179)).
+
+- [#227](https://github.com/eyelock/ynm/pull/227) [`4633413`](https://github.com/eyelock/ynm/commit/463341312f7e95240157c23ae7cc788f2c4b0acc) Thanks [@eyelock](https://github.com/eyelock)! - On a hosted store, only person `<id>` may change a memory in `user/<id>`, as ADR-019 decides: remember into it, supersede, annotate (and so pin) and forget are refused for any other person and for every shared actor (`token:static`, `client:<id>`), with HTTP 403 and the error code `forbidden_namespace`, audited as a refusal. A call inside a JSON-RPC batch is answered on its own instead: its result carries `forbidden_namespace`, the HTTP status is not 403, and the audit event is the batch's (status 200, outcome `ok`) with that call recorded as status `error`. Every other namespace stays open to every writer. One `canAlter(namespace)` on the service view carries the rule for MCP, the function and the CLI's remote edit; a stdio or locally opened store has no caller and is unaffected. `memory_consolidate` by a caller leaves memories they may not change alone and lists them in `skipped`. There is no override over MCP: an operator uses the ynm CLI on the store (ynm [#169](https://github.com/eyelock/ynm/issues/169)).
+
+### Patch Changes
+
+- [#303](https://github.com/eyelock/ynm/pull/303) [`30b4616`](https://github.com/eyelock/ynm/commit/30b4616107c16886df992b6fa69a043df1b017ec) Thanks [@eyelock](https://github.com/eyelock)! - A namespace other than `user/<id>` that holds both shared and private memories now gets a personal brief of its private ones beside its shared briefs, and session start and `ynm context` print the items of both, the same words once. Before, the private memories were left out of the brief.
+
+- [#318](https://github.com/eyelock/ynm/pull/318) [`1b5556d`](https://github.com/eyelock/ynm/commit/1b5556dd675fec7c4ad744387ee324b5950b9832) Thanks [@eyelock](https://github.com/eyelock)! - Local clients no longer offer `memory_people` actions that always failed (ynm [#288](https://github.com/eyelock/ynm/issues/288)). Over stdio, where nobody is signed in, `ynm serve` leaves `memory_people` out. The Pi extension offers `whoami` alone: run `ynm client install pi` again to get it. A hosted server is unchanged.
+
+- [#229](https://github.com/eyelock/ynm/pull/229) [`cfbbe57`](https://github.com/eyelock/ynm/commit/cfbbe577d9dc937e244db8832e20b9448b18e1e7) Thanks [@eyelock](https://github.com/eyelock)! - A remote mount that is not signed in is skipped with a warning, not recorded as a failed call: its span has outcome `skipped`, no error status and a `ynm.warning` attribute, and the read says once that the mount was left out. A timeout, an unreachable store or a tool error stays an error span, now with its reason as the status message (ynm [#228](https://github.com/eyelock/ynm/issues/228)).
+
+- [#236](https://github.com/eyelock/ynm/pull/236) [`ef0c400`](https://github.com/eyelock/ynm/commit/ef0c400e063f474deb2fdcc6cb264d39a55d00b1) Thanks [@eyelock](https://github.com/eyelock)! - A remote mount whose stored sign-in the hosted store refuses (an expired sign-in that cannot be refreshed, or one that was revoked) now fails with its own message and an error span (`RemoteSignInRefusedError`), instead of reading as not signed in and being skipped (ynm [#234](https://github.com/eyelock/ynm/issues/234)).
+- Updated dependencies [[`e586a84`](https://github.com/eyelock/ynm/commit/e586a84e26b6e095f2175171ea9b1ac8f4ad9b41), [`47a7cdd`](https://github.com/eyelock/ynm/commit/47a7cdd83ca2ba986b44d2b7daff7a195ce88df6), [`cfbbe57`](https://github.com/eyelock/ynm/commit/cfbbe577d9dc937e244db8832e20b9448b18e1e7), [`488f11b`](https://github.com/eyelock/ynm/commit/488f11b4ccb95d3ba02baaceaee892c9cdd5ce0c), [`17accd0`](https://github.com/eyelock/ynm/commit/17accd090d5fb5dfab95719be8f59a65e21b32cc), [`cce94eb`](https://github.com/eyelock/ynm/commit/cce94ebec1d04cdb87856b69240a5715989f8780)]:
+  - @ynm/telemetry@0.4.4
+  - @ynm/index@0.3.11
+  - @ynm/store@0.4.10
+  - @ynm/models@0.4.6
+  - @ynm/store-s3@0.3.11
+  - @ynm/wiki@0.3.11
+
 ## 0.6.6
 
 ### Patch Changes

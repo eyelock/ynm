@@ -1,4 +1,4 @@
-import type { MemoryRecord } from "@ynm/model";
+import { isShareCandidate, type MemoryRecord } from "@ynm/model";
 import type { Memory } from "@ynm/store";
 
 export interface WikiPage {
@@ -17,15 +17,21 @@ export interface WikiInput {
   author?: (actor: string) => string | undefined;
 }
 
+/** Drop dashes from both ends of `s`. */
+function trimDashes(s: string): string {
+  let start = 0;
+  let end = s.length;
+  while (start < end && s[start] === "-") start++;
+  while (end > start && s[end - 1] === "-") end--;
+  return s.slice(start, end);
+}
+
 export function slug(s: string): string {
-  return (
-    s
-      .toLowerCase()
-      .replace(/^(entity|topic):/, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 80) || "untitled"
-  );
+  const collapsed = s
+    .toLowerCase()
+    .replace(/^(entity|topic):/, "")
+    .replace(/[^a-z0-9]+/g, "-");
+  return trimDashes(collapsed).slice(0, 80) || "untitled";
 }
 
 function frontmatter(fields: Record<string, unknown>): string {
@@ -51,6 +57,8 @@ function memoryLine(m: Memory): string {
 export function generateWiki(input: WikiInput): WikiPage[] {
   const at = input.generatedAt ?? new Date().toISOString();
   const memories = [...input.memories]
+    // A share candidate is a proposal under review, not memory.
+    .filter((m) => !isShareCandidate(m))
     .filter((m) => !m.tombstoned)
     .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
   const pages: WikiPage[] = [];

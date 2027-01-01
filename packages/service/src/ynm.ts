@@ -36,6 +36,7 @@ import {
   ContextQuerySchema,
   ForgetInputSchema,
   isBrief,
+  isShareCandidate,
   loginKey,
   MemoryRecordSchema,
   mergePeopleText,
@@ -50,9 +51,12 @@ import {
   RecallQuerySchema,
   RememberInputSchema,
   resolvePerson,
+  SHARE_CANDIDATE_TAG,
+  type ShareAnswers,
   SupersedeInputSchema,
   summarize,
   ulid,
+  withoutShareSources,
 } from "@ynm/model";
 import type { Models } from "@ynm/models";
 import {
@@ -68,6 +72,7 @@ import {
 } from "@ynm/store";
 import { briefSections } from "./brief-section.js";
 import type { ContextTag } from "./config.js";
+import { consentState } from "./consent.js";
 import { RERANK_QUESTION, WRITE_QUESTIONS } from "./dream/questions.js";
 import type { FreshnessReport, IndexManager } from "./indexing.js";
 import { judgeFor } from "./judge-gate.js";
@@ -240,6 +245,20 @@ export class PersonalSyncError extends Error {
   }
 }
 
+/**
+ * A change to a `user/<id>` memory by anyone but person `<id>`, on a store that knows who is asking
+ * (ADR-019). A hosted server answers it with a 403 whose error code is `code`.
+ */
+export class ForbiddenNamespaceError extends Error {
+  readonly code = "forbidden_namespace";
+  constructor(readonly namespace: string) {
+    super(
+      `forbidden_namespace: ${namespace} belongs to its owner, and only its owner may change it`
+    );
+    this.name = "ForbiddenNamespaceError";
+  }
+}
+
 /** How long a process trusts its copy of the people document before reading it again. */
 const PEOPLE_TTL_MS = 30_000;
 
@@ -311,6 +330,22 @@ export class Ynm {
     const view = Object.create(this) as Ynm;
     Object.defineProperty(view, "sharedActor", { value: actor, enumerable: true });
     return view;
+  }
+
+  /**
+   * Whether this view may change memory in `namespace` (ADR-019). Only a view that knows who is
+   * asking, a signed-in person or a shared actor, is ever refused, and only in someone's
+   * `user/<id>`, which only that person may change. A view with no caller is the operator.
+   */
+  canAlter(namespace: string): boolean {
+    if (!this.caller && !this.sharedActor) return true;
+    const owner = /^user\/(.+)$/.exec(namespace)?.[1];
+    if (owner === undefined) return true;
+    return this.caller?.person === owner;
+  }
+
+  private assertCanAlter(namespace: string): void {
+    if (!this.canAlter(namespace)) throw new ForbiddenNamespaceError(namespace);
   }
 
   /** The time writes are stamped with. */
@@ -456,6 +491,16 @@ export class Ynm {
     };
   }
 
+  /** The `dream` settings this store was opened with. */
+  get dreamSettings(): DreamConfig | undefined {
+    return this.dreamConfig;
+  }
+
+  /** The patterns the redaction gate refuses in shared memory. */
+  get redactionRules(): readonly string[] {
+    return this.redaction;
+  }
+
   private requireIndex(): IndexManager {
     if (!this.index) throw new Error("no index configured; recall and context need one");
     return this.index;
@@ -488,6 +533,8 @@ export class Ynm {
         until: q.until,
         pinnedOnly: q.pinnedOnly,
         includeTombstoned: q.includeTombstoned,
+        // Not memory yet: a share candidate is read in the review queue.
+        excludeTags: [SHARE_CANDIDATE_TAG],
         limit: candidates,
       });
       const byId = await ix.get(hits.map((h) => h.memoryId));
@@ -645,7 +692,7 @@ export class Ynm {
           namespace,
           level: q.level,
           type: q.type,
-          excludeTags: [OCCURRENCE_TAG],
+          excludeTags: [OCCURRENCE_TAG, SHARE_CANDIDATE_TAG],
           validAt,
         };
         if (named) {
@@ -970,10 +1017,22 @@ export class Ynm {
   }
 
   /** Memories waiting for a human or agent decision after a low-confidence model call. */
-  async reviewQueue(mountId?: string): Promise<MemoryWithMount[]> {
-    return (await this.list({ includeTombstoned: false, mount: mountId })).filter(
-      (m) => m.needsReview
-    );
+  async reviewQueue(
+    mountId?: string
+  ): Promise<Array<MemoryWithMount & { answers?: ShareAnswers }>> {
+    this.requireMount(mountId);
+    // Every mount is read: a candidate's sources need not sit in the mount that holds it.
+    const all = await this.list({ includeTombstoned: true });
+    const share = this.dreamConfig?.share;
+    const byId = new Map(all.map((m) => [m.memoryId, m]));
+    return all
+      .filter((m) => !m.tombstoned && m.needsReview && (!mountId || m.mount === mountId))
+      .map((m) => {
+        const shown = withoutShareSources(m);
+        if (!share?.consent || !isShareCandidate(m)) return shown;
+        const { answers } = consentState(m, byId, share, this.clock());
+        return { ...shown, answers };
+      });
   }
 
   async indexStatus(): Promise<FreshnessReport[]> {
@@ -1059,6 +1118,7 @@ export class Ynm {
       return this.onRemote(remote, "memory_remember", { ...rest, level: "distributed" });
     }
     const namespace = this.namespaceFor(level, input.namespace);
+    this.assertCanAlter(namespace);
     const mount = this.routeFor(level, mountId);
     this.guard(level, Ynm.recordTexts(input));
     const judged = await this.judgeOnWrite(input, level, personalStaysLocal);
@@ -1310,6 +1370,7 @@ export class Ynm {
     const remote = await this.editTarget(input.memoryId, input.mount);
     if (remote) return this.editRemote(remote, "memory_supersede", input);
     const prior = await this.existing(input.memoryId);
+    this.assertCanAlter(prior.namespace);
     const mount = this.mount(prior.mount);
     this.guard(prior.level, Ynm.recordTexts({ ...input, subject: input.subject ?? undefined }));
     const record = this.stamp({
@@ -1339,6 +1400,7 @@ export class Ynm {
     const remote = await this.editTarget(input.memoryId, input.mount);
     if (remote) return this.editRemote(remote, "memory_annotate", input);
     const prior = await this.existing(input.memoryId);
+    this.assertCanAlter(prior.namespace);
     const record = this.stamp({
       memoryId: prior.memoryId,
       op: "annotate",
@@ -1363,6 +1425,7 @@ export class Ynm {
     const remote = await this.editTarget(input.memoryId, input.mount);
     if (remote) return this.editRemote(remote, "memory_forget", input);
     const prior = await this.existing(input.memoryId);
+    this.assertCanAlter(prior.namespace);
     const record = this.stamp({
       memoryId: prior.memoryId,
       op: "tombstone",

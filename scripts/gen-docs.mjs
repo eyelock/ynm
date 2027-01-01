@@ -12,6 +12,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "n
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { escapeCellText } from "./lib/escape.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const docs = join(root, "docs");
@@ -32,10 +33,7 @@ const escapeTags = (s) =>
     .split(/(`[^`]*`)/)
     .map((part, i) => (i % 2 ? part : part.replace(/</g, "&lt;")))
     .join("");
-const cell = (s) =>
-  escapeTags(String(s ?? ""))
-    .replace(/\|/g, "\\|")
-    .replace(/\n/g, " ");
+const cell = (s) => escapeCellText(escapeTags(String(s ?? "")));
 const table = (head, rows) =>
   [
     `| ${head.join(" | ")} |`,
@@ -288,6 +286,9 @@ async function mcpReference() {
     "generated from the server definition. Every tool has a CLI command with the same input; see",
     "the [CLI reference](cli.md).",
     "",
+    "A local client over stdio (`ynm serve` with no `--http`) is offered every tool but",
+    "`memory_people`: it acts on the signed-in caller, and nobody is signed in over stdio.",
+    "",
     "## Server instructions",
     "",
     "Sent to the client in the `initialize` result, and built from the levels the server",
@@ -473,6 +474,9 @@ function slugger() {
       .trim()
       .replace(/`/g, "")
       .toLowerCase()
+      // One pass, like docsify, so anchors match the published site. A pass can leave a `<` or `>`
+      // behind, but the next step drops both, and the slug is only ever used as a link anchor,
+      // never as HTML.
       .replace(/<[^>]+>/g, "")
       .replace(/[ -⁯⸀-⹿\\'!"#$%&()*+,./:;<=>?@[\]^`{|}~]/g, "")
       .replace(/\s/g, "-")

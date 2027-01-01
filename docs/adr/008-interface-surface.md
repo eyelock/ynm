@@ -91,3 +91,5 @@ None.
   current version's provenance source) whenever it has them, so a client that only speaks MCP
   can read back the structured payload it wrote; the keys are left out when absent. Recall still
   appends data's string values to `content`. Hits from a remote mount pass them through.
+- 2026-12-29: `ynm serve` over stdio does not register `memory_people`: it acts on the signed-in
+  caller, and nobody is signed in there. The Pi extension offers its `whoami` alone (ynm #288).

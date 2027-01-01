@@ -1,5 +1,6 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -12,16 +13,20 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     globals: true,
+    setupFiles: ["./tmpdir-cleanup.js", "./trace-env.js"].map((f) =>
+      fileURLToPath(new URL(f, import.meta.url))
+    ),
     environment: "node",
     include: ["src/**/*.test.ts", "test/**/*.test.ts"],
     // A developer running ynr has a spool at ~/.local/state/ynr/spool/local, which would turn
     // telemetry on in every test; point it somewhere that does not exist. Tests that want a
-    // spool set YNR_SPOOL themselves.
+    // spool set YNR_SPOOL themselves. A run inside a ynh session would add its resource attributes.
     // YNH_HOME says where ynh is installed; an empty value reads as unset, and a test that wants
     // one passes its own env.
     env: {
       YNH_HOME: "",
       YNR_SPOOL: "",
+      YNR_RESOURCE_ATTRIBUTES: "",
       XDG_STATE_HOME: join(tmpdir(), "ynm-test-no-xdg-state"),
     },
     coverage: {

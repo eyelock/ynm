@@ -181,7 +181,8 @@ const USER_ONLY_KEYS = ["mounts", "personalStore"] as const;
 
 /**
  * The `dream` keys a committed file may not set: they choose who reads the memory a dream sends
- * (the judge, the writer, their address and key, and whether a hosted judge sees personal memory).
+ * (the judge, the writer, their address and key, whether a hosted judge sees personal memory, and
+ * whether the share pass runs), or start a dream that nobody asked for (the automatic brief's trigger).
  */
 const USER_ONLY_DREAM_KEYS = [
   ["judge"],
@@ -191,6 +192,8 @@ const USER_ONLY_DREAM_KEYS = [
   ["openai", "apiKeyEnv"],
   ["claude", "useApiKey"],
   ["hostedJudgePersonal"],
+  ["brief", "trigger"],
+  ["share"],
 ] as const;
 
 function isObject(value: unknown): value is Record<string, unknown> {

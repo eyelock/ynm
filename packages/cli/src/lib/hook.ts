@@ -67,18 +67,27 @@ export function stopThrottled(sessionId: string, now = Date.now()): boolean {
  * bundle's ynm.mjs).
  */
 export function launchSync(cwd: string): void {
+  launch(cwd, ["sync", "--quiet"], { YNM_NO_CLAUDE_CLI: "1" });
+}
+
+/** Starts the triggered brief of one namespace detached; it needs the writer, the CLI included. */
+export function launchDream(cwd: string, namespace: string): void {
+  launch(cwd, ["dream", "--auto", `--namespace=${namespace}`], { YNM_DREAM_IN_PROGRESS: "1" });
+}
+
+function launch(cwd: string, command: string[], env: Record<string, string>): void {
   let sea = false;
   try {
     sea = (createRequire(import.meta.url)("node:sea") as { isSea(): boolean }).isSea();
   } catch {
     // an older Node without node:sea is never a single executable
   }
-  const args = sea ? ["sync", "--quiet"] : [process.argv[1] as string, "sync", "--quiet"];
+  const args = sea ? command : [process.argv[1] as string, ...command];
   spawn(process.execPath, args, {
     cwd,
     detached: true,
     stdio: "ignore",
-    env: { ...process.env, YNM_NO_CLAUDE_CLI: "1" },
+    env: { ...process.env, ...env },
   })
     .on("error", () => {})
     .unref();
@@ -103,6 +112,7 @@ async function answer(event: string, input: HookInput, flags: HookFlags): Promis
   const cwd = flags.cwd ?? (typeof input.cwd === "string" && input.cwd ? input.cwd : undefined);
   // Loaded only when the store is needed, so the prompt hook and a throttled stop start fast.
   const {
+    autoDreamOnStop,
     autoSyncOnStop,
     chooseContextSize,
     CONTEXT_SIZE_ENV,
@@ -132,6 +142,13 @@ async function answer(event: string, input: HookInput, flags: HookFlags): Promis
       repo: worktree.mainRepoPath,
       launch: () => launchSync(worktree.currentPath),
     });
+  await autoDreamOnStop(ynm, {
+    trigger: loaded.config.dream.brief.trigger,
+    env: process.env,
+    home: loaded.home,
+    repo: worktree.mainRepoPath,
+    launch: (namespace) => launchDream(worktree.currentPath, namespace),
+  });
   return out;
 }
 

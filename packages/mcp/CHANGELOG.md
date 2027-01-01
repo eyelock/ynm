@@ -1,5 +1,29 @@
 # @ynm/mcp
 
+## 0.5.0
+
+### Minor Changes
+
+- [#183](https://github.com/eyelock/ynm/pull/183) [`4818593`](https://github.com/eyelock/ynm/commit/481859379920c2079c7c1bc40b44abd1d5cbfa0d) Thanks [@eyelock](https://github.com/eyelock)! - A loopback `ynm serve --http` with no authentication configured now requires a local token, as ADR-017 decides: 32 random bytes generated on first start into `serve-token` in the ynm home (mode 600). A request without it is refused, `/health` reports `auth: local-token`, and `ynm client install <client> --http <loopback url> --scope user` reads the token itself. The start-up line names the token file and never prints the token, and with `--scope project` (the default) and no `--token` the install is refused, so the token is never written into a file in the work tree. `--no-auth` still serves without authentication (ynm [#179](https://github.com/eyelock/ynm/issues/179)).
+
+- [#227](https://github.com/eyelock/ynm/pull/227) [`4633413`](https://github.com/eyelock/ynm/commit/463341312f7e95240157c23ae7cc788f2c4b0acc) Thanks [@eyelock](https://github.com/eyelock)! - On a hosted store, only person `<id>` may change a memory in `user/<id>`, as ADR-019 decides: remember into it, supersede, annotate (and so pin) and forget are refused for any other person and for every shared actor (`token:static`, `client:<id>`), with HTTP 403 and the error code `forbidden_namespace`, audited as a refusal. A call inside a JSON-RPC batch is answered on its own instead: its result carries `forbidden_namespace`, the HTTP status is not 403, and the audit event is the batch's (status 200, outcome `ok`) with that call recorded as status `error`. Every other namespace stays open to every writer. One `canAlter(namespace)` on the service view carries the rule for MCP, the function and the CLI's remote edit; a stdio or locally opened store has no caller and is unaffected. `memory_consolidate` by a caller leaves memories they may not change alone and lists them in `skipped`. There is no override over MCP: an operator uses the ynm CLI on the store (ynm [#169](https://github.com/eyelock/ynm/issues/169)).
+
+### Patch Changes
+
+- [#275](https://github.com/eyelock/ynm/pull/275) [`e586a84`](https://github.com/eyelock/ynm/commit/e586a84e26b6e095f2175171ea9b1ac8f4ad9b41) Thanks [@eyelock](https://github.com/eyelock)! - ynm writes fewer metrics to a ynr spool. A command writes none, except a failure counter that is not zero; a server writes its metrics only when they change, leaving out failure counters at zero, and its full set every 12 hours. Metrics sent to an OTLP endpoint are unchanged. Where `ynr serve` ships the spool, its long-term totals no longer include the duration of ynm commands (ynm [#259](https://github.com/eyelock/ynm/issues/259)).
+
+- [#318](https://github.com/eyelock/ynm/pull/318) [`1b5556d`](https://github.com/eyelock/ynm/commit/1b5556dd675fec7c4ad744387ee324b5950b9832) Thanks [@eyelock](https://github.com/eyelock)! - Local clients no longer offer `memory_people` actions that always failed (ynm [#288](https://github.com/eyelock/ynm/issues/288)). Over stdio, where nobody is signed in, `ynm serve` leaves `memory_people` out. The Pi extension offers `whoami` alone: run `ynm client install pi` again to get it. A hosted server is unchanged.
+
+- [#291](https://github.com/eyelock/ynm/pull/291) [`488f11b`](https://github.com/eyelock/ynm/commit/488f11b4ccb95d3ba02baaceaee892c9cdd5ce0c) Thanks [@eyelock](https://github.com/eyelock)! - ynm's spans, logs and metrics carry the session's resource attributes from `YNR_RESOURCE_ATTRIBUTES` (ynr ADR-006), so they can be placed in a session under a vendor CLI that does not pass `OTEL_RESOURCE_ATTRIBUTES` on. `OTEL_RESOURCE_ATTRIBUTES` wins for a key both carry. A server shared by several sessions cannot place its records in them (ynm [#253](https://github.com/eyelock/ynm/issues/253)).
+
+- [#317](https://github.com/eyelock/ynm/pull/317) [`17accd0`](https://github.com/eyelock/ynm/commit/17accd090d5fb5dfab95719be8f59a65e21b32cc) Thanks [@eyelock](https://github.com/eyelock)! - With no `ynr serve` running, ynm now keeps its own files in the laptop ynr spool within 256 MiB and 50,000 files, removing the oldest about once an hour (a few times in a row while catching up) and counting each removal in `.ynm.trim`. Create the spool once with `ynr init`, or `mkdir -p -m 700 "${XDG_STATE_HOME:-$HOME/.local/state}/ynr/spool/local"` (ynm [#260](https://github.com/eyelock/ynm/issues/260)).
+- Updated dependencies [[`30b4616`](https://github.com/eyelock/ynm/commit/30b4616107c16886df992b6fa69a043df1b017ec), [`853a1f6`](https://github.com/eyelock/ynm/commit/853a1f6e0a6474b78fb1bd64c820ef3f0ffd7ddb), [`e586a84`](https://github.com/eyelock/ynm/commit/e586a84e26b6e095f2175171ea9b1ac8f4ad9b41), [`1b5556d`](https://github.com/eyelock/ynm/commit/1b5556dd675fec7c4ad744387ee324b5950b9832), [`4818593`](https://github.com/eyelock/ynm/commit/481859379920c2079c7c1bc40b44abd1d5cbfa0d), [`47a7cdd`](https://github.com/eyelock/ynm/commit/47a7cdd83ca2ba986b44d2b7daff7a195ce88df6), [`4633413`](https://github.com/eyelock/ynm/commit/463341312f7e95240157c23ae7cc788f2c4b0acc), [`cfbbe57`](https://github.com/eyelock/ynm/commit/cfbbe577d9dc937e244db8832e20b9448b18e1e7), [`ef0c400`](https://github.com/eyelock/ynm/commit/ef0c400e063f474deb2fdcc6cb264d39a55d00b1), [`488f11b`](https://github.com/eyelock/ynm/commit/488f11b4ccb95d3ba02baaceaee892c9cdd5ce0c), [`17accd0`](https://github.com/eyelock/ynm/commit/17accd090d5fb5dfab95719be8f59a65e21b32cc), [`cce94eb`](https://github.com/eyelock/ynm/commit/cce94ebec1d04cdb87856b69240a5715989f8780)]:
+  - @ynm/service@0.7.0
+  - @ynm/telemetry@0.4.4
+  - @ynm/index@0.3.11
+  - @ynm/store@0.4.10
+  - @ynm/wiki@0.3.11
+
 ## 0.4.11
 
 ### Patch Changes

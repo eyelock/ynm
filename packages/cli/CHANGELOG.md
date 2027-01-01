@@ -1,5 +1,58 @@
 # @ynm/cli
 
+## 0.7.0
+
+### Minor Changes
+
+- [#224](https://github.com/eyelock/ynm/pull/224) [`853a1f6`](https://github.com/eyelock/ynm/commit/853a1f6e0a6474b78fb1bd64c820ef3f0ffd7ddb) Thanks [@eyelock](https://github.com/eyelock)! - `ynm init` no longer leaves a repository's own pre-push hook alone and ynm's check out: when a pre-push hook already exists (a plain hook, lefthook, husky's generated shim, or a `core.hooksPath` directory), init chains to it. The existing hook runs first, kept beside ynm's as `pre-push.ynm-prev`; if it fails the push stops and ynm's check does not run; then `ynm sync --quiet` runs. `git status --porcelain` is unchanged, so a hook that is tracked, or in an un-ignored directory inside the work tree, is still left alone with a note (part 3 of ynm [#128](https://github.com/eyelock/ynm/issues/128)).
+
+- [#183](https://github.com/eyelock/ynm/pull/183) [`4818593`](https://github.com/eyelock/ynm/commit/481859379920c2079c7c1bc40b44abd1d5cbfa0d) Thanks [@eyelock](https://github.com/eyelock)! - A loopback `ynm serve --http` with no authentication configured now requires a local token, as ADR-017 decides: 32 random bytes generated on first start into `serve-token` in the ynm home (mode 600). A request without it is refused, `/health` reports `auth: local-token`, and `ynm client install <client> --http <loopback url> --scope user` reads the token itself. The start-up line names the token file and never prints the token, and with `--scope project` (the default) and no `--token` the install is refused, so the token is never written into a file in the work tree. `--no-auth` still serves without authentication (ynm [#179](https://github.com/eyelock/ynm/issues/179)).
+
+### Patch Changes
+
+- [#266](https://github.com/eyelock/ynm/pull/266) [`79e13f7`](https://github.com/eyelock/ynm/commit/79e13f79d012c9a0b28a0e32ec5faecb5a9d08da) Thanks [@eyelock](https://github.com/eyelock)! - A namespace listed in `dream.brief.trigger.namespaces` is briefed by itself: the Stop hook starts
+  `ynm dream --auto` in the background after 20 new memories, or 14 days with at least one new. Both
+  numbers are config. `ynm status` shows when each was last briefed and whether that failed. Off by
+  default. A committed file, such as a repository's `.ynm/config.json`, cannot turn it on or off.
+
+- [#293](https://github.com/eyelock/ynm/pull/293) [`a98a38d`](https://github.com/eyelock/ynm/commit/a98a38de99d5aee908b949b9362fd53bbbddac61) Thanks [@eyelock](https://github.com/eyelock)! - With `dream.share.consent` (off by default), each namespace whose memories led to a share
+  candidate is asked for a yes or no, with `ynm consent` or the `memory_consent` tool. The review
+  queue shows how many said what, never which. A no, or 30 days without an answer, withdraws that
+  namespace's memories.
+
+- [#270](https://github.com/eyelock/ynm/pull/270) [`e55edce`](https://github.com/eyelock/ynm/commit/e55edced9b8ee194fc5f195c529e504ed7bc90d7) Thanks [@eyelock](https://github.com/eyelock)! - `ynm dream` can propose an idea held in several namespaces of one store as one shared memory. The
+  `share` pass is off until `dream.share.enabled` is set. It puts a personal candidate, in neutral
+  words and with the number of namespaces, in the review queue. It needs a Writer.
+
+- [#294](https://github.com/eyelock/ynm/pull/294) [`9715c45`](https://github.com/eyelock/ynm/commit/9715c45d0910095f7d41c57e6a6390a2390c88f9) Thanks [@eyelock](https://github.com/eyelock)! - `ynm review` and the new `memory_review` tool approve or reject a proposed shared memory. Approval
+  writes one shared memory with no link back to the personal ones, which are marked as covered by
+  it and no longer enter a brief. One changed since it was proposed is not covered, and can be
+  proposed again. A rejection takes a reason.
+
+- [#290](https://github.com/eyelock/ynm/pull/290) [`504da46`](https://github.com/eyelock/ynm/commit/504da46c342b332c4e366e75c5deb4aab620bedc) Thanks [@eyelock](https://github.com/eyelock)! - The released binary starts faster. A hook now runs without loading the command-line framework and
+  commands first, and binaries built for the build machine's own platform (darwin/arm64 and
+  linux/amd64) ship V8's code cache.
+
+- [#275](https://github.com/eyelock/ynm/pull/275) [`e586a84`](https://github.com/eyelock/ynm/commit/e586a84e26b6e095f2175171ea9b1ac8f4ad9b41) Thanks [@eyelock](https://github.com/eyelock)! - ynm writes fewer metrics to a ynr spool. A command writes none, except a failure counter that is not zero; a server writes its metrics only when they change, leaving out failure counters at zero, and its full set every 12 hours. Metrics sent to an OTLP endpoint are unchanged. Where `ynr serve` ships the spool, its long-term totals no longer include the duration of ynm commands (ynm [#259](https://github.com/eyelock/ynm/issues/259)).
+
+- [#318](https://github.com/eyelock/ynm/pull/318) [`1b5556d`](https://github.com/eyelock/ynm/commit/1b5556dd675fec7c4ad744387ee324b5950b9832) Thanks [@eyelock](https://github.com/eyelock)! - Local clients no longer offer `memory_people` actions that always failed (ynm [#288](https://github.com/eyelock/ynm/issues/288)). Over stdio, where nobody is signed in, `ynm serve` leaves `memory_people` out. The Pi extension offers `whoami` alone: run `ynm client install pi` again to get it. A hosted server is unchanged.
+
+- [#312](https://github.com/eyelock/ynm/pull/312) [`47a7cdd`](https://github.com/eyelock/ynm/commit/47a7cdd83ca2ba986b44d2b7daff7a195ce88df6) Thanks [@eyelock](https://github.com/eyelock)! - A namespace filter is case-sensitive in the SQLite index too: `ORG/X` no longer returns the children of `org/x`, which matches the memory index and the record log (ynm [#299](https://github.com/eyelock/ynm/issues/299)).
+
+- [#291](https://github.com/eyelock/ynm/pull/291) [`488f11b`](https://github.com/eyelock/ynm/commit/488f11b4ccb95d3ba02baaceaee892c9cdd5ce0c) Thanks [@eyelock](https://github.com/eyelock)! - ynm's spans, logs and metrics carry the session's resource attributes from `YNR_RESOURCE_ATTRIBUTES` (ynr ADR-006), so they can be placed in a session under a vendor CLI that does not pass `OTEL_RESOURCE_ATTRIBUTES` on. `OTEL_RESOURCE_ATTRIBUTES` wins for a key both carry. A server shared by several sessions cannot place its records in them (ynm [#253](https://github.com/eyelock/ynm/issues/253)).
+
+- [#317](https://github.com/eyelock/ynm/pull/317) [`17accd0`](https://github.com/eyelock/ynm/commit/17accd090d5fb5dfab95719be8f59a65e21b32cc) Thanks [@eyelock](https://github.com/eyelock)! - With no `ynr serve` running, ynm now keeps its own files in the laptop ynr spool within 256 MiB and 50,000 files, removing the oldest about once an hour (a few times in a row while catching up) and counting each removal in `.ynm.trim`. Create the spool once with `ynr init`, or `mkdir -p -m 700 "${XDG_STATE_HOME:-$HOME/.local/state}/ynr/spool/local"` (ynm [#260](https://github.com/eyelock/ynm/issues/260)).
+
+- [#281](https://github.com/eyelock/ynm/pull/281) [`cce94eb`](https://github.com/eyelock/ynm/commit/cce94ebec1d04cdb87856b69240a5715989f8780) Thanks [@eyelock](https://github.com/eyelock)! - `sync` records what it pushed with one `git update-ref` process in all, not one for each shard, and leaves refs that have not changed alone.
+- Updated dependencies [[`30b4616`](https://github.com/eyelock/ynm/commit/30b4616107c16886df992b6fa69a043df1b017ec), [`853a1f6`](https://github.com/eyelock/ynm/commit/853a1f6e0a6474b78fb1bd64c820ef3f0ffd7ddb), [`e586a84`](https://github.com/eyelock/ynm/commit/e586a84e26b6e095f2175171ea9b1ac8f4ad9b41), [`1b5556d`](https://github.com/eyelock/ynm/commit/1b5556dd675fec7c4ad744387ee324b5950b9832), [`4818593`](https://github.com/eyelock/ynm/commit/481859379920c2079c7c1bc40b44abd1d5cbfa0d), [`47a7cdd`](https://github.com/eyelock/ynm/commit/47a7cdd83ca2ba986b44d2b7daff7a195ce88df6), [`4633413`](https://github.com/eyelock/ynm/commit/463341312f7e95240157c23ae7cc788f2c4b0acc), [`cfbbe57`](https://github.com/eyelock/ynm/commit/cfbbe577d9dc937e244db8832e20b9448b18e1e7), [`ef0c400`](https://github.com/eyelock/ynm/commit/ef0c400e063f474deb2fdcc6cb264d39a55d00b1), [`488f11b`](https://github.com/eyelock/ynm/commit/488f11b4ccb95d3ba02baaceaee892c9cdd5ce0c), [`17accd0`](https://github.com/eyelock/ynm/commit/17accd090d5fb5dfab95719be8f59a65e21b32cc), [`cce94eb`](https://github.com/eyelock/ynm/commit/cce94ebec1d04cdb87856b69240a5715989f8780)]:
+  - @ynm/service@0.7.0
+  - @ynm/telemetry@0.4.4
+  - @ynm/mcp@0.5.0
+  - @ynm/index@0.3.11
+  - @ynm/store@0.4.10
+  - @ynm/models@0.4.6
+  - @ynm/wiki@0.3.11
+
 ## 0.6.8
 
 ### Patch Changes

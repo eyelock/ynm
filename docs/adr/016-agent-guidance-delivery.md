@@ -177,8 +177,10 @@ but guidance or hooks are missing.
   to `CLAUDE.md`; Claude Code gets the session-start hook's context and one-line instruction, the
   prompt nudge and the server's instructions. Carrying the whole block in `additionalContext`,
   when no file Claude loads has it, is not done.
-- **Other hook managers.** How the pre-push hook coexists with husky, lefthook or
-  `core.hooksPath` is unchanged and open.
+- **Other hook managers.** Decided 2026-12-12 (ynm #128): when a pre-push hook already exists
+  (plain, husky, lefthook or `core.hooksPath`), init chains to it, the existing hook first and
+  then ynm's check; a hook git tracks is left alone, since changing it would change
+  `git status`.
 
 ## Alternatives considered
 
@@ -232,4 +234,5 @@ but guidance or hooks are missing.
   paragraph and its tracked-files and guidance paragraphs were rewritten to match (the former
   statement that init applies the project-scope server entry, guidance block and hooks no longer
   holds). Accepted.
+- 2026-12-24: the Stop hook can also brief a namespace in the background. For each namespace listed in `dream.brief.trigger` that is due, it starts `ynm dream --auto` detached ([configuration](../reference/configuration.md#the-automatic-brief)).
 - 2026-12-24: the skill is renamed `ynm-agent`. The include in the Decision is now `{ "git": "https://github.com/eyelock/ynm", "path": ".agents", "pick": ["skills/ynm-agent"] }`, and ynm's harness installs as `ynm-agent`. An include of the old path with no tag or commit ref no longer resolves, so installing replaces it; a pinned one and a user's other includes of the ynm repository are kept. Accepted.

@@ -151,21 +151,15 @@ export async function hasUnpushed(repo: string, level: Level, remote: string): P
 }
 
 /**
- * Points the tracking ref for a ref the remote now holds at `sha`, the object the push was
- * given. Never re-read the local ref here: a write that lands after the push is not on the remote.
+ * Points each tracking ref at the object the remote now holds, all in one git process however
+ * many there are (ynm #278). The batch is one transaction, so if git refuses it (say another
+ * process holds one ref's lock) each ref is tried alone and the rest are still recorded.
  */
-async function recordPushed(
-  p: SyncParams,
-  ref: string,
-  sha: string,
-  notesLocal: string,
-  notesTracking: string
-): Promise<void> {
-  const docs = documentPrefix(p.level);
-  const tracked = ref.startsWith(docs)
-    ? documentTrackingPrefix(p.remote, p.level) + ref.slice(docs.length)
-    : notesTracking + ref.slice(notesLocal.length);
-  await gitOrNull(["update-ref", tracked, sha], { cwd: p.repo });
+async function recordPushed(repo: string, updates: Array<[string, string]>): Promise<void> {
+  if (updates.length === 0) return;
+  const input = updates.map(([ref, sha]) => `update ${ref} ${sha}\n`).join("");
+  if ((await gitOrNull(["update-ref", "--stdin"], { cwd: repo, input })) !== null) return;
+  for (const [ref, sha] of updates) await gitOrNull(["update-ref", ref, sha], { cwd: repo });
 }
 
 /**
@@ -290,12 +284,12 @@ export async function syncDistributed(p: SyncParams): Promise<SyncResult> {
       documentTrackingPrefix(p.remote, p.level)
     );
     const docs = documentPrefix(p.level);
-    const differs = (ref: string): boolean => {
-      const t = ref.startsWith(docs)
+    const trackedName = (ref: string): string =>
+      ref.startsWith(docs)
         ? documentTrackingPrefix(p.remote, p.level) + ref.slice(docs.length)
         : tracking + ref.slice(local.length);
-      return trackedNow.get(t) !== pushedShas.get(ref);
-    };
+    const differs = (ref: string): boolean =>
+      trackedNow.get(trackedName(ref)) !== pushedShas.get(ref);
     if (fetchedOk && ![...notes, ...documents].some(differs)) return result;
     const refspecs = [
       ...(notes.length > 0 ? [`${local}*:${local}*`] : []),
@@ -305,13 +299,15 @@ export async function syncDistributed(p: SyncParams): Promise<SyncResult> {
       const out = await git(["push", "--porcelain", target, ...refspecs], { cwd: p.repo, env });
       result.pushed = pushedRefs(out);
       // Push only updates tracking refs that a configured fetch line maps (not documents, not a
-      // mirror's URL target), so record what the remote now holds for `hasUnpushed`.
-      await guard(async () => {
-        for (const ref of [...notes, ...documents]) {
-          const sha = pushedShas.get(ref);
-          if (sha) await recordPushed(p, ref, sha, local, tracking);
-        }
-      });
+      // mirror's URL target), so record what the remote now holds for `hasUnpushed`. Record the
+      // objects the push was given, never a re-read of the local ref: a write that lands after
+      // the push is not on the remote. A ref already recorded at that object is left alone.
+      const updates: Array<[string, string]> = [];
+      for (const ref of [...notes, ...documents]) {
+        const sha = pushedShas.get(ref);
+        if (sha && differs(ref)) updates.push([trackedName(ref), sha]);
+      }
+      await guard(() => recordPushed(p.repo, updates));
       return result;
     } catch (err) {
       const msg = (err as Error).message;

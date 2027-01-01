@@ -1,5 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  truncateSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,13 +19,14 @@ import { ExportResultCode } from "@opentelemetry/core";
 import { InMemoryLogRecordExporter } from "@opentelemetry/sdk-logs";
 import { AggregationTemporality, InMemoryMetricExporter } from "@opentelemetry/sdk-metrics";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
 import { compilePatterns, logBody, REDACTED, redactText } from "./redact.js";
 import {
   ATTR_YNM_OUTCOME,
   EVENT_YNM_TOOL_STARTED,
   METRIC_YNM_TOOL_CALL_DURATION,
 } from "./registry.gen.js";
+import { FULL_METRICS_MS } from "./spool-metrics.js";
 import {
   addRedaction,
   beginSpan,
@@ -365,7 +377,7 @@ describe("the ynr spool", () => {
     ).toEqual({ kind: "off" });
   });
 
-  it("writes spans, events and metrics as OTLP JSON lines, joining TRACEPARENT", async () => {
+  it("writes a command's spans and events, and no metrics, joining TRACEPARENT", async () => {
     const dir = join(scratch(), "local");
     const env = { YNR_SPOOL: dir, TRACEPARENT: traceparent };
     expect(await startTelemetry({ version: "1", env })).toBe(true);
@@ -382,13 +394,48 @@ describe("the ynr spool", () => {
       expect.objectContaining({ name: "ynm remember", traceId: TRACE, parentSpanId: PARENT }),
     ]);
     expect(spooled.events).toContain("ynm.command.started");
-    expect(spooled.metrics).toEqual(
-      expect.arrayContaining([
-        "ynm.telemetry.export.failures",
-        "ynm.telemetry.spool.dropped",
-        "ynm.telemetry.spool.errors",
-      ])
+    expect(spooled.metrics).toEqual([]);
+  });
+
+  it("keeps ynm's files in the laptop spool within 256 MiB with no ynr serve", async () => {
+    const state = scratch();
+    const dir = join(state, "ynr", "spool", "local");
+    mkdirSync(dir, { recursive: true });
+    const MiB = 1024 * 1024;
+    // Sparse files an earlier process left, oldest first: 320 MiB of ynm's and one of ynh's.
+    const leave = (name: string, minutesAgo: number) => {
+      const path = join(dir, name);
+      writeFileSync(path, "");
+      truncateSync(path, 8 * MiB);
+      const at = new Date(Date.now() - minutesAgo * 60_000);
+      utimesSync(path, at, at);
+    };
+    const id = "6f1c2a9e-3b7d-4c51-9a40-1d2e3f4a5b6c";
+    const ynm = Array.from(
+      { length: 40 },
+      (_, i) => `ynm-${id}-${String(i + 1).padStart(6, "0")}.jsonl`
     );
+    ynm.forEach((name, i) => {
+      leave(name, 100 - i);
+    });
+    leave(`ynh-${id}-000001.jsonl`, 200);
+
+    expect(await startTelemetry({ version: "1", env: { XDG_STATE_HOME: state } })).toBe(true);
+    await withSpan("ynm remember", {}, async () => {});
+    await shutdownTelemetry();
+
+    const left = readdirSync(dir).filter((f) => f.startsWith("ynm-"));
+    const bytes = left.reduce((sum, f) => sum + statSync(join(dir, f)).size, 0);
+    expect(bytes).toBeLessThanOrEqual(256 * MiB);
+    expect(existsSync(join(dir, ynm[0] ?? ""))).toBe(false);
+    expect(existsSync(join(dir, ynm.at(-1) ?? ""))).toBe(true);
+    expect(existsSync(join(dir, `ynh-${id}-000001.jsonl`))).toBe(true);
+    // Every removal is counted.
+    const passes = readFileSync(join(dir, ".ynm.trim"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { files: number });
+    expect(passes.at(-1)?.files).toBe(ynm.filter((f) => !left.includes(f)).length);
   });
 
   it("never fails or blocks when the spool cannot be written", async () => {
@@ -405,6 +452,59 @@ describe("the ynr spool", () => {
     await shutdownTelemetry();
     expect(Date.now() - began).toBeLessThan(5000);
     expect(telemetryEnabled()).toBe(false);
+  });
+});
+
+describe("metrics written to the spool", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const call = () =>
+    withSpan("work", { metric: METRIC_YNM_TOOL_CALL_DURATION }, async () => undefined);
+
+  it("a command writes a failure counter that is not zero, and nothing else", async () => {
+    const block = join(scratch(), "blocked");
+    writeFileSync(block, "");
+    const dir = join(block, "local");
+    expect(await startTelemetry({ version: "1", env: { YNR_SPOOL: dir } })).toBe(true);
+    await call();
+    await flushTelemetry(5000); // nothing can be written yet, which the writer counts
+    rmSync(block);
+    await shutdownTelemetry(5000);
+    const names = [...new Set(readSpool(dir).metrics)].sort();
+    expect(names).toEqual(["ynm.telemetry.spool.dropped", "ynm.telemetry.spool.errors"]);
+  });
+
+  it("an idle server writes nothing between its 12-hour writes of the full set", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const dir = join(scratch(), "local");
+    await startTelemetry({ version: "1", env: { YNR_SPOOL: dir }, server: true });
+    const written = async () => {
+      await flushTelemetry(5000);
+      return readSpool(dir).metrics;
+    };
+    expect(await written()).toEqual([]);
+
+    await call();
+    const first = await written();
+    expect(first).toEqual(["ynm.tool.call.duration"]); // the failure counters are zero
+    expect(await written()).toEqual(first);
+    expect(await written()).toEqual(first);
+    await call();
+    expect(await written()).toEqual([...first, ...first]);
+
+    vi.setSystemTime(Date.now() + FULL_METRICS_MS);
+    const full = (await written()).slice(2);
+    expect(full.sort()).toEqual([
+      "ynm.telemetry.export.failures",
+      "ynm.telemetry.spool.dropped",
+      "ynm.telemetry.spool.errors",
+      "ynm.tool.call.duration",
+    ]);
+    expect((await written()).length).toBe(6);
+    vi.setSystemTime(Date.now() + FULL_METRICS_MS);
+    expect((await written()).length).toBe(10);
   });
 });
 
@@ -646,6 +746,51 @@ describe("passing the trace on", () => {
       ]);
     } finally {
       await server.close();
+    }
+  });
+});
+
+describe("the session resource variable", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const exportAll = async (env: NodeJS.ProcessEnv) => {
+    const telemetry = await startMemoryTelemetry({ version: "9.9.9", env });
+    await withSpan(
+      "ynm.tool",
+      { metric: METRIC_YNM_TOOL_CALL_DURATION, started: EVENT_YNM_TOOL_STARTED },
+      async () => {}
+    );
+    const { spans, logs, metrics } = await telemetry.exported();
+    return [spans[0]?.resource, logs[0]?.resource, metrics[0]?.resource.attributes];
+  };
+
+  it("is merged into spans, logs and metrics, under OTEL_RESOURCE_ATTRIBUTES", async () => {
+    vi.stubEnv("OTEL_RESOURCE_ATTRIBUTES", "ynh.label.seat=operator");
+    const resources = await exportAll({
+      YNR_RESOURCE_ATTRIBUTES:
+        "ynh.session.id=abc,ynh.label.seat=session,ynh.label.note=a%20b%2Cc,service.name=other," +
+        "service.version=0,service.instance.id=1,junk,=empty,ynh.label.bad=%zz",
+    });
+    for (const resource of resources) {
+      expect(resource).toMatchObject({
+        "ynh.session.id": "abc",
+        "ynh.label.seat": "operator",
+        "ynh.label.note": "a b,c",
+        "service.name": "ynm",
+        "service.version": "9.9.9",
+      });
+      expect(resource?.["service.instance.id"]).toMatch(/^[0-9a-f-]{36}$/);
+      expect(resource).not.toHaveProperty("ynh.label.bad");
+      expect(resource).not.toHaveProperty("junk");
+      expect(Object.keys(resource ?? {})).not.toContain("");
+    }
+  });
+
+  it("is not needed", async () => {
+    vi.stubEnv("OTEL_RESOURCE_ATTRIBUTES", "");
+    for (const resource of await exportAll({})) {
+      expect(resource).toMatchObject({ "service.name": "ynm" });
+      expect(resource).not.toHaveProperty("ynh.session.id");
     }
   });
 });

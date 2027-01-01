@@ -8,6 +8,7 @@ import {
 import { guidance, guidanceNames, type Level } from "@ynm/model";
 import {
   emptyContextNote,
+  ForbiddenNamespaceError,
   openYnm,
   REMEMBER_INTENT_EXAMPLES,
   TOOL_SPECS,
@@ -26,7 +27,7 @@ import {
   withSpan,
 } from "@ynm/telemetry";
 import { z } from "zod";
-import { jsonBytes, recordCall } from "./audit.js";
+import { jsonBytes, recordCall, recordRefusal } from "./audit.js";
 import { storeFor } from "./identity.js";
 
 export interface YnmServerOptions {
@@ -41,6 +42,11 @@ export interface YnmServerOptions {
    * inferred from `noPersonal`: personal and distributed, or distributed alone.
    */
   levels?: readonly Level[];
+  /**
+   * The client is a local one, over stdio: nobody is signed in there, so `memory_people`, which
+   * acts on the signed-in caller, is not offered.
+   */
+  stdio?: boolean;
 }
 
 function levelLine(levels: readonly Level[]): string {
@@ -129,6 +135,7 @@ export function createYnmServer(
   );
 
   for (const spec of TOOL_SPECS as readonly ToolSpec[]) {
+    if (opts.stdio && spec.name === "memory_people") continue;
     server.registerTool(
       spec.name,
       {
@@ -173,6 +180,8 @@ export function createYnmServer(
               return toolResult(r.data, r.guidance);
             } catch (err) {
               recordCall({ tool: spec.name, status: "error", inputBytes });
+              if (err instanceof ForbiddenNamespaceError)
+                recordRefusal({ code: err.code, message: err.message });
               span.outcome("error", err instanceof Error ? err.name || "Error" : typeof err);
               return errorResult(err);
             }

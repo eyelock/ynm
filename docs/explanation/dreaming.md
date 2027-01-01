@@ -22,7 +22,7 @@ Dreaming only ever appends records: a `supersede`, an `annotate`, a `tombstone`.
 or deletes a line, so it is safe to run on any clone, its results merge with everyone else's,
 and every change it makes can be traced and undone.
 
-## The seven passes
+## The eight passes
 
 A dream runs these in order over one namespace, or over everything:
 
@@ -49,6 +49,8 @@ A dream runs these in order over one namespace, or over everything:
    counted from when the memory was recorded. No model.
 7. **Brief.** The Writer keeps one short, ranked list of rules and current facts for each
    namespace, from the memories it has not read yet. See [The brief](#the-brief).
+8. **Share.** Off by default. An idea held in several namespaces is proposed once, as a candidate
+   for shared memory. See [From many namespaces to shared](#from-many-namespaces-to-shared).
 
 A dream keeps a memory's start and end dates (`validFrom`, `validTo`): a promoted copy and a
 normalised version carry them over. A merge of two duplicates keeps the widest span either one
@@ -61,8 +63,9 @@ a bounded number of judgments.
 ## The brief
 
 A brief is what a new session needs from a namespace, condensed ahead of time: a ranked list of
-rules and current facts. It is one `reflective` memory per namespace (one in each shared store
-that holds the namespace, see below), with the subject `brief:<namespace>`. A dream that changes it supersedes it. Its `data` holds the
+rules and current facts. It is a `reflective` memory with the subject `brief:<namespace>`. A
+namespace usually has one; a shared namespace has one in each shared store that holds it, and a
+personal one beside them for its personal memories (see [below](#the-brief)). A dream that changes it supersedes it. Its `data` holds the
 items (`dataSchema` `ynm.brief/v1`, [the brief's shape](../reference/record-format.md#brief-data)),
 and its content is the same list as text. Session namespaces get none.
 
@@ -91,14 +94,18 @@ takes no items from a personal one.
 - **Every draft is checked.** Each new or changed item is checked against its sources for claims
   they do not support and wrong dates. An item that fails is left out, its sources are flagged
   for review, and any item it would have replaced stays.
-- **Personal stays personal.** A brief with any personal source is personal. A namespace other
-  than someone's own `user/<id>` that holds shared memory is a shared one, and its brief is made
-  from shared memory only. When anything personal is involved, the check never goes to a hosted
+- **Personal stays personal.** A brief with any personal source is personal, and is never synced.
+  A namespace other than someone's own `user/<id>` that holds shared memory is a shared one: each
+  shared brief is made from shared memory only, and its personal memories get a personal brief of
+  their own, made from them alone. Each memory is read for one brief, so a rule needs its two
+  sources on the same side. When a namespace with a personal brief comes to hold shared memory,
+  that brief keeps only the items that rest on a personal memory. When anything personal is involved, the check never goes to a hosted
   judge, even with `dream.hostedJudgePersonal` on: the Writer's model does it. Nor is the write of
   a personal brief judged by a hosted judge.
 - **One store's text stays in that store.** A shared brief is made from one shared store and
   written to it, so a namespace held by two stores (`common`, say) has a brief in each. Only a
-  personal brief takes from more than one.
+  personal brief takes from more than one. Session start and `ynm context` print the items of all
+  of a namespace's briefs together, the same words once.
 - **It has a size.** The text stays within `dream.brief.maxChars` (4000 characters). A new item
   in a full brief merges with a lower-ranked one, or takes its place.
 - **It follows its sources.** An item whose sources all state an end (`validTo`) ends with the
@@ -131,8 +138,8 @@ ynm brief rewrite common <item> --text "Tag releases from main only." --reason "
 An agent does the same with the [`memory_brief`](../reference/mcp.md#memory_brief) tool. The
 `<item>` is the id `list` prints beside each item. It follows the item's text, not its rank, so a
 dream that reorders the brief does not move your correction onto another item, and a rewritten
-item gets a new id. A namespace held by two stores has a brief in each, and an item is corrected
-in every one that holds it. The command reads the stores mounted on this machine; for a brief in
+item gets a new id. A namespace can have several briefs (one in each shared store, and a personal
+one); `list` shows each, and an item is corrected in every one that holds it. The command reads the stores mounted on this machine; for a brief in
 a hosted store, use that server's `memory_brief` tool.
 
 The correction takes effect at once and is kept in the brief against the item's sources, so it
@@ -167,6 +174,98 @@ When a dream writes a brief it records in its `data` how many items it added and
 many corrections were made since a dream last wrote it (`counts`: numbers only). The dream's
 report says the same. A dream that changes nothing writes nothing, and neither does this record;
 nor does a failed run that only takes forgotten text out.
+
+## From many namespaces to shared
+
+A lesson learned separately in several namespaces (for one person, several projects) is worth
+saying once. With `dream.share.enabled`, the share pass looks for it:
+
+```json
+{ "dream": { "share": { "enabled": true, "minNamespaces": 3 } } }
+```
+
+The setting is ignored in a repository's
+[committed files](../reference/configuration.md#committed-files): only you turn it on.
+
+- **What it compares.** The memories of one store, never across stores. Working memory,
+  occurrences, briefs, session namespaces and `common`, which is already shared ground, are left
+  out. The local index groups memories that use similar words, one from each of several
+  namespaces, at no model cost. So an idea worded quite differently in each place can be missed.
+- **Who reads them.** To find ideas, only the [Writer](#judges-and-writers-are-different-things), never a judge (with consent on, a judge may later check a candidate: see [Asking each namespace](#asking-each-namespace)).
+  It is given each group's text (up to 400 characters a memory), with the namespaces replaced by
+  numbers. An `openai-compatible` writer on another machine is not given personal memories.
+- **What it writes.** A personal memory in your own namespace, flagged for review: the idea in
+  neutral words and the number of namespaces it was found in. A draft that names a namespace,
+  repeats five or more words in a row from any memory the Writer was given in that call, holds a quotation or matches a secret
+  pattern is left out. These checks are on the wording: read a candidate before you share it,
+  since it may still hint at where it came from.
+- **What you see.** `ynm review list` shows the idea and the count. The ids of the memories it
+  was drawn from, and of the version of each that was read, are kept in the record, so that
+  approval can mark them, and are not printed by `review list` or `list`. `export` is a copy of the store and includes them.
+- **It is not memory yet.** Recall, the context block, the other passes and the wiki leave a
+  candidate out. Nothing is shared by this pass.
+- **Once each.** A memory is read once per version. An idea already waiting is not proposed
+  again, and one you forgot returns only with a memory it did not have. A waiting candidate is
+  dropped if a memory it was drawn from is forgotten, and the rest are read again.
+
+A dry run calls no model and counts the groups the Writer would be asked about.
+
+### Asking each namespace
+
+One person alone needs only their own approval. Where namespaces belong to different work or
+people, `dream.share.consent` (off by default) also asks each namespace whose memories led to a
+candidate:
+
+```json
+{ "dream": { "share": { "enabled": true, "consent": true, "consentDays": 30 } } }
+```
+
+`ynm consent list <namespace>`, or the [`memory_consent`](../reference/mcp.md#memory_consent) tool,
+shows the candidates that namespace's memories led to, beside its own memories only:
+
+```bash
+ynm consent list project/site
+ynm consent yes project/site <candidate-id>
+ynm consent no project/site <candidate-id>
+```
+
+- **Counts only.** `ynm review list` shows how many said yes, said no and have not answered,
+  never which.
+- **A no withdraws that namespace's memories, and is final.** A yes can still be turned into a
+  no. The candidate stands if the threshold of other namespaces remains and their memories
+  support its words by themselves: the same check the [brief](#the-brief) makes of an item
+  against its sources, by the same judge, made when the no is given. Otherwise it is dropped.
+- **No answer is not a yes.** `consentDays` (30) after a namespace is first asked, one that has
+  not answered counts as withdrawn and can no longer answer. The next share pass applies this.
+- **When the check cannot be made** (no Writer or judge able to read the sources), the
+  candidate waits, and the next share pass tries again.
+
+This is a courtesy inside one person's store, not access control: the answers are records in the
+store, `ynm export` includes them, and whoever can read the store can read them.
+
+### Approving or rejecting
+
+A candidate waits in the review queue until you approve or reject it, with `ynm review` or the
+[`memory_review`](../reference/mcp.md#memory_review) tool. `review clear` does not apply to it.
+
+```bash
+ynm review list
+ynm review approve <candidate-id>
+ynm review reject <candidate-id> --reason "too general to help"
+```
+
+- **Approve** writes the candidate's words as one shared (distributed) memory in `common`, or in
+  `--namespace`; `--mount` picks the shared store. The secret check runs on the words again, and
+  nothing changes if it refuses them. The shared memory holds no id of the memories it came
+  from, so nothing in it leads back to them.
+- **Covered.** The memories it came from are marked as covered by it, unless one changed after
+  the candidate was drawn from it: that one stays uncovered and can be proposed again. They stay in the store and
+  can be recalled, and the next brief pass drops what a brief drew from them alone. A new version
+  of one is not covered, and forgetting the shared memory uncovers them all.
+- **Refused** when a memory it was drawn from is gone. With consent on, also while any answer is
+  outstanding, or when fewer than `minNamespaces` namespaces are left. A namespace that withdrew
+  has none of its memories covered.
+- **Reject** needs a reason. The idea is proposed again only when new memories support it.
 
 ## Occurrences
 
@@ -311,8 +410,11 @@ again without asking the model twice.
 ## When dreams happen
 
 You can run `ynm dream` yourself, or an agent can call `memory_consolidate`. Ending a session
-runs TTL expiry for that session. A hosted store runs dreams on a schedule. The dream report
-lists, per pass, what was considered, judged, changed, flagged and skipped, the tokens used and
-an estimated cost, and how many memories were fresh and how many the run marked as finished.
-Occurrence retention is reported as its own entry, `retention`, beside `expire`, so retired
-occurrences are never counted as expired working memory.
+runs TTL expiry for that session. A hosted store runs dreams on a schedule. The Stop hook can
+also start a brief by itself, in the background, for a listed namespace that is due. This is off
+by default: see [The automatic brief](../reference/configuration.md#the-automatic-brief).
+
+The dream report lists, per pass, what was considered, judged, changed, flagged and skipped, the
+tokens used and an estimated cost, and how many memories were fresh and how many the run marked
+as finished. Occurrence retention is reported as its own entry, `retention`, beside `expire`, so
+retired occurrences are never counted as expired working memory.

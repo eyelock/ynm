@@ -1,6 +1,6 @@
 {
   "name": "@ynm/models",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "private": true,
   "description": "Judge (decision model) and Writer (generative, structured output) seams and implementations (ADR-012).",
   "license": "MIT",
@@ -29,9 +29,9 @@
   "devDependencies": {
     "@ynm/typescript-config": "workspace:*",
     "@ynm/vitest-config": "workspace:*",
-    "@types/node": "^26.6.6",
-    "@vitest/coverage-v8": "^5.1.1",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }

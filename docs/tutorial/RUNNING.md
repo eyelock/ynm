@@ -46,6 +46,11 @@ to the checkout under test, so a step that needs the repository, such as tutoria
 `make -C "$YNM_REPO" keycloak`, works from the sandbox. Steps marked `skip unless YNM_REPO`
 (tutorial 12) still run only when you set it yourself.
 
+Model keys and endpoints in your shell (`TYPESAFE_API_KEY`, `OPENAI_API_KEY`,
+`YNM_OPENAI_BASE_URL`, `YNM_OPENAI_MODEL`) are not passed to a tutorial, so a run does not call
+a paid model by accident. The exception is a tutorial with a step marked `skip unless` one of
+them, such as tutorial 8, which gets that one.
+
 Steps that need Docker run when `DOCKER_HOST_AVAILABLE=1` is set, so with Docker running,
 `DOCKER_HOST_AVAILABLE=1 make test-tutorials` runs tutorial 10 end to end against a local
 Keycloak and the Docker demo.

@@ -1,7 +1,8 @@
-import { personIdFor } from "@ynm/model";
+import { personIdFor, sessionNamespace, ulid } from "@ynm/model";
 import { MemoryLog } from "@ynm/store";
 import { DEFAULT_REDACTION } from "./config.js";
 import { IndexManager } from "./indexing.js";
+import { Lifecycle } from "./lifecycle.js";
 import { toolSpec } from "./tools.js";
 import { clientActor, STATIC_TOKEN_ACTOR, Ynm } from "./ynm.js";
 
@@ -198,5 +199,95 @@ describe("people on a hosted store (ADR-017)", () => {
     await expect(run(shared, "memory_people", { action: "whoami" })).rejects.toThrow(
       /no subject to identify a person.*client:ci-runner/
     );
+  });
+});
+
+describe("who may change a user/<id> memory (ADR-019)", () => {
+  it("canAlter refuses another person or a shared actor in user/<id> only; no caller is the operator", async () => {
+    const base = hosted();
+    const a = await base.personFor(auth0);
+    const b = await base.personFor(okta);
+    const alice = base.as({ person: a, login: auth0 });
+    const bob = base.as({ person: b, login: okta });
+    expect(alice.canAlter(`user/${a}`)).toBe(true);
+    expect(bob.canAlter(`user/${a}`)).toBe(false);
+    expect(base.asShared(STATIC_TOKEN_ACTOR).canAlter(`user/${a}`)).toBe(false);
+    expect(base.asShared(clientActor("ci-runner")).canAlter(`user/${a}`)).toBe(false);
+    for (const ns of ["common", "project/x", "team/core", "session/abc"]) {
+      expect(bob.canAlter(ns)).toBe(true);
+      expect(base.asShared(STATIC_TOKEN_ACTOR).canAlter(ns)).toBe(true);
+    }
+    // A stdio or locally opened store has no caller and is never refused.
+    expect(base.canAlter(`user/${a}`)).toBe(true);
+  });
+
+  it("refuses every kind of change by another person, and the operator's CLI still works", async () => {
+    const base = hosted();
+    const a = await base.personFor(auth0);
+    const b = await base.personFor(okta);
+    const alice = base.as({ person: a, login: auth0 });
+    const bob = base.as({ person: b, login: okta });
+    const mine = await alice.remember({ type: "semantic", level: "distributed", content: "Mine" });
+    const refused = /forbidden_namespace.*user\//;
+    await expect(bob.supersede({ memoryId: mine.memoryId, content: "x" })).rejects.toThrow(refused);
+    await expect(bob.annotate({ memoryId: mine.memoryId, tags: ["x"] })).rejects.toThrow(refused);
+    await expect(bob.pin(mine.memoryId)).rejects.toThrow(refused);
+    await expect(bob.forget({ memoryId: mine.memoryId })).rejects.toThrow(refused);
+    await expect(
+      bob.remember({
+        type: "semantic",
+        level: "distributed",
+        content: "y",
+        namespace: `user/${a}`,
+      })
+    ).rejects.toThrow(refused);
+    await expect(
+      base.asShared(STATIC_TOKEN_ACTOR).forget({ memoryId: mine.memoryId })
+    ).rejects.toMatchObject({ code: "forbidden_namespace", namespace: `user/${a}` });
+    await alice.pin(mine.memoryId);
+    // No caller: the operator, as `ynm forget` run on the store itself.
+    await base.forget({ memoryId: mine.memoryId });
+    expect((await base.find(mine.memoryId))?.tombstoned).toBe(true);
+  });
+
+  it("consolidate by a caller skips memories they may not change and reports them", async () => {
+    const log = new MemoryLog("org", "distributed");
+    const base = hosted(log);
+    const a = await base.personFor(auth0);
+    const b = await base.personFor(okta);
+    const alice = base.as({ person: a, login: auth0 });
+    const bob = base.as({ person: b, login: okta });
+    const mk = (who: Ynm) =>
+      who.remember({
+        type: "working",
+        level: "distributed",
+        content: "scratch",
+        namespace: sessionNamespace(ulid()),
+        ttl: "PT1S",
+      });
+    const bobs = await mk(bob);
+    const shared = await mk(alice);
+    // Working memory is filed under session/, so plant one in alice's namespace, as a record
+    // written before the rule existed would be.
+    const [seed] = (await base.records({ includeTombstoned: true })).filter(
+      (r) => r.memoryId === shared.memoryId
+    );
+    if (!seed) throw new Error("no seed record");
+    const planted = ulid();
+    await log.append([{ ...seed, memoryId: planted, recordId: ulid(), namespace: `user/${a}` }]);
+    const later = () => new Date(Date.now() + 3_600_000);
+
+    const report = await new Lifecycle(bob, later).consolidate({ passes: ["expire"] });
+    expect(report.skipped).toEqual([planted]);
+    expect(report.passes.expire?.changed.sort()).toEqual([bobs.memoryId, shared.memoryId].sort());
+    expect((await base.find(planted))?.tombstoned).toBeFalsy();
+
+    // With no caller (the operator, a dream run) nothing is skipped or reported.
+    const operator = await new Lifecycle(base, later).consolidate({
+      passes: ["expire"],
+      dryRun: true,
+    });
+    expect(operator.skipped).toBeUndefined();
+    expect(operator.passes.expire?.candidates).toBe(1);
   });
 });

@@ -9,7 +9,7 @@ for the common commands. Captured from the CLI; ids, hashes, paths and times var
 |---|---|---|
 | `0` | Success | Also: `recall` with no matches, `doctor` with only warnings |
 | `1` | The command ran and failed | `sync` reported a conflict; `doctor` found an error-level check failing; an unknown memory id; git or store errors |
-| `2` | The command refused its input | a missing required flag or argument; a value outside a flag's options; a `--mount` naming a mount that does not exist (`no mount "x" (have: ...)`); an unknown command; input the schema rejects or a malformed JSON flag value (`invalid input: ...`); the redaction gate (`refused: ...`); `purge` without `--yes`; `session end`, `review clear` or `wiki ingest` without their id or file; syncing the personal mount without `--remote` |
+| `2` | The command refused its input | a missing required flag or argument; a value outside a flag's options; a `--mount` naming a mount that does not exist (`no mount "x" (have: ...)`); an unknown command; input the schema rejects or a malformed JSON flag value (`invalid input: ...`); the redaction gate (`refused: ...`); `purge` without `--yes`; `session end`, `review clear`, `review approve`, `review reject` or `wiki ingest` without their id or file; syncing the personal mount without `--remote` |
 
 Errors are printed on stderr, prefixed `Error:`. Output on stdout is only ever the result.
 
@@ -123,7 +123,14 @@ content, in the [record format](record-format.md).
 with age, by the [half-life of its type](memory-types.md). A type that does not fade is always 1. It
 is worked out when the command runs, not stored.
 
-`review list` prints the same shape, limited to memories with `needsReview`.
+`review approve` prints `candidate`, `memoryId` (the shared memory), `mount`, `namespace` and
+`covered`, a count; `review reject` prints `candidate` and `rejected: true`.
+
+`review list` prints the same shape, limited to memories with `needsReview`. A share candidate
+(`dataSchema` `ynm.share-candidate/v1`) has `data.namespaces`, the number of namespaces, and
+`list` and `review list` leave its `data.sources` out. With `dream.share.consent` on, `review list`
+adds `answers` to a candidate: `{ "yes": 1, "no": 0, "unanswered": 2, "open": true }`, counts of
+the namespaces asked and whether they can still answer.
 
 ### context
 
@@ -225,6 +232,10 @@ This one started on an empty store, so its `context.markdown` is empty; the huma
 }
 ```
 
+`skipped` is a sibling of `full`, present only on a caller's view (a run over HTTP, as a person): the
+ids of memories the caller may not change (another person's `user/<id>` namespace on a hosted store), left
+alone by the run. It is absent for a local run.
+
 `judged` is false for a dry run without `--judge`: the model-backed passes only counted their
 candidates (their `changed` and `flagged` are empty, `estimatedCostUsd` is 0) and the plain
 output says `N candidates (not judged; add --judge)`. A real run, and `--dry-run --judge`, have it
@@ -244,12 +255,15 @@ Writer) answered; it can flag for review but never act.
 `fresh` counts the memories new or changed since a run with the judge for their level last finished
 with them;
 `dreamed` counts the ones this run finished with and marked (always 0 for a dry run, or a run
-limited by `--passes` or `--namespace`). With `fresh` at 0 only `expire` and `brief`
+limited by `--passes` or `--namespace`). With `fresh` at 0 only `expire`, `brief` and `share`
 run (and `promote` and the passes after it, if a working memory is tagged `promote`). `brief` keeps
 its own marks, and is listed only when it had something to do: the plain output then adds the line
-`nothing new to judge since the last run; the brief pass still had work`, and otherwise
+`nothing new to judge since the last run; the brief pass still had work`. A quiet run where `share`
+is listed without `brief` adds `nothing new to judge since the last run; the share pass still had
+work`, and otherwise
 `nothing new since the last run; only expiry ran`. Passes appear in the order `expire`, `retention`,
-`promote`, `dedupe`, `contradict`, `reflect`, `normalise`, `brief`.
+`promote`, `dedupe`, `contradict`, `reflect`, `normalise`, `brief`, `share`. `share` runs on a quiet
+store too, and is listed only when it was enabled and had groups to compare or a candidate to drop.
 
 `retention` is the second half of the expire pass: memories tagged `occurrence` tombstoned for
 being older than `dream.occurrenceRetention`. It has the same shape as the other passes, runs
@@ -297,6 +311,29 @@ A non-empty `conflicts` on any mount makes the exit code 1, except when `skipped
   ]
 }
 ```
+
+With namespaces in `dream.brief.trigger`, `dreams` has one entry for each. `lastDreamed` is absent
+for a namespace never briefed, and `failed` is present while its latest automatic run is a failed
+one:
+
+```json
+{
+  "dreams": [
+    {
+      "namespace": "user/ada",
+      "lastDreamed": "2026-12-01T09:00:00.000Z",
+      "running": false,
+      "failed": { "at": "2026-12-16T09:00:00.000Z", "error": "brief for user/ada not written: ..." }
+    }
+  ]
+}
+```
+
+### dream --auto
+
+`{ "namespace": "user/ada", "running": false }`, with `error` when the run failed, which also makes
+the exit code 1. `running` is true when another run of the namespace holds its lock: nothing is
+done, and the exit code is 0.
 
 ### doctor
 

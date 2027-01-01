@@ -38,6 +38,7 @@ export interface ExportedLog {
   attributes: Record<string, unknown>;
   traceId?: string;
   spanId?: string;
+  resource: Record<string, unknown>;
 }
 
 export interface Exported {
@@ -87,6 +88,7 @@ export async function startMemoryTelemetry(
         attributes: { ...x.attributes },
         traceId: x.spanContext?.traceId,
         spanId: x.spanContext?.spanId,
+        resource: { ...x.resource.attributes },
       }));
       const m = metrics.getMetrics();
       return { spans: s, logs: l, metrics: m, text: JSON.stringify({ s, l, m }) };
@@ -129,7 +131,9 @@ const attributesOf = (list: OtlpAttribute[] = []) =>
 
 /** Reads a spool writer folder: every complete OTLP JSON line in its `.jsonl` files. */
 export function readSpool(dir: string): Spooled {
-  const files = existsSync(dir) ? readdirSync(dir).sort() : [];
+  // Dot files are the exporter's own record of what it trimmed, which a reader skips.
+  const all = existsSync(dir) ? readdirSync(dir).sort() : [];
+  const files = all.filter((f) => !f.startsWith("."));
   const lines = files
     .filter((f) => f.endsWith(".jsonl"))
     .flatMap((f) => readFileSync(join(dir, f), "utf8").split("\n"))

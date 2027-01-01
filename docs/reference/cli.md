@@ -23,9 +23,10 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 | [`annotate`](#ynm-annotate) | Add tags, links, pin, importance or review flags without changing content |
 | [`brief`](#ynm-brief) | List a namespace's brief with each item's sources, or remove or rewrite an item. A later dream does not write a corrected item back unless a newer memory supports it. |
 | [`client`](#ynm-client) | Install or inspect ynm in an agent client (claude-code, copilot-cli, opencode, pi, ynh) |
+| [`consent`](#ynm-consent) | Say yes or no, for a namespace, to sharing an idea its memories led to. list shows each waiting candidate beside that namespace's own memories. No answer is not a yes. Needs dream.share.consent. |
 | [`context`](#ynm-context) | Print the session-start memory block: pinned first, then ranked, within a size or token budget |
 | [`doctor`](#ynm-doctor) | Check configuration, mounts, refspecs and hooks |
-| [`dream`](#ynm-dream) | Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts. |
+| [`dream`](#ynm-dream) | Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief, share. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts. |
 | [`export`](#ynm-export) | Export raw records as JSONL (the log, including history) |
 | [`forget`](#ynm-forget) | Tombstone a memory (history is kept) |
 | [`hook`](#ynm-hook) | Answer an agent client's hook: read its hook JSON on stdin, print the reply JSON on stdout (session-start, prompt, stop) |
@@ -41,7 +42,7 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 | [`recall`](#ynm-recall) | Search memory: indexed, ranked by relevance, recency and importance |
 | [`reindex`](#ynm-reindex) | Rebuild the search index from the log |
 | [`remember`](#ynm-remember) | Record a memory; a note names similar memories already stored in the same mount and namespace, so a repeated fact can be superseded instead |
-| [`review`](#ynm-review) | List memories flagged for review, or clear a flag after deciding |
+| [`review`](#ynm-review) | List memories flagged for review, clear a flag after deciding, or approve or reject a proposed shared memory |
 | [`serve`](#ynm-serve) | Start the MCP server (stdio by default, --http for the hosted service) |
 | [`session`](#ynm-session) | Start a session (prints the context block) or end one (expires working memory) |
 | [`status`](#ynm-status) | Mounts, shard counts and index freshness. |
@@ -131,7 +132,7 @@ ynm client <action> [name] [flags]
 |---|---|---|---|---|
 | `--scope <value>` | `project` \| `user` |  | `project` | Install scope |
 | `--http <value>` | string |  |  | Use a hosted server at this URL instead of stdio |
-| `--token <value>` | string |  |  | Bearer token for --http |
+| `--token <value>` | string |  |  | Bearer token for --http (a loopback URL reads the local token by itself, with --scope user only) |
 | `--yes` | boolean |  | `false` | Run command changes: without it, install prints the command for you to run; with it, the command runs |
 | `--[no-]hooks` | boolean |  | `true` | Install the client's agent hooks (--no-hooks skips them) |
 
@@ -148,6 +149,32 @@ ynm client install opencode
 ynm client install pi --scope user
 ynm client install ynh
 ynm client status
+```
+
+## ynm consent
+
+Say yes or no, for a namespace, to sharing an idea its memories led to. list shows each waiting candidate beside that namespace's own memories. No answer is not a yes. Needs dream.share.consent.
+
+```text
+ynm consent <action> <namespace> [candidate] [flags]
+```
+
+| Argument | Required | Values | Description |
+|---|---|---|---|
+| `action` | yes | `list`, `yes`, `no` | list, yes or no |
+| `namespace` | yes |  | The namespace that is asked |
+| `candidate` | no |  | Candidate id from list (yes, no) |
+
+Common flags: `--json`, `--cwd`.
+
+MCP tool: [`memory_consent`](mcp.md#memory_consent).
+
+Examples:
+
+```bash
+ynm consent list project/site
+ynm consent yes project/site 01J...
+ynm consent no project/site 01J...
 ```
 
 ## ynm context
@@ -199,7 +226,7 @@ ynm doctor
 
 ## ynm dream
 
-Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts.
+Run consolidation passes: expire, promote, dedupe, contradict, reflect, normalise, brief, share. Judged by the configured Judge; uncalibrated judges flag for review instead of acting. --dry-run calls no model and lists each pass's candidates; add --judge to see the verdicts.
 
 ```text
 ynm dream [flags]
@@ -207,11 +234,12 @@ ynm dream [flags]
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--passes <value>` | `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise` \| `brief`, repeatable |  | `["expire","promote","dedupe","contradict","reflect","normalise","brief"]` | Passes to run |
+| `--passes <value>` | `expire` \| `promote` \| `dedupe` \| `contradict` \| `reflect` \| `normalise` \| `brief` \| `share`, repeatable |  | `["expire","promote","dedupe","contradict","reflect","normalise","brief","share"]` | Passes to run |
 | `--namespace <value>` | string (max 512) |  |  | Restrict to a namespace prefix |
 | `--[no-]dry-run` | boolean |  | `false` | Report the candidates each pass would consider, calling no model |
 | `--[no-]judge` | boolean |  | `false` | With dryRun, judge the candidates and report what would change (calls the model) |
 | `--max-pairs <value>` | integer >= 1 |  |  | Cap on judged pairs this run |
+| `--auto` | boolean |  |  | The run the Stop hook starts (dream.brief.trigger): the brief pass over exactly --namespace, one at a time, its outcome shown by status |
 
 Common flags: `--json`, `--cwd`.
 
@@ -637,7 +665,7 @@ ynm remember --type procedural --level distributed --content "Run pnpm check bef
 
 ## ynm review
 
-List memories flagged for review, or clear a flag after deciding
+List memories flagged for review, clear a flag after deciding, or approve or reject a proposed shared memory
 
 ```text
 ynm review <action> [memoryId] [flags]
@@ -645,20 +673,26 @@ ynm review <action> [memoryId] [flags]
 
 | Argument | Required | Values | Description |
 |---|---|---|---|
-| `action` | yes | `list`, `clear` | list or clear |
-| `memoryId` | no |  | Memory id (for clear) |
+| `action` | yes | `list`, `clear`, `approve`, `reject` | list, clear, approve or reject |
+| `memoryId` | no |  | Memory id (clear, approve, reject) |
 
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `--mount <value>` | string |  |  | list: only this mount. clear: the mount that holds the memory; required for a hosted store |
+| `--mount <value>` | string |  |  | list: only this mount. clear: the mount that holds the memory; required for a hosted store. approve: the shared mount to write to |
+| `--reason <value>` | string (max 900) |  |  | reject: why |
+| `--namespace <value>` | string (max 512) |  |  | approve: the shared namespace to write to (default common) |
 
 Common flags: `--json`, `--cwd`.
+
+MCP tool: [`memory_review`](mcp.md#memory_review).
 
 Examples:
 
 ```bash
 ynm review list
 ynm review clear 01J...
+ynm review approve 01J...
+ynm review reject 01J... --reason "too general to help"
 ```
 
 ## ynm serve
@@ -677,7 +711,7 @@ ynm serve [flags]
 | `--token <value>` | string |  |  | Static bearer token (dev); production uses YNM_JWKS_URL or YNM_OAUTH_INTROSPECTION_URL |
 | `--allow-origin <value>` | string |  |  | Comma-separated allowed origins |
 | `--allow-host <value>` | string |  |  | Comma-separated allowed Host headers (* behind a proxy) |
-| `--no-auth` | boolean |  | `false` | Serve with no authentication on a non-loopback --host (tests and demos only); refused otherwise |
+| `--no-auth` | boolean |  | `false` | Serve with no authentication on any host, loopback included, so no local token (tests and demos only) |
 | `--no-personal` | boolean |  | `false` | Mount no personal store (hosted servers) |
 | `--dream-every <value>` | string |  |  | Run consolidation on this interval (e.g. 15m) |
 | `--sync-every <value>` | string |  |  | Run sync on this interval (e.g. 5m) |

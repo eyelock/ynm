@@ -19,7 +19,12 @@ For memory, `ynm init` changes no branch, tag, commit or tracked file. It does f
   `.git/config` (pass `--remote <name>` to use another remote; if the remote does not exist yet,
   the first `ynm sync` after you add it sets this up, so there is nothing to re-run);
 - installs a `pre-push` hook that runs `ynm sync --quiet`, unless you pass `--no-hooks` or set
-  `"hooks": false` in your config;
+  `"hooks": false` in your config. If the repository already has a `pre-push` hook (a plain
+  hook, lefthook, husky, or a `core.hooksPath` directory), init chains to it: your hook runs
+  first, is kept as `pre-push.ynm-prev` beside ynm's, and a failure stops the push before
+  ynm's check runs. A hook that git tracks, or one in a directory inside the work tree that git
+  does not ignore, is left alone with a note, because changing it would change `git status`;
+  add `ynm sync --quiet` to it yourself;
 - adds `.ynm/` to `.git/info/exclude` (git's per-clone ignore file, never committed) when it is
   not already excluded, and says so in a note;
 - builds the search index under `.ynm/index/`, and puts a `.gitignore` containing `*` inside that
@@ -102,7 +107,7 @@ its `retries` field. If retries stay high for a busy store, move that store to t
 
 ## Undo
 
-Remove the hook (`.git/hooks/pre-push`), the `remote.origin.fetch`
+Remove the hook (`.git/hooks/pre-push`; if init chained to yours, move `pre-push.ynm-prev` back over it), the `remote.origin.fetch`
 line that mentions `refs/notes/ynm`, and `.ynm/`. Memory written so far stays in
 `refs/notes/ynm/`; delete those refs only if you mean to discard it.
 

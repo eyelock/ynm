@@ -96,10 +96,66 @@ export const DreamConfigSchema = z
           .max(1)
           .default(0.7)
           .describe("A check question at or above this leaves the item out"),
+        trigger: z
+          .object({
+            namespaces: z
+              .array(z.string().min(1).max(256))
+              .default([])
+              .describe(
+                "Namespaces the client Stop hook briefs by itself, each by its exact name; empty turns it off. Ignored in a committed file"
+              ),
+            newMemories: z
+              .number()
+              .int()
+              .min(1)
+              .default(20)
+              .describe("New or changed memories that make a namespace due"),
+            maxAgeDays: z
+              .number()
+              .int()
+              .min(1)
+              .default(14)
+              .describe("Days since the last brief after which one new memory makes it due"),
+          })
+          .strict()
+          .prefault({})
+          .describe("When a namespace is briefed without being asked"),
       })
       .strict()
       .prefault({})
       .describe("Settings for the brief pass"),
+    share: z
+      .object({
+        enabled: z
+          .boolean()
+          .default(false)
+          .describe(
+            "Run the share pass: propose an idea held in several namespaces as one shared memory. Ignored in a committed file"
+          ),
+        minNamespaces: z
+          .number()
+          .int()
+          .min(2)
+          .max(50)
+          .default(3)
+          .describe("In how many namespaces of one store an idea must be held to be proposed"),
+        consent: z
+          .boolean()
+          .default(false)
+          .describe(
+            "Also ask each namespace whose memories led to a candidate to say yes or no to it"
+          ),
+        consentDays: z
+          .number()
+          .int()
+          .min(1)
+          .max(365)
+          .default(30)
+          .describe("After this many days without an answer, a namespace counts as withdrawn"),
+      })
+      .strict()
+      .prefault({})
+      .describe("Settings for the share pass"),
     occurrenceRetention: IsoDurationSchema.nullable()
       .default("P90D")
       .describe(

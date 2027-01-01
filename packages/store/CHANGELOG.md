@@ -1,5 +1,13 @@
 # @ynm/store
 
+## 0.4.10
+
+### Patch Changes
+
+- [#281](https://github.com/eyelock/ynm/pull/281) [`cce94eb`](https://github.com/eyelock/ynm/commit/cce94ebec1d04cdb87856b69240a5715989f8780) Thanks [@eyelock](https://github.com/eyelock)! - `sync` records what it pushed with one `git update-ref` process in all, not one for each shard, and leaves refs that have not changed alone.
+- Updated dependencies [[`e586a84`](https://github.com/eyelock/ynm/commit/e586a84e26b6e095f2175171ea9b1ac8f4ad9b41), [`cfbbe57`](https://github.com/eyelock/ynm/commit/cfbbe577d9dc937e244db8832e20b9448b18e1e7), [`488f11b`](https://github.com/eyelock/ynm/commit/488f11b4ccb95d3ba02baaceaee892c9cdd5ce0c), [`17accd0`](https://github.com/eyelock/ynm/commit/17accd090d5fb5dfab95719be8f59a65e21b32cc)]:
+  - @ynm/telemetry@0.4.4
+
 ## 0.4.9
 
 ### Patch Changes

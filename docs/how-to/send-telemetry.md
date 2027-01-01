@@ -52,10 +52,19 @@ JSON lines, one export per line, and `ynr serve` reads them and ships them on. W
 instead of a network endpoint means a batch already written survives ynm being killed, and there
 is no endpoint to reach.
 
-On a laptop there is nothing to set beyond installing ynr (`brew install eyelock/tap/ynr`). Once `ynr serve` has created its spool, every `ynm` command
-and server finds `~/.local/state/ynr/spool/local` and writes there:
+On a laptop there is nothing to set beyond installing ynr (`brew install eyelock/tap/ynr`) and
+creating its spool once. `ynr init` (ynr 0.7.0 or later) creates it, and so does `ynr serve`. Without ynr, make the
+folder yourself:
 
 ```bash
+mkdir -p -m 700 "${XDG_STATE_HOME:-$HOME/.local/state}/ynr/spool/local"
+```
+
+From then on, every `ynm` command and server finds `~/.local/state/ynr/spool/local` and writes
+there, whether or not `ynr serve` is running:
+
+```bash
+ynr init
 ynm status
 ls ~/.local/state/ynr/spool/local
 ```
@@ -76,13 +85,29 @@ once a minute and starts writing when it appears. Work already in progress at th
 spans, and a store the server opened before then has no store spans until it restarts. A command
 and the Lambda function decide once, as they start.
 
+### What stays on disk
+
+With no `ynr serve` running, nothing ships the spool, so ynm keeps its own files there within a
+limit: **256 MiB and 50,000 files** in the folder, plus up to an hour's writing. About once an
+hour, or a few times in a row while catching up, a command or server that is writing removes the
+oldest of them, and counts each removal in `.ynm.trim` beside them; `ynr doctor` shows the count.
+It removes no other tool's files. A file
+still open, or left by a killed process, counts towards the limit but is removed only once it has
+not been written to for 7 days, so the limit can be passed for a while.
+
+The limit applies only in a folder named `local` or `factory` that is not inside `runs` or
+`services`, and not on Windows. ynr's
+[spool reference](https://github.com/eyelock/ynr/blob/main/docs/reference/spool.md#the-folder-limit)
+has the full rules.
+
 ### When hosted
 
 A hosted server writes to a spool when its deployment gives it one: set `YNR_SPOOL` to the
 `services/ynm` folder under the spool's root, for example
 `YNR_SPOOL=/var/lib/ynr/spool/services/ynm`, on a volume that a `ynr serve` beside the server
 also reads. Running that `ynr serve` is the deployment's job; ynm never starts it. Install ynr with
-`brew install eyelock/tap/ynr`. With no
+`brew install eyelock/tap/ynr`. A `services/ynm` folder
+is not held to the limit above: the `ynr serve` beside the server is what empties it. With no
 `YNR_SPOOL` and no endpoint, a hosted server sends nothing, so use an OTLP endpoint if there is no
 `ynr` beside it.
 
@@ -99,8 +124,11 @@ also reads. Running that `ynr serve` is the deployment's job; ynm never starts i
 | A call to a model: the Claude CLI, an OpenAI-compatible endpoint or TypeSafe | `ynm.model` (client; `ynm.model.provider` is `claude-cli`, `openai-compatible` or `typesafe`) | `ynm.model.started` | `ynm.model.call.duration` |
 
 Each unit sends a `started` event as it begins and its span when it ends, so a crash shows as a
-start with no finish. Every span ends with `ynm.outcome` (`ok`, `error` or `refused`) and its
-status set from it; a failure adds `error.type`, the error's class name. A server also forwards
+start with no finish. Every span ends with `ynm.outcome` (`ok`, `error`, `refused` or `skipped`) and its
+status set from it; a failure adds `error.type`, the error's class name. A call to a remote mount
+that is not signed in is `skipped`: no error status, and a `ynm.warning` attribute saying to run
+`ynm login`. A stored sign-in that the store refuses (expired and not refreshable, or revoked) is not
+skipped: it is an `error` span with `error.type` `RemoteSignInRefusedError`. A failed remote call also carries its reason as the status message. A server also forwards
 its own stderr lines (the one-line request log and the `[ynm-mcp …]` messages) as log records,
 and prints them exactly as before. `ynm hook` sends nothing: it runs on every turn of an agent
 session and stays as fast as it was.
@@ -108,6 +136,29 @@ session and stays as fast as it was.
 Every record carries `service.name` `ynm`, `service.version` and a `service.instance.id` per
 process. `OTEL_RESOURCE_ATTRIBUTES` adds to them or overrides them, for example
 `OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=staging`.
+
+ynm also merges `YNR_RESOURCE_ATTRIBUTES`, the session's attributes, such as `ynh.session.id`, in
+the same format, for a vendor CLI that does not pass `OTEL_RESOURCE_ATTRIBUTES` to the processes
+it starts.
+For a key both carry, `OTEL_RESOURCE_ATTRIBUTES` wins. A `service.*` key in
+`YNR_RESOURCE_ATTRIBUTES` is ignored, as is a pair that cannot be parsed. Unset, nothing changes.
+
+ynm reads it once, as it starts. A shared server, such as `ynm serve --http` serving many
+sessions, therefore holds at most one session's values, the ones it was started with: its records
+are not placed in the sessions that call it.
+
+To an OTLP endpoint, ynm sends every metric in this table and the failure counters below. To a
+ynr spool it writes fewer, because a write stays on disk until something removes it:
+
+- A command (`ynm recall`) writes no metrics, except a failure counter
+  (`ynm.telemetry.export.failures`, `ynm.telemetry.spool.dropped` or
+  `ynm.telemetry.spool.errors`) that is not zero. Its span already has its duration.
+- A server (`ynm serve` over stdio or HTTP, and the Lambda function) writes its metrics only when
+  a value changed since its last write, and leaves out failure counters at zero.
+- A server also writes its full set, failure counters at zero included, every 12 hours.
+
+So where `ynr serve` runs, its long-term daily totals do not include the duration of ynm
+commands. The `ynm.command` spans hold it for as long as records are kept.
 
 `ynm telemetry registry --format json` prints every attribute, event, span and metric with its
 meaning, in the same shape as the other YN tools: the tool and its version, the
@@ -206,6 +257,7 @@ And ynr's:
 | Variable | Effect |
 |---|---|
 | `YNR_SPOOL` | The folder to write OTLP JSON lines in, when no OTLP endpoint is set. Created if missing |
+| `YNR_RESOURCE_ATTRIBUTES` | The session's resource attributes, merged under `OTEL_RESOURCE_ATTRIBUTES`. Does not turn telemetry on |
 | `XDG_STATE_HOME` | Where ynr's laptop spool lives: ynm writes to `$XDG_STATE_HOME/ynr/spool/local` when it exists and nothing else is set. Default `~/.local/state` |
 
 These and `YNM_TELEMETRY_NAMESPACES` are also in the
@@ -222,10 +274,12 @@ retried past their timeout or reported as errors.
 
 Writing to a spool is the same. Batches are written about once a second, and each command, stdio
 session and function invocation flushes its file to disk as it ends, giving up after 2 seconds on
-a slow disk. Each process's files are capped (8 MiB a file, 64 MiB in all); past the cap, and when
-the folder cannot be written at all, records are dropped and counted in
-`ynm.telemetry.spool.dropped` and `ynm.telemetry.spool.errors`, and ynm carries on with its
-output and exit code unchanged.
+a slow disk. Each process's files are capped (8 MiB a file, 64 MiB in all). At that cap, in a
+folder held to [the limit below](#what-stays-on-disk), the process removes its own oldest closed
+file and counts it in `.ynm.trim`. Where it cannot (in any other folder, for one), and when the folder
+cannot be written at all, records are dropped and counted in `ynm.telemetry.spool.dropped`;
+failed writes are also counted in `ynm.telemetry.spool.errors`. ynm carries on with its output and
+exit code unchanged.
 
 ## Turn it off
 

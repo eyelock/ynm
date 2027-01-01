@@ -226,6 +226,9 @@ prints `{}` and exits 0, with the error on stderr.
 With `sync.auto` set, the stop hook also starts a background `ynm sync --quiet` when there are
 unpushed distributed writes (tutorial 6; [configuration](../reference/configuration.md#the-sync-block)).
 
+With namespaces listed in `dream.brief.trigger`, it also starts a brief of each one that is due,
+in the background ([the automatic brief](../reference/configuration.md#the-automatic-brief)).
+
 ## Status and the manual form
 
 `ynm client status` checks every supported client without changing anything:
@@ -586,7 +589,7 @@ JS
 node /tmp/ynm-tutorial/work/mcp-call.mjs
 ```
 
-Expected: first the twelve tool names, one per line:
+Expected: first the thirteen tool names, one per line:
 
 ```text
 memory_remember
@@ -598,10 +601,14 @@ memory_forget
 memory_session
 memory_consolidate
 memory_brief
+memory_consent
+memory_review
 memory_sync
 memory_status
-memory_people
 ```
+
+A hosted server has a fourteenth, `memory_people`: it acts on the signed-in caller, and nobody
+is signed in over stdio.
 
 Then the recall result: a JSON object with a `data` array holding one hit, the Tuesday memory,
 with the same fields as `ynm recall --json` (`memoryId`, `mount` set to `personal`, `score`,

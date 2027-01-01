@@ -57,6 +57,8 @@ import {
   METRIC_YNM_TELEMETRY_SPOOL_ERRORS,
   REGISTRY,
 } from "./registry.gen.js";
+import { sessionAttributes } from "./session-resource.js";
+import { quietMetrics } from "./spool-metrics.js";
 import type {
   Attributes,
   ExportedAttributes,
@@ -89,6 +91,8 @@ export interface RuntimeOptions {
   target: Exclude<Target, { kind: "off" }>;
   exporters?: { spans?: unknown; logs?: unknown; metrics?: unknown };
   exportTimeoutMs?: number;
+  /** A long-lived process, which writes metrics to a spool as it goes (`quietMetrics`). */
+  server?: boolean;
   /** The facade's attribute cleaner: drops undefined, redacts strings, leaves namespaces out. */
   clean: (attributes: Attributes | undefined) => ExportedAttributes;
 }
@@ -199,12 +203,15 @@ function spoolExporters(
 
 export async function createRuntime(opts: RuntimeOptions): Promise<Runtime> {
   const { clean, env, target } = opts;
-  // OTEL_RESOURCE_ATTRIBUTES and OTEL_SERVICE_NAME win over ynm's own values.
+  // Later wins: ynm's own values, then the session's (YNR_RESOURCE_ATTRIBUTES, never service.*),
+  // then OTEL_RESOURCE_ATTRIBUTES and OTEL_SERVICE_NAME.
   const resource = resourceFromAttributes({
     "service.name": "ynm",
     "service.version": opts.version,
     "service.instance.id": randomUUID(),
-  }).merge(detectResources({ detectors: [envDetector] }));
+  })
+    .merge(resourceFromAttributes(sessionAttributes(env)))
+    .merge(detectResources({ detectors: [envDetector] }));
   const spool =
     !opts.exporters && target.kind === "spool"
       ? spoolExporters(target, resource, opts.exportTimeoutMs)
@@ -218,6 +225,11 @@ export async function createRuntime(opts: RuntimeOptions): Promise<Runtime> {
     metrics?: PushMetricExporter;
   };
   const failures: Record<Signal, number> = { traces: 0, logs: 0, metrics: 0 };
+  // Less is written to a spool; an operator's OTLP endpoint gets everything.
+  const metrics =
+    spool && exporters.metrics
+      ? quietMetrics(exporters.metrics, opts.server ?? false)
+      : exporters.metrics;
 
   const tracerProvider = new TracerProvider({
     resource,
@@ -247,10 +259,10 @@ export async function createRuntime(opts: RuntimeOptions): Promise<Runtime> {
       instrumentName,
       aggregationCardinalityLimit: limit,
     })),
-    readers: exporters.metrics
+    readers: metrics
       ? [
           new PeriodicExportingMetricReader({
-            exporter: guarded(exporters.metrics, "metrics", failures),
+            exporter: guarded(metrics, "metrics", failures),
             exportIntervalMillis: metricInterval(env),
           }),
         ]
@@ -325,13 +337,18 @@ export async function createRuntime(opts: RuntimeOptions): Promise<Runtime> {
     attrs: Attributes,
     startedAt: number,
     outcome: Outcome,
-    errorType: string | undefined
+    errorType: string | undefined,
+    reason?: string
   ) => {
     try {
       span.setAttribute(ATTR_YNM_OUTCOME, outcome);
       if (errorType) span.setAttribute(ATTR_ERROR_TYPE, redactType(errorType));
       if (outcome === "ok") span.setStatus({ code: SpanStatusCode.OK });
-      else if (outcome === "error") span.setStatus({ code: SpanStatusCode.ERROR });
+      else if (outcome === "error")
+        span.setStatus({
+          code: SpanStatusCode.ERROR,
+          ...(reason ? { message: String(clean({ m: reason }).m) } : {}),
+        });
       span.end();
       if (opts.metric)
         record(opts.metric, (performance.now() - startedAt) / 1000, {
@@ -372,19 +389,29 @@ export async function createRuntime(opts: RuntimeOptions): Promise<Runtime> {
       const { span, ctx, startedAt } = started;
       let outcome: Outcome | undefined;
       let errorType: string | undefined;
+      let reason: string | undefined;
       const handle: SpanHandle = {
         set: setter(span, attrs),
-        outcome(o, e) {
+        outcome(o, e, r) {
           outcome = o;
           errorType = e;
+          reason = r;
         },
       };
       try {
         const result = await context.with(ctx, () => fn(handle));
-        finish(span, opts, attrs, startedAt, outcome ?? "ok", errorType);
+        finish(span, opts, attrs, startedAt, outcome ?? "ok", errorType, reason);
         return result;
       } catch (err) {
-        finish(span, opts, attrs, startedAt, outcome ?? "error", errorType ?? errorTypeOf(err));
+        finish(
+          span,
+          opts,
+          attrs,
+          startedAt,
+          outcome ?? "error",
+          errorType ?? (outcome && outcome !== "error" ? undefined : errorTypeOf(err)),
+          reason
+        );
         throw err;
       }
     },

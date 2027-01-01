@@ -19,10 +19,10 @@ function make(): Ynm {
 }
 
 describe("tool specs (ADR-008)", () => {
-  it("defines the twelve tools with unique names and commands", () => {
-    expect(TOOL_NAMES).toHaveLength(12);
-    expect(new Set(TOOL_NAMES).size).toBe(12);
-    expect(new Set(TOOL_SPECS.map((t) => t.command)).size).toBe(12);
+  it("defines the fourteen tools with unique names and commands", () => {
+    expect(TOOL_NAMES).toHaveLength(14);
+    expect(new Set(TOOL_NAMES).size).toBe(14);
+    expect(new Set(TOOL_SPECS.map((t) => t.command)).size).toBe(14);
   });
 
   it("remember warns about similar memories instead of refusing", async () => {

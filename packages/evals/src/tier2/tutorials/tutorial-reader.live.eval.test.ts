@@ -83,7 +83,7 @@ describe.skipIf(!enabled)("tier2 tutorial reader (live)", () => {
           encoding: "utf8",
           timeout: 900_000,
           maxBuffer: 64 * 1024 * 1024,
-          env: { ...sandboxEnv(root), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
+          env: { ...sandboxEnv(root, blocks), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
         }
       );
       expect(r.status, r.stderr.slice(-1000)).toBe(0);

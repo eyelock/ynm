@@ -26,7 +26,7 @@ import {
   METRIC_YNM_HTTP_REQUEST_DURATION,
   withSpan,
 } from "@ynm/telemetry";
-import { type Auditor, outcomeOf } from "../audit.js";
+import { type Auditor, outcomeOf, trackRefusal } from "../audit.js";
 import type { ProtectedResource } from "../auth.js";
 import { handleOf } from "../identity.js";
 import {
@@ -260,6 +260,52 @@ function refusalReason(res: Response): string | undefined {
 
 const isRefusal = (status: number) => status === 401 || status === 403;
 
+/** Whether a POST body is a JSON-RPC batch (an array), read from a copy so the request can still be served. */
+async function isBatch(request: Request): Promise<boolean> {
+  if (request.method !== "POST") return false;
+  try {
+    return Array.isArray(JSON.parse(await request.clone().text()));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Runs the MCP handler for one request. A caller who is known (or an audited request) has its body
+ * read to the end first, so every tool call has run; an anonymous, unaudited request streams
+ * unbuffered, since only a known caller can be refused. A tool the caller may not use on that
+ * namespace (ADR-019) answers the request itself with a 403 carrying the error code. A JSON-RPC
+ * batch keeps its per-call results instead (the refused call's own result is the error), so a call
+ * that already wrote is never hidden behind the 403. The caller's headers (CORS) stay on whichever
+ * answer goes out.
+ */
+async function answerMcp(
+  request: Request,
+  serve: () => Promise<Response>,
+  extra: Iterable<[string, string]>,
+  buffered: boolean
+): Promise<{ response: Response; reason?: string }> {
+  const batch = buffered && (await isBatch(request));
+  const { result, refusal } = await trackRefusal(async () => {
+    const res = await serve();
+    const body = NULL_BODY.has(res.status) ? null : buffered ? await res.arrayBuffer() : res.body;
+    return { res, body };
+  });
+  if (refusal && !batch) {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    for (const [k, v] of extra) headers.set(k, v);
+    const body = JSON.stringify({ error: refusal.code, error_description: refusal.message });
+    return { response: new Response(body, { status: 403, headers }), reason: refusal.code };
+  }
+  const { res, body } = result;
+  const headers = new Headers(res.headers);
+  for (const [k, v] of extra) if (!headers.has(k)) headers.set(k, v);
+  return {
+    response: new Response(body, { status: res.status, statusText: res.statusText, headers }),
+    ...(refusal ? { reason: refusal.code } : {}),
+  };
+}
+
 /** Responses that must not carry a body, whatever the handler built. */
 const NULL_BODY = new Set([101, 204, 205, 304]);
 
@@ -303,18 +349,18 @@ export function createWebHandler(
           .then((r) => r.response);
       }
       if (seen) Object.assign(seen, seenFor(verdict.authInfo, verifies));
-      const serve = async () => {
-        const res = await mcp.fetch(request, { authInfo: verdict.authInfo });
-        const headers = new Headers(res.headers);
-        for (const [k, v] of verdict.cors) if (!headers.has(k)) headers.set(k, v);
-        // An audited request is read to the end first, so every tool call is in its event.
-        const body = NULL_BODY.has(res.status) ? null : audit ? await res.arrayBuffer() : res.body;
-        return new Response(body, { status: res.status, statusText: res.statusText, headers });
-      };
-      if (!audit) return serve();
+      const serve = () =>
+        answerMcp(
+          request,
+          () => mcp.fetch(request, { authInfo: verdict.authInfo }),
+          verdict.cors,
+          Boolean(audit || verdict.authInfo)
+        );
+      if (!audit) return (await serve()).response;
       const r = await audit.around({ method: request.method, url: request.url }, async () => {
-        const response = await serve();
+        const { response, reason } = await serve();
         return {
+          reason,
           status: response.status,
           person: await options.identify?.(verdict.authInfo),
           client: verdict.authInfo?.clientId,
@@ -414,11 +460,19 @@ export async function startHttp(
     (req as typeof req & { auth?: AuthInfo }).auth = verdict.authInfo;
     // Without the standard headers (a legacy client), the log line reads the method and tool
     // from a copy of the body the adapter has already buffered.
+    let refusedAs: string | undefined;
     const mcp = toNodeHandler({
       fetch: async (request, opts) => {
         if (sink && !rpc.rpc && request.method === "POST")
           Object.assign(rpc, rpcFromBody(await copyOfBody(request)));
-        return web.mcp.fetch(request, opts);
+        const answered = await answerMcp(
+          request,
+          () => web.mcp.fetch(request, opts),
+          [],
+          Boolean(audit || verdict.authInfo)
+        );
+        refusedAs = answered.reason;
+        return answered.response;
       },
     });
     if (!audit) {
@@ -429,6 +483,7 @@ export async function startHttp(
       await mcp(req, res);
       return {
         status: res.statusCode,
+        reason: refusedAs,
         person: await options.identify?.(verdict.authInfo),
         client: verdict.authInfo?.clientId,
         handle: handleOf(verdict.authInfo),

@@ -108,6 +108,30 @@ export async function runAudited<T>(
   return { result, calls };
 }
 
+/** A request the service refused for who is asking (ADR-019), to be answered with a 403. */
+export interface Refusal {
+  /** The error code, such as `forbidden_namespace`. */
+  code: string;
+  message: string;
+}
+
+const refusals = new AsyncLocalStorage<{ refusal?: Refusal }>();
+
+/** Runs `fn` as one request whose tools may refuse it; the refusal, if any, comes back with it. */
+export async function trackRefusal<T>(
+  fn: () => Promise<T>
+): Promise<{ result: T; refusal?: Refusal }> {
+  const slot: { refusal?: Refusal } = {};
+  const result = await refusals.run(slot, fn);
+  return { result, ...(slot.refusal ? { refusal: slot.refusal } : {}) };
+}
+
+/** Marks the request in flight as refused; a no-op outside one (stdio, tests, the scheduler). */
+export function recordRefusal(refusal: Refusal): void {
+  const slot = refusals.getStore();
+  if (slot) slot.refusal ??= refusal;
+}
+
 /** Adds a call to the request in flight; a no-op outside one (stdio, tests, the scheduler). */
 export function recordCall(call: AuditCall): void {
   current.getStore()?.push(call);

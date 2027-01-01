@@ -44,6 +44,7 @@ const FROZEN_KEYS = [
   "promote-accuracy:typesafe@20",
   "rerank-lift:typesafe@300",
   "reflect-written-rate:typesafe@2",
+  "brief-rule-drawn:claude-cli@1",
   "cleanup-dedupe-precision:typesafe@120",
   "cleanup-dedupe-recall:typesafe@120",
 ];
