@@ -15,6 +15,11 @@ moved, because another clone synced or another process wrote, that mount's index
 the log. Writes made by the same process are applied to the index directly, so what you just
 remembered is recallable at once.
 
+The index can be unavailable: another process holds it for longer than ynm waits, or it cannot be
+opened. `recall` and the context block then build one in memory from the log, which is slower. The
+answer is what the log holds at that moment: the latest saves and changes, and nothing that has
+been forgotten or purged, even if the old index still holds it.
+
 ## Finding candidates
 
 A query with `text` is a full-text search. The words are matched with stemming (so "deploys"

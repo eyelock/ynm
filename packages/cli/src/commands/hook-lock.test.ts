@@ -143,3 +143,18 @@ describe("session start while the index is busy", () => {
     }
   });
 });
+
+describe("session start with an index folder that cannot be made", () => {
+  it("answers from the store", async () => {
+    const cwd = store();
+    dropIndex();
+    writeFileSync(join(testYnmHome, "index"), "");
+    try {
+      const r = await start(cwd);
+      expect(r.stdout).toContain("remembered");
+      expect(r.stdout).not.toContain("couldn't be read");
+    } finally {
+      dropIndex();
+    }
+  }, 60_000);
+});

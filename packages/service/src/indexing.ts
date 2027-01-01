@@ -13,8 +13,12 @@ import { ensureSelfIgnoring } from "./self-ignoring.js";
 
 export type IndexProvider = "sqlite-fts" | "memory";
 
-/** A failure of the index file itself: locked, damaged or not openable. */
+/** The index could not be opened, whatever stopped it: its folder, its file or another process. */
+class IndexUnopenedError extends Error {}
+
+/** A failure of the index itself, never of the store: locked, damaged or not openable. */
 export const isIndexError = (err: unknown): boolean =>
+  err instanceof IndexUnopenedError ||
   (err as { code?: string } | null)?.code === "ERR_SQLITE_ERROR";
 
 const warn = (mount: Mount, what: string, err: unknown): void => {
@@ -58,13 +62,17 @@ export class IndexManager {
   async indexFor(mount: Mount): Promise<MemoryIndex> {
     let ix = this.open.get(mount.id);
     if (!ix) {
-      if (this.provider === "memory") ix = new InMemoryIndex();
-      else {
-        const file = this.locator.fileFor(mount);
-        if (file !== ":memory:") ensureSelfIgnoring(dirname(file));
-        ix = new SqliteIndex(file);
+      try {
+        if (this.provider === "memory") ix = new InMemoryIndex();
+        else {
+          const file = this.locator.fileFor(mount);
+          if (file !== ":memory:") ensureSelfIgnoring(dirname(file));
+          ix = new SqliteIndex(file);
+        }
+        await ix.open();
+      } catch (err) {
+        throw new IndexUnopenedError((err as Error).message, { cause: err });
       }
-      await ix.open();
       this.open.set(mount.id, ix);
     }
     return ix;
@@ -120,8 +128,8 @@ export class IndexManager {
 
   /**
    * The index to answer a read from. When it cannot be brought up to date (another process holds
-   * it for longer than the wait, or the file is damaged), the index as it is if it holds anything,
-   * else one built in memory from the store. Only a store that cannot be read fails the read.
+   * it for longer than the wait, or it cannot be opened), one built in memory from the store.
+   * The old index is never read then: it may hold what has since been purged, forgotten or changed.
    */
   async forRead(mount: Mount): Promise<MemoryIndex> {
     try {
@@ -129,13 +137,6 @@ export class IndexManager {
     } catch (err) {
       if (!isIndexError(err)) throw err;
       warn(mount, "not brought up to date", err);
-    }
-    // Only an index already open: opening it again would wait a second time.
-    const asIs = this.open.get(mount.id);
-    try {
-      if (asIs && (await asIs.count()) > 0) return asIs;
-    } catch (err) {
-      if (!isIndexError(err)) throw err;
     }
     const fromStore = new SqliteIndex(":memory:");
     await fromStore.open();
