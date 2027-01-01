@@ -20,15 +20,21 @@ import {
 
 /**
  * The isolation matrix (ynm #338): each session loads and saves only its own memory. Every case
- * names every route, so a missing cell does not type-check; a cell that cannot apply is a written
- * reason instead of a test.
+ * names every route; a cell that cannot apply is a written reason, shown as a skipped test.
+ * `cells` checks the names when the tests run (test files are not type-checked): a route with no
+ * cell, or a cell for no route, is a failing test.
  */
 type Cells = Record<Route, (() => Promise<void>) | string>;
 
 function cells(given: Cells): void {
+  const routes: readonly string[] = [...LOAD_ROUTES, ...SAVE_ROUTES];
+  for (const name of Object.keys(given))
+    if (!routes.includes(name)) it(name, () => expect.fail(`a cell for no route: ${name}`));
   for (const route of [...LOAD_ROUTES, ...SAVE_ROUTES]) {
     const cell = given[route];
-    if (typeof cell === "string") it.skip(`${route}: ${cell}`, () => {});
+    // An empty reason is no reason, so it counts as no cell.
+    if (!cell) it(route, () => expect.fail(`no cell for ${route}`));
+    else if (typeof cell === "string") it.skip(`${route}: ${cell}`, () => {});
     else it(route, cell);
   }
 }
