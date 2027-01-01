@@ -12,7 +12,11 @@ earlier records would stay under the old name, where prefix reads would still re
 ## Decision
 
 - `ynm move <from> <to>` is the one operation that rewrites the `namespace` of existing records.
-  Every other field is unchanged. It is a dry run without `--yes`, works on the local stores only
+  A brief is known by a subject that names its namespace, so a brief's `subject`
+  (`brief:<namespace>`) is rewritten with it, and so is its `summary` (`Brief of <namespace>`).
+  The same applies to the memories and orphan records inside a snapshot. Every other field,
+  content and brief data included, is unchanged.
+- It is a dry run without `--yes`, works on the local stores only
   and is not an MCP tool.
 - A record log gains `relocate`. A provider never removes a record before it is readable under
   its new name: copies are appended first, or, where the record id is a key (sqlite), the row is

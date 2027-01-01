@@ -1,7 +1,7 @@
 # Record format reference
 
 The on-disk format: one JSON object per line, one line per change, never edited (only
-[moving a namespace](#moving-a-namespace) rewrites the `namespace` field). A memory is
+[moving a namespace](#moving-a-namespace) rewrites existing lines). A memory is
 the fold of every record that shares its `memoryId`. The field table and the lists of ops and
 relations are generated from the record schema, so they always match the code.
 
@@ -128,7 +128,9 @@ ynm returns, not about bytes in history.
 
 ## Moving a namespace
 
-`ynm move` rewrites the `namespace` of existing records, and nothing else in them
+`ynm move` rewrites the `namespace` of existing records. On a brief's records it also rewrites
+the `subject` (`brief:<namespace>`), and the `summary` where it is `Brief of <namespace>`, so the
+brief and the owner's corrections are found under the new name. Nothing else in a record changes
 ([how-to](../how-to/rename-a-namespace.md)). Each
 store that held them keeps a `moves` document, which a sync carries to other clones.
 

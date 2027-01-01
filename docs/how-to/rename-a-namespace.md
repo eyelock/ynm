@@ -3,7 +3,8 @@
 Goal: change what a namespace is called and keep every note in it. `ynm move` takes a namespace
 and everything under it to a new name, in your personal store and in the project's distributed
 store. Ids, history, pins and links stay as they were, and each note stays private or shared as
-it was.
+it was. A namespace's brief, with your corrections to it, goes with it: its subject and summary
+are renamed to the new name.
 
 ## Before you start
 

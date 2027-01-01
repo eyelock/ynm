@@ -1,4 +1,10 @@
-import { type MemoryRecord, MemoryRecordSchema } from "@ynm/model";
+import {
+  briefSubject,
+  briefSummary,
+  isBrief,
+  type MemoryRecord,
+  MemoryRecordSchema,
+} from "@ynm/model";
 import { namespaceMatches, type RecordLog, type ShardKey, shardId } from "./log.js";
 
 /** Moves the records of one namespace, and those under it, to another name (ADR-020). */
@@ -21,6 +27,27 @@ export function movedNamespace(namespace: string, from: string, to: string): str
   return namespace === from ? to : `${to}${namespace.slice(from.length)}`;
 }
 
+/**
+ * A record, or a memory in a snapshot, under its new name. A brief is known by a subject that
+ * names its namespace (and is summarised by it), so those are renamed with it.
+ */
+function renamed(
+  value: Record<string, unknown>,
+  from: string,
+  to: string
+): Record<string, unknown> {
+  const { namespace } = value;
+  if (typeof namespace !== "string" || !namespaceMatches(namespace, from)) return value;
+  const moved = movedNamespace(namespace, from, to);
+  if (!isBrief(value as Parameters<typeof isBrief>[0])) return { ...value, namespace: moved };
+  return {
+    ...value,
+    namespace: moved,
+    subject: briefSubject(moved),
+    ...(value.summary === briefSummary(namespace) ? { summary: briefSummary(moved) } : {}),
+  };
+}
+
 /** Inside a snapshot's payload, memories and orphan records name their namespace too. */
 function movedSnapshot(
   data: Record<string, unknown>,
@@ -31,11 +58,9 @@ function movedSnapshot(
     if (Array.isArray(value)) return value.map(move);
     if (!value || typeof value !== "object") return value;
     return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => [
+      Object.entries(renamed(value as Record<string, unknown>, from, to)).map(([k, v]) => [
         k,
-        k === "namespace" && typeof v === "string" && namespaceMatches(v, from)
-          ? movedNamespace(v, from, to)
-          : move(v),
+        move(v),
       ])
     );
   };
@@ -43,13 +68,12 @@ function movedSnapshot(
 }
 
 /**
- * The same record under its new name: id, memory, times, pin and links unchanged. Throws when the
- * record cannot live there (working memory outside session/, a name too long).
+ * The same record under its new name: id, memory, times, content, pin and links unchanged; of a
+ * brief, the subject and summary are renamed too. Throws when the record cannot live there (working memory outside session/, a name too long).
  */
 export function relocateRecord(record: MemoryRecord, { from, to }: Relocation): MemoryRecord {
   return MemoryRecordSchema.parse({
-    ...record,
-    namespace: movedNamespace(record.namespace, from, to),
+    ...renamed(record, from, to),
     ...(record.op === "snapshot" && record.data
       ? { data: movedSnapshot(record.data, from, to) }
       : {}),

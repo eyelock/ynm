@@ -1,6 +1,15 @@
-import { type MemoryRecord, MOVES_DOCUMENT, ulid } from "@ynm/model";
+import {
+  BRIEF_DATA_SCHEMA,
+  briefSubject,
+  briefSummary,
+  isBrief,
+  type MemoryRecord,
+  MOVES_DOCUMENT,
+  ulid,
+} from "@ynm/model";
 import { GitNotesLog, MemoryLog, type RecordLog } from "@ynm/store";
 import { clone, createBare, rootCommit } from "@ynm/store/testing/git";
+import { briefCorrect } from "./brief-correct.js";
 import { DEFAULT_REDACTION } from "./config.js";
 import { IndexManager } from "./indexing.js";
 import { TargetNotEmptyError } from "./move.js";
@@ -158,6 +167,99 @@ describe("moving a namespace (ADR-020)", () => {
     const count = (await y.records({ includeTombstoned: true })).length;
     await y.moveNamespace({ from: "team/a", to: "crew/a", apply: true });
     expect(await y.records({ includeTombstoned: true })).toHaveLength(count);
+  });
+});
+
+/** A brief holding one item, and one the owner took out. */
+async function brief(y: Ynm, namespace: string, level = "personal") {
+  const source = await note(y, namespace, `source of ${level}`, level);
+  const sources = [source.memoryId];
+  return y.remember({
+    type: "reflective",
+    level,
+    namespace,
+    content: "- kept",
+    subject: briefSubject(namespace),
+    summary: briefSummary(namespace),
+    dataSchema: BRIEF_DATA_SCHEMA,
+    data: {
+      items: [{ text: `kept ${level}`, kind: "rule", rank: 1, sources }],
+      corrections: [{ action: "remove", sources, at: "2027-01-01T00:00:00.000Z", was: "gone" }],
+    },
+  });
+}
+
+/** The namespace's briefs as every reader of one finds them, with what the owner corrected. */
+async function briefs(y: Ynm, namespace: string) {
+  const held = (await y.list({ namespace })).filter((m) => m.namespace === namespace && isBrief(m));
+  const listed = await briefCorrect(y, { action: "list", namespace });
+  expect(listed.briefs).toHaveLength(held.length);
+  return held
+    .map((m) => {
+      const data = m.current.data as {
+        items: Array<{ text: string }>;
+        corrections: Array<{ was?: string }>;
+      };
+      expect(m.subject).toBe(briefSubject(namespace));
+      expect(m.current.summary).toBe(briefSummary(namespace));
+      return [...data.items.map((i) => i.text), ...data.corrections.map((c) => `-${c.was}`)];
+    })
+    .sort();
+}
+
+describe("a moved namespace's brief (ADR-020)", () => {
+  it("is found under the new name with its corrections, sub-namespaces too, and again on a re-run", async () => {
+    const y = inMemory();
+    await brief(y, "seat/al");
+    await brief(y, "seat/al", "distributed");
+    await brief(y, "seat/al/x");
+    const before = await briefs(y, "seat/al");
+    expect(before).toHaveLength(2);
+
+    for (let run = 0; run < 2; run++) {
+      await y.moveNamespace({ from: "seat/al", to: "w/seat/al", apply: true });
+      expect(await briefs(y, "w/seat/al")).toEqual(before);
+      expect(await briefs(y, "w/seat/al/x")).toEqual([["kept personal", "-gone"]]);
+    }
+    const block = (await y.context({ namespace: ["w/seat/al"] })).markdown;
+    expect(block).toContain("kept personal");
+  });
+
+  it("follows when another clone rewrote or first wrote it under the old name", async () => {
+    const remote = await createBare();
+    const [a, b] = [await clone(remote), await clone(remote)];
+    const anchor = await rootCommit(a);
+    const at = async (repo: string) =>
+      open(
+        new MemoryLog("personal", "personal"),
+        new GitNotesLog("project", "distributed", { repo, anchor })
+      );
+    const [one, two] = [await at(a), await at(b)];
+    await brief(one, "old", "distributed");
+    await one.sync();
+    await two.sync();
+
+    // The second clone corrects the brief, and writes another, before it hears of the move.
+    const [shared] = (await briefCorrect(two, { action: "list", namespace: "old" })).briefs;
+    await briefCorrect(two, {
+      action: "rewrite",
+      namespace: "old",
+      item: shared?.items[0]?.id as string,
+      text: "corrected there",
+      reason: "no",
+    });
+    await brief(two, "old/x", "distributed");
+    await one.moveNamespace({ from: "old", to: "new", apply: true });
+    await one.sync();
+    await two.sync();
+    await one.sync();
+    for (const y of [one, two])
+      expect(await briefs(y, "new")).toEqual([["corrected there", "-gone", "-kept distributed"]]);
+
+    await two.moveNamespace({ from: "old", to: "new", apply: true });
+    await two.sync();
+    await one.sync();
+    expect(await briefs(one, "new/x")).toEqual([["kept distributed", "-gone"]]);
   });
 });
 

@@ -29,6 +29,33 @@ describe("relocation", () => {
     });
   });
 
+  it("renames a brief's subject and summary, in a record and inside a snapshot", () => {
+    const named = (namespace: string) => ({
+      type: "reflective" as const,
+      namespace,
+      subject: `brief:${namespace}`,
+      summary: `Brief of ${namespace}`,
+    });
+    const snapshot = makeRecord({
+      ...named("a"),
+      op: "snapshot",
+      data: {
+        memories: [{ ...named("a/sub"), current: makeRecord(named("a/sub")) }],
+        orphans: [makeRecord(named("a"))],
+      },
+    });
+    expect(relocateRecord(snapshot, { from: "a", to: "z" })).toMatchObject({
+      ...named("z"),
+      data: {
+        memories: [{ ...named("z/sub"), current: named("z/sub") }],
+        orphans: [named("z")],
+      },
+    });
+    // Another namespace's brief subject is only a subject here.
+    const other = makeRecord({ ...named("a"), subject: "brief:b" });
+    expect(relocateRecord(other, { from: "a", to: "z" }).subject).toBe("brief:b");
+  });
+
   it("drops only the named lines and keeps an unreadable one byte for byte", () => {
     const text = '{"id":"1"}\n{broken\nnull\n{"id":"2"}\n';
     expect(withoutRecords(text, new Set(["1"]))).toBe('{broken\nnull\n{"id":"2"}\n');
