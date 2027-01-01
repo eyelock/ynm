@@ -309,6 +309,74 @@ describe("ynm client install with session settings", () => {
     expect(readFileSync(file, "utf8")).toBe(first);
   });
 
+  /** A ynh harness whose session-start hook is `command`, and a PATH of stand-ins to run it with. */
+  function hooked(command: string) {
+    const cwd = tmp("ynm-install-hook-");
+    execFileSync("mkdir", ["-p", join(cwd, ".agents", "harness"), join(cwd, "bin")]);
+    const file = join(cwd, ".agents", "harness", "plugin.json");
+    const hooks = { on_session_start: [{ command }], on_stop: [{ command: "ynm hook stop" }] };
+    writeFileSync(file, JSON.stringify({ name: "h", version: "0.0.1", hooks }));
+    const standIn = (name: string, body: string) =>
+      writeFileSync(join(cwd, "bin", name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    standIn("ynm", 'echo "$YNM_NAMESPACE|$YNM_CONTEXT_NAMESPACES"');
+    standIn("timeout", 'shift; exec "$@"');
+    const sh = (line: string) =>
+      execFileSync("/bin/sh", ["-c", line], {
+        cwd,
+        env: { PATH: `${join(cwd, "bin")}:/usr/bin:/bin` },
+        encoding: "utf8",
+      }).trim();
+    return { cwd, file, sh };
+  }
+
+  it.each([
+    "ynm hook session-start",
+    "exec ynm hook session-start",
+    "timeout 5 ynm hook session-start",
+    "KEEP=1 YNM_NAMESPACE=old ynm hook session-start",
+    "./bin/ynm hook session-start 2>&1",
+    'nohup nice -n 1 ynm hook --cwd "/a; b" session-start # say (hi)',
+  ])("gets them to ynm on the hook line `%s`", (command) => {
+    const { cwd, file, sh } = hooked(command);
+    run(cwd, {}, ["client", "install", "ynh", ...flags]);
+    const line = JSON.parse(readFileSync(file, "utf8")).hooks.on_session_start[0].command;
+    expect(sh(line)).toBe("team/alpha|team/alpha,@me=20%");
+  });
+
+  it.each([
+    "cd . && ynm hook session-start",
+    'X="a b" ynm hook session-start',
+    "if true; then ynm hook session-start; fi",
+    "true; ynm hook session-start",
+    "true\nynm hook session-start",
+    "ynm hook session-start || true",
+    "ynm hook session-start &",
+    "(ynm hook session-start)",
+    "{ ynm hook session-start; }",
+    'echo "$(ynm hook session-start)"',
+    "ynm hook session-start --cwd `pwd`",
+    "env -i ynm hook session-start",
+    "exec -c ynm hook session-start",
+    "sh -c 'ynm hook session-start'",
+    "time ynm hook session-start",
+    "2>/dev/null ynm hook session-start",
+  ])("refuses the hook line `%s`, and writes nothing", (command) => {
+    const { cwd, file } = hooked(command);
+    const before = readFileSync(file, "utf8");
+    const r = ynmWith(cwd, {}, "client", "install", "ynh", ...flags);
+    expect(r.status).not.toBe(0);
+    const said = unwrapped(r.stderr);
+    expect(said).toContain("nothing was written");
+    expect(said).toContain("plugin.json");
+    expect(said).toContain("on_session_start");
+    expect(said).toContain(unwrapped(JSON.stringify(command)));
+    expect(readFileSync(file, "utf8")).toBe(before);
+    // Without the flags the line is still found, left as it is, and no second hook is added.
+    run(cwd, {}, ["client", "install", "ynh"]);
+    const after = JSON.parse(readFileSync(file, "utf8")).hooks.on_session_start;
+    expect(after).toEqual([{ command }]);
+  });
+
   it("refuses a client it cannot write them for, and writes nothing", () => {
     const cwd = tmp("ynm-install-pi-");
     const r = ynmWith(cwd, {}, "client", "install", "opencode", ...flags);
