@@ -59,6 +59,7 @@ import {
   SupersedeInputSchema,
   summarize,
   ulid,
+  userNamespace,
   withoutShareSources,
 } from "@ynm/model";
 import type { Models } from "@ynm/models";
@@ -539,16 +540,24 @@ export class Ynm {
   /** Indexed, ranked recall across mounts (ADR-005). */
   async recall(
     raw: RecallQuery | Record<string, unknown>,
-    /** `everywhere`: a consolidation pass searching the store, which the load setting never narrows. */
-    { everywhere = false }: { everywhere?: boolean } = {}
+    /** `everywhere`: a consolidation pass searching the store, which nothing narrows. */
+    { everywhere: wholeStore = false }: { everywhere?: boolean } = {}
   ): Promise<RecallHit[]> {
     const parsed = RecallQuerySchema.parse(raw);
-    const load = everywhere ? parsed.namespace : this.loadList(parsed.namespace);
-    // A list is searched as one query, so its hits are ranked against each other.
-    const namespaces = Array.isArray(load)
-      ? parseNamespaceShares(load).map((n) => n.namespace)
+    const everywhere = wholeStore || !!parsed.everywhere;
+    const asked = everywhere ? parsed.namespace : this.requestedList(parsed.namespace);
+    // A list is searched as one query, so its hits are ranked against each other. The local
+    // mounts take `@me` expanded; a remote takes it as asked and resolves it for the caller.
+    const namespaces = Array.isArray(asked)
+      ? parseNamespaceShares(asked.map((n) => this.local(n))).map((n) => n.namespace)
       : undefined;
-    const q: RecallQuery = { ...parsed, namespace: Array.isArray(load) ? undefined : load };
+    const q: RecallQuery = {
+      ...parsed,
+      namespace: Array.isArray(asked) || asked === undefined ? undefined : this.local(asked),
+    };
+    const remoteNamespaces = Array.isArray(asked)
+      ? parseNamespaceShares(asked).map((n) => n.namespace)
+      : [asked];
     const index = this.requireIndex();
     const out: RecallHit[] = [];
     const candidates = Math.max(q.limit * 4, 40);
@@ -558,7 +567,7 @@ export class Ynm {
         text: q.text,
         type: q.type,
         level: q.level,
-        namespace: q.namespace,
+        namespace: asked === undefined && !everywhere ? this.defaultScope(mount) : q.namespace,
         namespaces,
         subject: q.subject,
         tags: q.tags,
@@ -599,9 +608,7 @@ export class Ynm {
     out.sort((a, b) => b.score - a.score || (a.updatedAt < b.updatedAt ? 1 : -1));
     // A remote takes one namespace a call.
     const remote = (
-      await Promise.all(
-        (namespaces ?? [q.namespace]).map((namespace) => this.remoteRecall({ ...q, namespace }))
-      )
+      await Promise.all(remoteNamespaces.map((namespace) => this.remoteRecall({ ...q, namespace })))
     ).flat();
     return this.rerank(q, remote.length ? fuse([out, ...remote]) : out);
   }
@@ -616,7 +623,8 @@ export class Ynm {
 
   /** Each reachable remote's hits for the query; a remote that fails is noted and skipped. */
   private async remoteRecall(q: RecallQuery): Promise<RecallHit[][]> {
-    const { mount: _m, level: _l, ...query } = q;
+    // `everywhere` is about the local mounts, and an older remote refuses a key it does not know.
+    const { mount: _m, level: _l, everywhere: _e, ...query } = q;
     const lists = await Promise.all(
       this.remotesFor(q).map(async (r) => {
         try {
@@ -675,25 +683,46 @@ export class Ynm {
 
   /**
    * The one place that chooses what a load reads: the namespaces the caller named, else the
-   * session's load setting (`YNM_CONTEXT_NAMESPACES`), else, as `undefined`, everything. `@me`
-   * is the user's own namespace. A list comes back as a list, one named namespace as a string.
-   * The setting is this process's own, so it never applies to a hosted store's callers.
+   * session's load setting (`YNM_CONTEXT_NAMESPACES`), else, as `undefined`, the default
+   * (`defaultScope`). `@me` is left as written, for a remote to resolve. A list comes back as a
+   * list, one named namespace as a string. The setting is this process's own, so it never applies
+   * to a hosted store's callers.
    */
-  loadList(named?: string | string[]): string | string[] | undefined {
-    if (named?.length)
-      return Array.isArray(named)
-        ? named.map((n) => expandMe(n, this.userId))
-        : expandMe(named, this.userId);
+  requestedList(named?: string | string[]): string | string[] | undefined {
+    if (named?.length) return named;
     if (this.caller || this.sharedActor || !this.settings.contextNamespaces) return undefined;
-    return parseContextSetting(this.settings.contextNamespaces).map((n) =>
-      expandMe(n, this.userId)
-    );
+    return parseContextSetting(this.settings.contextNamespaces);
   }
 
-  /** A context query with its namespaces chosen by `loadList`. */
+  /** `requestedList` as the local mounts read it, with `@me` expanded. */
+  loadList(named?: string | string[]): string | string[] | undefined {
+    const asked = this.requestedList(named);
+    return Array.isArray(asked) ? asked.map((n) => this.local(n)) : asked && this.local(asked);
+  }
+
+  /** A name as this store files it: `@me` is the namespace of whoever is asking (ADR-021). */
+  private local(name: string): string {
+    const mine = this.caller
+      ? userNamespace(this.caller.person)
+      : this.sharedActor
+        ? COMMON_NAMESPACE
+        : userNamespace(this.userId);
+    return expandMe(name, mine);
+  }
+
+  /**
+   * What a load with nothing named reads from a mount (ADR-022). The personal store opens in every
+   * project, so only the user's own namespace comes from it. A project's store loads whole.
+   */
+  private defaultScope(mount: Mount): string | undefined {
+    if (mount.level !== "personal") return undefined;
+    return userNamespace(this.caller?.person ?? this.userId);
+  }
+
+  /** A context query with its namespaces chosen by `requestedList`, unless it asks for everything. */
   private withLoadList(raw: ContextQuery | Record<string, unknown>): ContextQuery {
     const q = ContextQuerySchema.parse(raw);
-    return { ...q, namespace: this.loadList(q.namespace) };
+    return q.everywhere ? q : { ...q, namespace: this.requestedList(q.namespace) };
   }
 
   /**
@@ -707,7 +736,9 @@ export class Ynm {
     const named = Array.isArray(namespace) || namespace?.includes("=");
     const last = named
       ? this.lastStarts?.(
-          parseNamespaceShares([namespace].flat() as string[]).map((n) => n.namespace)
+          parseNamespaceShares(([namespace].flat() as string[]).map((n) => this.local(n))).map(
+            (n) => n.namespace
+          )
         )
       : undefined;
     return (await this.startContext(query, last)).block;
@@ -723,11 +754,13 @@ export class Ynm {
     last: LastStarts = {}
   ): Promise<{ block: ContextBlock; seen: LastStarts }> {
     const q = this.withLoadList(raw);
-    const named =
+    const asked =
       Array.isArray(q.namespace) || q.namespace?.includes("=")
-        ? parseNamespaceShares([q.namespace].flat())
+        ? [q.namespace as string | string[]].flat()
         : undefined;
-    const prefixes = named?.map((n) => n.namespace) ?? [q.namespace as string | undefined];
+    const named = asked && parseNamespaceShares(asked.map((n) => this.local(n)));
+    const single = q.namespace as string | undefined;
+    const prefixes = named?.map((n) => n.namespace) ?? [single && this.local(single)];
     // A sized block (named namespaces or a size) has the fixed order and says what it left out;
     // without either, the block is as it always was.
     const size = q.size ?? (named && !q.budgetTokens ? "large" : undefined);
@@ -752,7 +785,8 @@ export class Ynm {
       // Each named namespace is searched on its own, so none crowds out another's candidates.
       for (const namespace of prefixes) {
         const base = {
-          namespace,
+          namespace:
+            q.namespace === undefined && !q.everywhere ? this.defaultScope(mount) : namespace,
           level: q.level,
           type: q.type,
           excludeTags: [OCCURRENCE_TAG, SHARE_CANDIDATE_TAG],
@@ -865,7 +899,13 @@ export class Ynm {
     for (const { namespace } of named ?? [])
       seen[namespace] = { at: validAt, items: briefs.hashes.get(namespace) ?? [] };
 
-    const remote = await this.remoteContext({ ...q, budget, chars: !!size }, named, held);
+    // A remote is asked by the names as given, each held to its local name's allowance.
+    const remoteNames = asked && parseNamespaceShares(asked).map((n) => n.namespace);
+    const remote = await this.remoteContext(
+      { ...q, budget, chars: !!size },
+      named?.map((n, i) => ({ ...n, ask: remoteNames?.[i] as string })),
+      held
+    );
     const used = remote.reduce((n, b) => n + (size ? b.markdown.length + 1 : b.tokens), 0);
     const spare = held?.left.slice();
     const pack = (reserve: number) =>
@@ -973,7 +1013,7 @@ export class Ynm {
       budget: number;
       chars: boolean;
     },
-    named?: NamespaceShare[],
+    named?: Array<NamespaceShare & { ask: string }>,
     held?: Allowances
   ): Promise<ContextBlock[]> {
     const remotes = this.remotesFor(q);
@@ -984,10 +1024,10 @@ export class Ynm {
     const unshared = named?.filter((n) => n.share === undefined).length ?? 0;
     const asks =
       named && held
-        ? named.map(({ namespace, share }) => {
+        ? named.map(({ namespace, ask, share }) => {
             const bucket = held.bucket(namespace);
             const room = (held.left[bucket] ?? 0) / (share === undefined ? unshared : 1);
-            return { namespace, bucket, budgetTokens: tokensOf(room * portion) };
+            return { namespace: ask, bucket, budgetTokens: tokensOf(room * portion) };
           })
         : [
             {
@@ -1228,7 +1268,7 @@ export class Ynm {
         ...(chosen === undefined || chosen === ME ? {} : { namespace: chosen }),
       });
     }
-    const namespace = this.namespaceFor(level, chosen && expandMe(chosen, this.userId));
+    const namespace = this.namespaceFor(level, chosen && this.local(chosen));
     this.assertCanAlter(namespace);
     const mount = this.routeFor(level, mountId);
     this.guard(level, Ynm.recordTexts(input));

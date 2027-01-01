@@ -1,5 +1,5 @@
 import { appendFileSync } from "node:fs";
-import { ME, NamespaceSchema, parseNamespaceShares, userNamespace } from "@ynm/model";
+import { ME, NamespaceSchema, parseNamespaceShares } from "@ynm/model";
 
 /**
  * Where a note with no namespace is saved. The settings are environment variables, which the
@@ -24,11 +24,9 @@ export function sessionSettings(env: NodeJS.ProcessEnv): SessionSettings {
   };
 }
 
-/** `@me`, with or without a share, is the user's own namespace. */
-export function expandMe(value: string, userId: string): string {
-  return value === ME || value.startsWith(`${ME}=`)
-    ? `${userNamespace(userId)}${value.slice(ME.length)}`
-    : value;
+/** `@me`, with or without a share, is `mine`: the namespace of whoever is asking. */
+export function expandMe(value: string, mine: string): string {
+  return value === ME || value.startsWith(`${ME}=`) ? `${mine}${value.slice(ME.length)}` : value;
 }
 
 /**
