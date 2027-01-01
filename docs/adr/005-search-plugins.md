@@ -66,6 +66,12 @@ own writes are visible immediately without a rebuild. If the append result shows
 touched the shard in between (`previous` revision differs from the one the index saw), the shard
 is marked stale and the next read rebuilds.
 
+**A busy index.** Several processes share the index files, so an opening or write waits up to 5
+seconds for another to release one. If `recall` or a context block still cannot bring a mount's
+index up to date, it reads the index as it is (which may miss the latest saves), or, when that
+holds nothing or cannot be opened, builds one in memory from the store. A save whose index update
+fails is still saved, and a later read rebuilds.
+
 **Ranking.** Weights as shipped: with text, relevance 0.6, recency 0.2, importance 0.15, pinned
 0.05; filter-only, recency 0.55, importance 0.35, pinned 0.1. Recency decay half-lives per type:
 working 1 day, episodic 14 days, reflective 90 days, semantic 180 days, procedural and reference

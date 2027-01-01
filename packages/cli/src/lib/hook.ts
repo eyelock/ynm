@@ -9,6 +9,7 @@ import {
   type HookInput,
   type HookOutput,
   isRememberIntent,
+  memoryUnreadHook,
   parseHookInput,
   promptHook,
 } from "@ynm/service/hook-intent";
@@ -140,7 +141,15 @@ async function answer(event: string, input: HookInput, flags: HookFlags): Promis
   } = await import("@ynm/service");
   // Hooks run on the client's clock: skip the Claude CLI probe, which only picks a dream writer.
   const env: NodeJS.ProcessEnv = { ...process.env, YNM_NO_CLAUDE_CLI: "1" };
-  const { ynm, loaded, worktree } = await openYnm({ cwd, env });
+  let opened: Awaited<ReturnType<typeof openYnm>>;
+  try {
+    opened = await openYnm({ cwd, env });
+  } catch (err) {
+    if (e !== "session-start") throw err;
+    process.stderr.write(`ynm hook: ${(err as Error).message}\n`);
+    return memoryUnreadHook(err, flags.namespace);
+  }
+  const { ynm, loaded, worktree } = opened;
   if (e === "session-start") {
     try {
       // `env` now holds what ynm's env files added to the settings too.
@@ -175,8 +184,9 @@ async function answer(event: string, input: HookInput, flags: HookFlags): Promis
 }
 
 /**
- * Answers one client hook (ADR-016). Never fails the session: any error becomes `{}` on stdout,
- * with the message on stderr, and stdout carries nothing but the one JSON line.
+ * Answers one client hook (ADR-016). Never fails the session: an error becomes `{}` on stdout,
+ * with the message on stderr (a session start that cannot read memory says so instead), and
+ * stdout carries nothing but the one JSON line.
  */
 export async function runHook(event: string | undefined, flags: HookFlags = {}): Promise<void> {
   let out: HookOutput = {};
