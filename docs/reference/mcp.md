@@ -61,7 +61,7 @@ CLI: `ynm remember`.
 |---|---|---|---|---|
 | `type` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` | yes |  | Memory type |
 | `level` | `personal` \| `distributed` |  |  | personal (private; the default) or distributed (shared with everyone on the store; only when the user chose to share). A store with no personal level stores nothing unless this is distributed |
-| `namespace` | string (max 512) |  |  | Where it lives; omit for your own: user/&lt;you> (on a hosted store, your person id), else common |
+| `namespace` | string (max 512) |  |  | Where it lives; @me is user/&lt;you>. Omit for the session's YNM_NAMESPACE if set, else your own: user/&lt;you> (on a hosted store, your person id), else common |
 | `content` | string (max 65536) | yes |  | Markdown; the memory itself |
 | `summary` | string (max 280) |  |  | One line summary; derived from content if omitted |
 | `subject` | string (max 200) |  |  | Entity or topic key |
@@ -102,6 +102,7 @@ CLI: `ynm recall`.
 | `explain` | boolean |  | `false` | Return score components |
 | `rerank` | boolean |  |  | Judge-backed rerank of the top candidates (default from config) |
 | `mount` | string |  |  | Only this mount |
+| `everywhere` | boolean |  |  | Search every namespace, not only your own and the project's; not with a namespace |
 
 ### memory_context
 
@@ -118,6 +119,7 @@ CLI: `ynm context`.
 | `size` | `small` \| `medium` \| `large` |  |  | Block size in characters: small 3000, medium 6000, large 10000. Large when namespaces are listed and neither this nor budgetTokens is given |
 | `budgetTokens` | integer 1..50000 |  |  | Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed |
 | `mount` | string |  |  | Only this mount |
+| `everywhere` | boolean |  |  | Search every namespace, not only your own and the project's; not with a namespace |
 
 ### memory_supersede
 

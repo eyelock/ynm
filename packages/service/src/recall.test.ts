@@ -389,7 +389,9 @@ describe("context for named namespaces", () => {
     expect((await y.context({ namespace: ["user/u", "team/x=20%"] })).included.sort()).toEqual(
       [mine, team].sort()
     );
-    expect((await y.context({})).included).toContain(other);
+    // With nothing named, another user's note stays out unless everything is asked for (ADR-022).
+    expect((await y.context({})).included).not.toContain(other);
+    expect((await y.context({ everywhere: true })).included).toContain(other);
   });
 
   it("never loads a memory past its end date, with or without namespaces", async () => {

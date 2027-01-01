@@ -8,6 +8,7 @@ import {
   type HookEvent,
   type HookInput,
   type HookOutput,
+  isRememberIntent,
   parseHookInput,
   promptHook,
 } from "@ynm/service/hook-intent";
@@ -99,6 +100,22 @@ interface HookFlags {
   namespace?: string[];
   /** Session start only: small, medium or large. */
   size?: string;
+  /** Session start only: load from every namespace (`--everywhere`, which the fast path leaves to oclif). */
+  everywhere?: boolean;
+}
+
+/**
+ * The save setting the remember nudge names. The environment's is read by name, so the prompt hook
+ * stays fast; the service is loaded, for the env files, only for a remember prompt without one.
+ */
+async function nudgeNamespace(input: HookInput, cwd?: string): Promise<string | undefined> {
+  const set = process.env.YNM_NAMESPACE;
+  if (set !== undefined || typeof input.prompt !== "string" || !isRememberIntent(input.prompt))
+    return set;
+  const { detectWorktree, loadOwnEnvFiles } = await import("@ynm/service");
+  const env = { ...process.env };
+  loadOwnEnvFiles(env, await detectWorktree(cwd));
+  return env.YNM_NAMESPACE;
 }
 
 async function answer(event: string, input: HookInput, flags: HookFlags): Promise<HookOutput> {
@@ -107,9 +124,9 @@ async function answer(event: string, input: HookInput, flags: HookFlags): Promis
     return {};
   }
   const e = event as HookEvent;
-  if (e === "prompt") return promptHook(input);
-  if (e === "stop" && (!input.session_id || stopThrottled(input.session_id))) return {};
   const cwd = flags.cwd ?? (typeof input.cwd === "string" && input.cwd ? input.cwd : undefined);
+  if (e === "prompt") return promptHook(input, await nudgeNamespace(input, cwd));
+  if (e === "stop" && (!input.session_id || stopThrottled(input.session_id))) return {};
   // Loaded only when the store is needed, so the prompt hook and a throttled stop start fast.
   const {
     autoDreamOnStop,
@@ -117,21 +134,26 @@ async function answer(event: string, input: HookInput, flags: HookFlags): Promis
     chooseContextSize,
     CONTEXT_SIZE_ENV,
     openYnm,
+    passSettingsOn,
     sessionStartHook,
     stopHook,
   } = await import("@ynm/service");
   // Hooks run on the client's clock: skip the Claude CLI probe, which only picks a dream writer.
-  const { ynm, loaded, worktree } = await openYnm({
-    cwd,
-    env: { ...process.env, YNM_NO_CLAUDE_CLI: "1" },
-  });
+  const env: NodeJS.ProcessEnv = { ...process.env, YNM_NO_CLAUDE_CLI: "1" };
+  const { ynm, loaded, worktree } = await openYnm({ cwd, env });
   if (e === "session-start") {
+    try {
+      // `env` now holds what ynm's env files added to the settings too.
+      passSettingsOn(env);
+    } catch (err) {
+      process.stderr.write(`ynm hook: ${(err as Error).message}\n`);
+    }
     const size = chooseContextSize({
       flag: flags.size,
       env: process.env[CONTEXT_SIZE_ENV],
       config: loaded.config.context.size,
     });
-    return sessionStartHook(ynm, input, flags.namespace, size, loaded.home);
+    return sessionStartHook(ynm, input, flags.namespace, size, loaded.home, flags.everywhere);
   }
   const out = await stopHook(ynm, input);
   if (worktree.isGitRepo)

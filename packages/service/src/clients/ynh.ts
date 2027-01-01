@@ -23,6 +23,8 @@ export interface YnhPluginOptions {
   transport: InstallTarget["transport"];
 }
 
+import { settingsVariables } from "../session-settings.js";
+
 /**
  * ynh's canonical hook events and the `ynm hook` command each runs (ADR-016). ynh translates
  * them per vendor: on Claude Code and Codex, `on_session_start` is SessionStart,
@@ -240,6 +242,39 @@ function hookCommand(m: Manifest, event: string, command: string): string | unde
     : undefined;
 }
 
+/** A hook command's leading `NAME=value` assignments, and the command after them. */
+function splitAssignments(line: string): { set: Map<string, string>; command: string } {
+  const set = new Map<string, string>();
+  let command = line.trim();
+  for (let m = ASSIGNMENT.exec(command); m; m = ASSIGNMENT.exec(command)) {
+    set.set(m[1] as string, m[2] as string);
+    command = command.slice(m[0].length);
+  }
+  return { set, command };
+}
+const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)=(\S*)\s+/;
+
+/** The harness's ynm hooks with `env` set on each, replacing any earlier value of the same name. */
+function withSettings(
+  hooks: Manifest["hooks"],
+  env: Record<string, string>
+): NonNullable<Manifest["hooks"]> {
+  const out = { ...hooks };
+  for (const [event, command] of Object.entries(YNH_HOOKS)) {
+    const entries = out[event];
+    if (!Array.isArray(entries)) continue;
+    out[event] = entries.map((h) => {
+      if (!runsSameHook(h?.command, command)) return h;
+      const { set, command: rest } = splitAssignments(h.command as string);
+      for (const [name, value] of Object.entries(env)) set.set(name, value);
+      // The values are checked namespaces, which a shell takes as they are.
+      const prefix = [...set].map(([name, value]) => `${name}=${value}`).join(" ");
+      return { ...h, command: `${prefix} ${rest}` };
+    });
+  }
+  return out;
+}
+
 const hookPresent = (m: Manifest, event: string, command: string): boolean =>
   hookCommand(m, event, command) !== undefined;
 
@@ -336,6 +371,19 @@ function harnessPlan(t: InstallTarget): Change[] {
       hookCount = added.length;
     }
   }
+  // Settings the user asked for go on the server's environment and on each ynm hook line. They
+  // stay off env_passthrough, which would give a child session its parent's.
+  const env = settingsVariables(t.settings);
+  if (Object.keys(env).length) {
+    const before = JSON.stringify([next.mcp_servers, next.hooks]);
+    const server = next.mcp_servers?.ynm ?? {};
+    next.mcp_servers = {
+      ...next.mcp_servers,
+      ynm: { ...server, env: { ...(server.env as Record<string, string> | undefined), ...env } },
+    };
+    if (next.hooks) next.hooks = withSettings(next.hooks, env);
+    if (JSON.stringify([next.mcp_servers, next.hooks]) !== before) done.push("session settings");
+  }
   // `ynd validate` requires the schema reference; a hand-made manifest often lacks it.
   const withSchema = next.$schema ? next : { $schema: YNH_SCHEMA, ...next };
   if (!next.$schema) done.push("$schema");
@@ -375,6 +423,7 @@ function ynhHome(home: string, env: NodeJS.ProcessEnv): { dir: string; shown: st
  */
 export const ynh: ClientAdapter = {
   name: "ynh",
+  writesSettings: true,
   async detect(t): Promise<Detection> {
     const env = t.env ?? process.env;
     return detectBySignals(
@@ -388,6 +437,8 @@ export const ynh: ClientAdapter = {
   },
   async plan(t: InstallTarget): Promise<Change[]> {
     if (existsSync(harnessManifestPath(t.cwd))) return harnessPlan(t);
+    if (Object.keys(settingsVariables(t.settings)).length)
+      throw new Error(`no harness manifest in ${t.cwd}: session settings are written into one`);
     return [
       {
         kind: "command",

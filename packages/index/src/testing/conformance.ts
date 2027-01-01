@@ -94,6 +94,11 @@ export function runIndexConformance(name: string, create: () => Promise<MemoryIn
       expect((await ids({ namespace: "/", limit: 10 })).sort()).toEqual(
         [a.memoryId, b.memoryId].sort()
       );
+      expect(await ids({ namespaces: ["org/eyelock"], limit: 10 })).toEqual([a.memoryId]);
+      expect(
+        (await ids({ namespaces: ["org/eyelock/x", "org/eyelockx"], limit: 10 })).sort()
+      ).toEqual([a.memoryId, b.memoryId].sort());
+      expect(await ids({ namespaces: [], limit: 10 })).toEqual([]);
       expect(await ids({ subject: "topic:ci", limit: 10 })).toEqual([a.memoryId]);
       expect((await ids({ tags: ["ci"], limit: 10 })).sort()).toEqual(
         [a.memoryId, b.memoryId].sort()

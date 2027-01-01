@@ -240,6 +240,39 @@ The trigger sends memory to the configured writer with nobody asking for that ru
 | `YNM_MOUNTS` | Replaces `mounts` with this JSON array, for a server configured by environment alone (a container or a Lambda function) |
 | `AGENT_MEMORY_SIZE` | Context block size for `ynm context` and the session-start hook: `small`, `medium` or `large`. Overrides `context.size`; `--memory` overrides it. Not `YNM_`-prefixed, so any memory tool can read it |
 
+### Session settings
+
+Where one agent session saves and what it loads when no namespace is named. They are environment variables. Your own env
+files, `$YNM_HOME/env` and an untracked `.env` at the repository root, [may set them too](#secrets-and-models),
+and the process's own environment wins over both files. A `.env` that git tracks and any
+`config.json` cannot set them. `$YNM_HOME/env` applies to every session of yours, so a setting there
+reaches each one that has none of its own. An empty value is not set. A value that is not a
+namespace is an error, never a fallback.
+
+| Variable | Effect |
+|---|---|
+| `YNM_NAMESPACE` | Where a note with no namespace is saved, by the MCP tools and the command line |
+| `YNM_CONTEXT_NAMESPACES` | The namespaces the session-start hook, `ynm context`, `ynm recall`, `memory_context`, `memory_recall` and a session start read when none is named. Comma or space separated, each `<namespace>` or `<namespace>=<percent>%`; recall ignores the percent |
+
+`@me` is `user/<your user id>`, in either variable or in a namespace you name for a save or a load.
+A hosted store reads it as the signed-in person's own namespace.
+A `--namespace` flag or a namespace named in a call is used instead of the setting. With no save
+setting, ynm saves as it did without one.
+
+With no load setting and no namespace named, a load reads `user/<your user id>` from the personal
+store, and everything in the project's store and other shared mounts. A personal note filed under
+any other namespace loads only when named, or with `--everywhere` (`everywhere: true` over MCP),
+which also overrides the setting.
+
+The session-start hook hands both on to the shell commands Claude Code runs later in the session,
+through `CLAUDE_ENV_FILE`. A bad value is handed on as written, so a later save or load refuses it.
+`ynm client install claude-code` or `ynh` writes them when given
+`--save-namespace` and `--load-namespace`.
+
+The settings are this process's own: a hosted server does not apply its own to signed-in or shared
+callers. They are not in the `env_passthrough` ynm writes into a ynh harness, so a child session
+does not take its parent's.
+
 ### Secrets and models
 
 Secrets are loaded from `$YNM_HOME/env` and then from a `.env` at the repository root, as
@@ -342,7 +375,7 @@ a spool. `ynm hook` never sends telemetry.
 | `YNM_EVAL_CALIBRATED` | `1` lets model-backed evals use a paid judge when its key is set |
 | `YNM_EVAL_CLAUDE_CLI` | `1` lets evals use the `claude` CLI as a writer, and runs the tutorial and hosted-remember evals |
 | `YNM_EVAL_TOKEN_BUDGET` | Input-token cap per eval suite. Default 250,000 |
-| `YNM_EVAL_MODEL` | Model for the live guidance, hosted-remember and tutorial evals. Default `claude-sonnet-4-5` |
+| `YNM_EVAL_MODEL` | Model for the live guidance, hosted-remember and tutorial evals. Default `claude-sonnet-5-6` |
 | `YNM_EVAL_SIZE` | Seeded memories in the model-backed dedupe eval. Default 60 |
 | `YNM_EVAL_CLEANUP_SIZE` | Seeded memories in the model-backed cleanup eval. Default 120 |
 | `YNM_BENCH_LARGE` | `1` adds the 100,000-record sizes to the latency benches |

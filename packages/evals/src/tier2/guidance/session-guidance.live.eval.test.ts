@@ -13,7 +13,7 @@ import { recordMetric } from "../../baseline.js";
 const repoRoot = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const cli = join(repoRoot, "packages", "cli", "bin", "run.js");
 const mcpBin = join(repoRoot, "packages", "mcp", "bin", "run.js");
-const MODEL = process.env.YNM_EVAL_MODEL ?? "claude-sonnet-4-5";
+const MODEL = process.env.YNM_EVAL_MODEL ?? "claude-sonnet-5-6";
 const hasClaude = spawnSync("claude", ["--version"], { encoding: "utf8" }).status === 0;
 
 interface Scenario {

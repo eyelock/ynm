@@ -6,6 +6,8 @@ export interface IndexQuery {
   type?: MemoryType[];
   level?: Level[];
   namespace?: string;
+  /** Only memories under one of these prefixes. */
+  namespaces?: string[];
   subject?: string;
   tags?: string[];
   /** Leave out memories carrying any of these tags. */

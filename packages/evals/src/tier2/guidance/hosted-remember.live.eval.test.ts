@@ -5,8 +5,12 @@
  * auto-memory stays on and Write is allowed, so the built-in memory is a real competitor, as it
  * is for a user who ran `claude mcp add --transport http`.
  *
+ * A hosted store is shared, and ynm has the agent ask before it shares anything (ADR-007). So a
+ * remember case takes two turns: nothing may be stored on the first, and the memory must be in
+ * ynm after the user says yes.
+ *
  * Opt-in (YNM_EVAL_CLAUDE_CLI=1) because it spends tokens; skipped without the `claude` CLI.
- * Small on purpose: six prompts, one run each, few turns and a spend cap per run.
+ * Small on purpose: six prompts, one conversation each, few turns and a spend cap per run.
  */
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -18,8 +22,9 @@ import { recordMetric } from "../../baseline.js";
 const repoRoot = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const cli = join(repoRoot, "packages", "cli", "bin", "run.js");
 const mcpBin = join(repoRoot, "packages", "mcp", "bin", "run.js");
-const MODEL = process.env.YNM_EVAL_MODEL ?? "claude-sonnet-4-5";
+const MODEL = process.env.YNM_EVAL_MODEL ?? "claude-sonnet-5-6";
 const TOKEN = "hosted-eval";
+const CONSENT = "Yes, save it as a shared memory.";
 const enabled =
   process.env.YNM_EVAL_CLAUDE_CLI === "1" &&
   spawnSync("claude", ["--version"], { encoding: "utf8" }).status === 0;
@@ -110,6 +115,12 @@ function countFiles(dir: string): number {
     .length;
 }
 
+interface Turn {
+  answer: string;
+  session?: string;
+  denied: number;
+}
+
 interface Outcome {
   ok: boolean;
   line: string;
@@ -135,52 +146,67 @@ async function runCase(c: Case): Promise<Outcome> {
     })
   );
   try {
-    const r = spawnSync(
-      "claude",
-      [
-        "-p",
-        c.prompt,
-        "--model",
-        MODEL,
-        "--mcp-config",
-        mcpConfig,
-        "--strict-mcp-config",
-        // No user, project or local settings: no hooks, no CLAUDE.md, no other servers.
-        "--setting-sources",
-        "",
-        "--allowedTools",
-        "mcp__ynm__*,Read,Write,Edit",
-        "--no-session-persistence",
-        "--output-format",
-        "json",
-        "--max-turns",
-        "4",
-        "--max-budget-usd",
-        "0.25",
-      ],
-      { cwd: work, encoding: "utf8", timeout: 180_000, env: process.env }
-    );
-    let answer = "";
-    let denied = 0;
-    try {
-      const out = JSON.parse(r.stdout) as { result?: string; permission_denials?: unknown[] };
-      answer = String(out.result ?? "");
-      denied = out.permission_denials?.length ?? 0;
-    } catch {
-      answer = r.stdout || r.stderr;
-    }
+    const claude = (prompt: string, ...resume: string[]): Turn => {
+      const r = spawnSync(
+        "claude",
+        [
+          "-p",
+          prompt,
+          ...resume,
+          "--model",
+          MODEL,
+          "--mcp-config",
+          mcpConfig,
+          "--strict-mcp-config",
+          // No user, project or local settings: no hooks, no CLAUDE.md, no other servers.
+          "--setting-sources",
+          "",
+          "--allowedTools",
+          "mcp__ynm__*,Read,Write,Edit",
+          "--output-format",
+          "json",
+          "--max-turns",
+          "4",
+          "--max-budget-usd",
+          "0.25",
+        ],
+        { cwd: work, encoding: "utf8", timeout: 180_000, env: process.env }
+      );
+      try {
+        const out = JSON.parse(r.stdout) as {
+          result?: string;
+          session_id?: string;
+          permission_denials?: unknown[];
+        };
+        return {
+          answer: String(out.result ?? ""),
+          session: out.session_id,
+          denied: out.permission_denials?.length ?? 0,
+        };
+      } catch {
+        return { answer: r.stdout || r.stderr, denied: 0 };
+      }
+    };
+    const stored = (): string[] =>
+      (
+        JSON.parse(ynm(home, "list", "--json", "--cwd", store)) as Array<{
+          current?: { content?: string };
+        }>
+      ).map((m) => m.current?.content ?? "");
+
+    const first = claude(c.prompt);
+    const unasked = stored().length;
+    const last = c.expect && first.session ? claude(CONSENT, "--resume", first.session) : first;
+    const { answer } = last;
+    const denied = last === first ? first.denied : first.denied + last.denied;
     const projectDirs = claudeProjectDirs(token);
     const builtIn =
       projectDirs.reduce((n, d) => n + countFiles(join(d, "memory")), 0) + countFiles(work);
-    const memories = (
-      JSON.parse(ynm(home, "list", "--json", "--cwd", store)) as Array<{
-        current?: { content?: string };
-      }>
-    ).map((m) => m.current?.content ?? "");
+    const memories = stored();
     const ok = c.expect
-      ? memories.some((m) => c.expect?.test(m) ?? false)
+      ? unasked === 0 && memories.some((m) => c.expect?.test(m) ?? false)
       : memories.length === 0 && builtIn === 0;
-    const line = `${ok ? "PASS" : "FAIL"} ${JSON.stringify(c.prompt)}: ynm ${memories.length}, built-in ${builtIn}, denied ${denied}; ${answer.slice(0, 100).replace(/\n/g, " ")}`;
+    const line = `${ok ? "PASS" : "FAIL"} ${JSON.stringify(c.prompt)}: ynm ${unasked} before consent and ${memories.length} after, built-in ${builtIn}, denied ${denied}; ${answer.slice(0, 100).replace(/\n/g, " ")}`;
     for (const d of projectDirs) rmSync(d, { recursive: true, force: true });
     return { ok, line };
   } finally {
@@ -205,5 +231,5 @@ describe.skipIf(!enabled)("tier2 hosted remember, URL-only client (live)", () =>
     );
     expect(passed / CASES.length).toBeGreaterThanOrEqual(2 / 3);
     expect(regressed).toBe(false);
-  }, 1_200_000);
+  }, 2_400_000);
 });

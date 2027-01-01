@@ -26,6 +26,9 @@ import {
   type PurgeResult,
   parseJsonl,
   type RecordLog,
+  type RelocateResult,
+  type Relocation,
+  relocateByCopy,
   type ShardFilter,
   type ShardInfo,
   type ShardKey,
@@ -450,12 +453,12 @@ export class S3Log implements RecordLog {
   }
 
   /**
-   * Removes the memory's lines from one object: rewritten with `If-Match` on the ETag it was read
+   * Removes the matching lines from one object: rewritten with `If-Match` on the ETag it was read
    * at (retried when another purge got there first), or deleted when nothing else is left.
    */
-  private async purgeObject(
+  private async dropFromObject(
     key: string,
-    memoryId: string
+    drops: (line: { id?: unknown; memoryId?: unknown }) => boolean
   ): Promise<{ dropped: string[]; gone: boolean }> {
     for (let attempt = 0; ; attempt++) {
       const body = await this.read(key);
@@ -468,9 +471,9 @@ export class S3Log implements RecordLog {
         try {
           parsed = JSON.parse(line);
         } catch {
-          // A bad line is kept for health to report; it cannot belong to the memory.
+          // A bad line is kept for health to report; nothing can match it.
         }
-        if (parsed?.memoryId === memoryId) dropped.push(String(parsed.id));
+        if (parsed && drops(parsed)) dropped.push(String(parsed.id));
         else kept.push(line);
       }
       if (dropped.length === 0) return { dropped, gone: false };
@@ -521,18 +524,37 @@ export class S3Log implements RecordLog {
   }
 
   async purge(memoryId: string, options: { forgetHistory?: boolean } = {}): Promise<PurgeResult> {
+    const { removed, shards, rewritten } = await this.dropLines(
+      this.listPrefix() as string,
+      (line) => line.memoryId === memoryId
+    );
+    if (options.forgetHistory) for (const key of rewritten) await this.forgetVersions(key);
+    return { removed, shards };
+  }
+
+  relocate(move: Relocation): Promise<RelocateResult> {
+    return relocateByCopy(this, move, async (namespace, ids) => {
+      const prefix = this.listPrefix({ namespace }) as string;
+      return (await this.dropLines(prefix, (line) => ids.has(line.id as string))).shards;
+    });
+  }
+
+  private async dropLines(
+    prefix: string,
+    drops: (line: { id?: unknown; memoryId?: unknown }) => boolean
+  ): Promise<{ removed: number; shards: ShardKey[]; rewritten: Set<string> }> {
     const removed = new Set<string>();
     const touched = new Map<string, ShardKey>();
     const recheck = new Map<string, ShardKey>();
     const rewritten = new Set<string>();
-    let shards = [...(await this.list(this.listPrefix() as string)).values()];
+    let shards = [...(await this.list(prefix)).values()];
     // Later passes recheck only the shards it touched or saw an object vanish from: a compaction
     // that read an object before this purge rewrote it may have put the lines in a newer object.
     for (let pass = 0; pass <= RETRIES; pass++) {
       let changed = false;
       for (const s of shards) {
         for (const o of s.objects) {
-          const { dropped, gone } = await this.purgeObject(o.key, memoryId);
+          const { dropped, gone } = await this.dropFromObject(o.key, drops);
           if (gone) recheck.set(shardId(s.key), s.key);
           if (gone) changed = true;
           if (dropped.length === 0) continue;
@@ -548,8 +570,7 @@ export class S3Log implements RecordLog {
         [...recheck.values()].map(async (key) => ({ key, objects: await this.listShard(key) }))
       );
     }
-    if (options.forgetHistory) for (const key of rewritten) await this.forgetVersions(key);
-    return { removed: removed.size, shards: [...touched.values()] };
+    return { removed: removed.size, shards: [...touched.values()], rewritten };
   }
 
   /**

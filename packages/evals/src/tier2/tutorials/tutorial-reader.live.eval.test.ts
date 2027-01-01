@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { extractJson } from "@ynm/models";
 import { z } from "zod";
@@ -20,7 +20,7 @@ import {
  */
 const repoRoot = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const tutorials = join(repoRoot, "docs", "tutorial");
-const MODEL = process.env.YNM_EVAL_MODEL ?? "claude-sonnet-4-5";
+const MODEL = process.env.YNM_EVAL_MODEL ?? "claude-sonnet-5-6";
 const enabled =
   process.env.YNM_EVAL_CLAUDE_CLI === "1" &&
   spawnSync("claude", ["--version"], { encoding: "utf8" }).status === 0;
@@ -61,6 +61,9 @@ describe.skipIf(!enabled)("tier2 tutorial reader (live)", () => {
       const skippable = blocks
         .filter((b) => b.skipUnlessEnv && !process.env[b.skipUnlessEnv])
         .map((b) => `${b.heading} (needs ${b.skipUnlessEnv})`);
+      // The tutorial's commands get the sandbox HOME; claude itself keeps the real one, where its
+      // login is. No setting sources, so nothing else of the user's reaches the run.
+      const env = sandboxEnv(root, blocks);
       const r = spawnSync(
         "claude",
         [
@@ -68,6 +71,11 @@ describe.skipIf(!enabled)("tier2 tutorial reader (live)", () => {
           prompt(file, skippable),
           "--model",
           MODEL,
+          "--setting-sources",
+          "",
+          "--settings",
+          JSON.stringify({ env: { HOME: env.HOME } }),
+          "--no-session-persistence",
           "--allowedTools",
           "Bash,Read",
           "--strict-mcp-config",
@@ -83,7 +91,7 @@ describe.skipIf(!enabled)("tier2 tutorial reader (live)", () => {
           encoding: "utf8",
           timeout: 900_000,
           maxBuffer: 64 * 1024 * 1024,
-          env: { ...sandboxEnv(root, blocks), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
+          env: { ...env, HOME: homedir(), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
         }
       );
       expect(r.status, r.stderr.slice(-1000)).toBe(0);

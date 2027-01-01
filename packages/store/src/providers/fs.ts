@@ -28,6 +28,12 @@ import {
   shardMatches,
 } from "../log.js";
 import { parseJsonl, serializeJsonl } from "../parse.js";
+import {
+  type RelocateResult,
+  type Relocation,
+  relocateByCopy,
+  withoutRecords,
+} from "../relocate.js";
 
 const DOCUMENT_NAME = /^[a-z0-9-]+$/;
 
@@ -165,6 +171,25 @@ export class FsLog implements RecordLog {
       writeFileSync(tmp, text);
       renameSync(tmp, file);
       return hashText(text);
+    });
+  }
+
+  relocate(move: Relocation): Promise<RelocateResult> {
+    return relocateByCopy(this, move, async (namespace, ids) => {
+      const keys: ShardKey[] = [];
+      for (const { key, file } of this.walk()) {
+        if (!shardMatches(key, { namespace })) continue;
+        await withLock(`${file}.lock`, async () => {
+          const text = readFileSync(file, "utf8");
+          const kept = withoutRecords(text, ids);
+          if (kept === text) return;
+          const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+          writeFileSync(tmp, kept);
+          renameSync(tmp, file);
+          keys.push(key);
+        });
+      }
+      return keys;
     });
   }
 

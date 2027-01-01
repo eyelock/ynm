@@ -12,6 +12,7 @@ import {
   loadConfig,
   planLines,
   projectClients,
+  settingsVariables,
   ynmHome,
 } from "@ynm/service";
 import { traceEnv } from "@ynm/telemetry";
@@ -49,6 +50,7 @@ export default class Client extends YnmCommand {
     "<%= config.bin %> <%= command.id %> install opencode",
     "<%= config.bin %> <%= command.id %> install pi --scope user",
     "<%= config.bin %> <%= command.id %> install ynh",
+    "<%= config.bin %> <%= command.id %> install claude-code --save-namespace project/api --load-namespace project/api --load-namespace @me=20%",
     "<%= config.bin %> <%= command.id %> status",
   ];
   static override args = {
@@ -82,6 +84,15 @@ export default class Client extends YnmCommand {
         "Run command changes: without it, install prints the command for you to run; with it, the command runs",
       default: false,
     }),
+    "save-namespace": Flags.string({
+      description:
+        "Set YNM_NAMESPACE for this client's sessions: where a note with no namespace is saved (claude-code, ynh)",
+    }),
+    "load-namespace": Flags.string({
+      multiple: true,
+      description:
+        "Set YNM_CONTEXT_NAMESPACES for this client's sessions (repeatable): what loads when no namespace is named (claude-code, ynh)",
+    }),
     hooks: Flags.boolean({
       description: "Install the client's agent hooks (--no-hooks skips them)",
       default: true,
@@ -114,6 +125,18 @@ export default class Client extends YnmCommand {
     const transport = flags.http
       ? { kind: "http" as const, url: flags.http, bearer }
       : { kind: "stdio" as const, command: "ynm", args: ["serve"] };
+    const settings = {
+      saveNamespace: flags["save-namespace"],
+      loadNamespaces: flags["load-namespace"],
+    };
+    // Checked before anything is written: a setting is never quietly dropped.
+    if (Object.keys(settingsVariables(settings)).length)
+      for (const name of names)
+        if (!clientAdapter(name).writesSettings)
+          this.error(
+            `ynm cannot write session settings for ${name}; set YNM_NAMESPACE and YNM_CONTEXT_NAMESPACES in the environment its sessions start in`,
+            { exit: 2 }
+          );
     const results: Array<{ client: string; plan: Change[]; done: string[]; inPlace: string[] }> =
       [];
     for (const name of names) {
@@ -126,6 +149,7 @@ export default class Client extends YnmCommand {
           scope: flags.scope as "project" | "user",
           transport,
           hooks: flags.hooks,
+          settings,
         })
       ).filter((c) => !changeIsNoop(c));
       const done =

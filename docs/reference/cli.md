@@ -35,6 +35,7 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 | [`list`](#ynm-list) | List memories (folded, newest first) across mounts |
 | [`login`](#ynm-login) | Sign in to a hosted store mounted on this machine: opens the browser at its identity provider and keeps the sign-in for this mount |
 | [`logout`](#ynm-logout) | Sign out of a hosted store: forgets this machine's sign-in and client registration for the mount |
+| [`move`](#ynm-move) | Move a namespace to a new name, keeping ids, history, pins and links (a dry run without --yes) |
 | [`people`](#ynm-people) | Who writes to this store: list people and their nicknames, set or clear a nickname, or link a login from another identity provider to an existing person |
 | [`pin`](#ynm-pin) | Pin a memory so it goes into the context block first (or unpin it) |
 | [`promote`](#ynm-promote) | Copy a personal memory into a distributed mount as a new, linked memory |
@@ -134,6 +135,8 @@ ynm client <action> [name] [flags]
 | `--http <value>` | string |  |  | Use a hosted server at this URL instead of stdio |
 | `--token <value>` | string |  |  | Bearer token for --http (a loopback URL reads the local token by itself, with --scope user only) |
 | `--yes` | boolean |  | `false` | Run command changes: without it, install prints the command for you to run; with it, the command runs |
+| `--save-namespace <value>` | string |  |  | Set YNM_NAMESPACE for this client's sessions: where a note with no namespace is saved (claude-code, ynh) |
+| `--load-namespace <value>` | string, repeatable |  |  | Set YNM_CONTEXT_NAMESPACES for this client's sessions (repeatable): what loads when no namespace is named (claude-code, ynh) |
 | `--[no-]hooks` | boolean |  | `true` | Install the client's agent hooks (--no-hooks skips them) |
 
 Common flags: `--json`, `--cwd`.
@@ -148,6 +151,7 @@ ynm client install copilot-cli --http https://memory.example.com/mcp --token $TO
 ynm client install opencode
 ynm client install pi --scope user
 ynm client install ynh
+ynm client install claude-code --save-namespace project/api --load-namespace project/api --load-namespace @me=20%
 ynm client status
 ```
 
@@ -193,6 +197,7 @@ ynm context [flags]
 | `--text <value>` | string (max 2000) |  |  | Optional focus text for the ranked part |
 | `--budget-tokens <value>` | integer 1..50000 |  |  | Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed |
 | `--mount <value>` | string |  |  | Only this mount |
+| `--[no-]everywhere` | boolean |  |  | Search every namespace, not only your own and the project's; not with a namespace |
 | `--memory <value>` | string |  |  | Block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
 
 Common flags: `--json`, `--cwd`.
@@ -320,6 +325,7 @@ ynm hook [event] [flags]
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `--namespace <value>` | string, repeatable |  |  | session-start only: load only these namespaces (repeatable), each as &lt;namespace> or &lt;namespace>=&lt;percent>% |
+| `--everywhere` | boolean |  |  | session-start only: load from every namespace, not only your own and the project's |
 | `--memory <value>` | string |  |  | session-start only: block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
 | `--cwd <value>` | string |  |  | Run as if from this directory |
 
@@ -457,6 +463,33 @@ Examples:
 ynm logout team
 ```
 
+## ynm move
+
+Move a namespace to a new name, keeping ids, history, pins and links (a dry run without --yes)
+
+```text
+ynm move <from> <to> [flags]
+```
+
+| Argument | Required | Values | Description |
+|---|---|---|---|
+| `from` | yes |  | Namespace to move, with everything under it |
+| `to` | yes |  | Its new name |
+
+| Flag | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `--merge` | boolean |  | `false` | Move even though the new name already has notes |
+| `--yes` | boolean |  | `false` | Make the move |
+
+Common flags: `--json`, `--cwd`.
+
+Examples:
+
+```bash
+ynm move team/old team/new
+ynm move team/old team/new --yes
+```
+
 ## ynm people
 
 Who writes to this store: list people and their nicknames, set or clear a nickname, or link a login from another identity provider to an existing person
@@ -590,6 +623,7 @@ ynm recall [flags]
 | `--[no-]explain` | boolean |  | `false` | Return score components |
 | `--[no-]rerank` | boolean |  |  | Judge-backed rerank of the top candidates (default from config) |
 | `--mount <value>` | string |  |  | Only this mount |
+| `--[no-]everywhere` | boolean |  |  | Search every namespace, not only your own and the project's; not with a namespace |
 
 Common flags: `--json`, `--cwd`.
 
@@ -635,7 +669,7 @@ ynm remember [flags]
 |---|---|---|---|---|
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` | yes |  | Memory type |
 | `--level <value>` | `personal` \| `distributed` |  |  | personal (private; the default) or distributed (shared with everyone on the store; only when the user chose to share). A store with no personal level stores nothing unless this is distributed |
-| `--namespace <value>` | string (max 512) |  |  | Where it lives; omit for your own: user/&lt;you> (on a hosted store, your person id), else common |
+| `--namespace <value>` | string (max 512) |  |  | Where it lives; @me is user/&lt;you>. Omit for the session's YNM_NAMESPACE if set, else your own: user/&lt;you> (on a hosted store, your person id), else common |
 | `--content <value>` | string (max 65536) | yes |  | Markdown; the memory itself |
 | `--summary <value>` | string (max 280) |  |  | One line summary; derived from content if omitted |
 | `--subject <value>` | string (max 200) |  |  | Entity or topic key |

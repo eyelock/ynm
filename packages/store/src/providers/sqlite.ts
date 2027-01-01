@@ -15,9 +15,16 @@ import {
   type ShardKey,
   type StoreDocument,
   shardId,
+  shardKeyOf,
   shardMatches,
 } from "../log.js";
 import { parseJsonl } from "../parse.js";
+import {
+  type RelocateResult,
+  type Relocation,
+  relocateRecord,
+  relocationSources,
+} from "../relocate.js";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS records (
@@ -194,6 +201,35 @@ export class SqliteLog implements RecordLog {
             .get(text, name, Number(expected))
     ) as { version: number } | undefined;
     return row ? String(row.version) : null;
+  }
+
+  /** A record id is the primary key, so each row is moved where it is, in one transaction. */
+  async relocate(move: Relocation): Promise<RelocateResult> {
+    const sources = await relocationSources(this, move);
+    const moved = sources.map((r) => relocateRecord(r, move));
+    const touched = new Map<string, ShardKey>();
+    const update = this.db.prepare(
+      "UPDATE records SET shard = ?, namespace = ?, line = ? WHERE id = ?"
+    );
+    const bump = this.db.prepare(
+      "INSERT INTO shards (shard, level, namespace, type, bucket, revision) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT(shard) DO UPDATE SET revision = revision + 1"
+    );
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const [i, r] of moved.entries()) {
+        const key = shardKeyOf(r);
+        update.run(shardId(key), r.namespace, JSON.stringify(r), r.id);
+        touched.set(shardId(key), key);
+        const old = shardKeyOf(sources[i] as MemoryRecord);
+        touched.set(shardId(old), old);
+      }
+      for (const [sid, k] of touched) bump.run(sid, k.level, k.namespace, k.type, k.bucket);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+    return { moved: moved.length, shards: [...touched.values()] };
   }
 
   async purge(memoryId: string): Promise<PurgeResult> {
