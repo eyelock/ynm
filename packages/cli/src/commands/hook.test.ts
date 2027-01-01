@@ -67,7 +67,7 @@ describe("ynm hook", () => {
     const printed = JSON.parse(r.stdout).hookSpecificOutput.additionalContext as string;
     const block = JSON.parse(ynm(dir, "context", ...args, "--json").stdout);
     expect(printed.endsWith(block.markdown.trim())).toBe(true);
-    expect(block.reasons).toEqual([{ id: block.included[0], reason: "rank" }]);
+    expect(block.reasons).toEqual([{ id: block.included[0], reason: "newest" }]);
   });
 
   it("session-start and context take a size from the flag, the environment, then config", () => {

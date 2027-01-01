@@ -151,7 +151,7 @@ the namespaces asked and whether they can still answer.
 | `pinned` | is pinned |
 | `brief` | is a namespace's brief, at least one item of which is printed |
 | `tag` | is among the newest of a `context.tags` tag, named in `tag` |
-| `newest` | was written with an end date since its namespace's brief |
+| `newest` | is among the two newest `semantic` or `procedural` memories of the first named namespace or of `@me`, or was written with an end date since its namespace's brief |
 | `rank` | ranked high enough |
 
 A brief is in `reasons` but not in `included`, because its items are printed as lines, not as a
