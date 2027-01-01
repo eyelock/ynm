@@ -135,6 +135,8 @@ ynm client <action> [name] [flags]
 | `--http <value>` | string |  |  | Use a hosted server at this URL instead of stdio |
 | `--token <value>` | string |  |  | Bearer token for --http (a loopback URL reads the local token by itself, with --scope user only) |
 | `--yes` | boolean |  | `false` | Run command changes: without it, install prints the command for you to run; with it, the command runs |
+| `--save-namespace <value>` | string |  |  | Set YNM_NAMESPACE for this client's sessions: where a note with no namespace is saved (claude-code, ynh) |
+| `--load-namespace <value>` | string, repeatable |  |  | Set YNM_CONTEXT_NAMESPACES for this client's sessions (repeatable): what loads when no namespace is named (claude-code, ynh) |
 | `--[no-]hooks` | boolean |  | `true` | Install the client's agent hooks (--no-hooks skips them) |
 
 Common flags: `--json`, `--cwd`.
@@ -149,6 +151,7 @@ ynm client install copilot-cli --http https://memory.example.com/mcp --token $TO
 ynm client install opencode
 ynm client install pi --scope user
 ynm client install ynh
+ynm client install claude-code --save-namespace project/api --load-namespace project/api --load-namespace @me=20%
 ynm client status
 ```
 
@@ -663,7 +666,7 @@ ynm remember [flags]
 |---|---|---|---|---|
 | `--type <value>` | `working` \| `episodic` \| `semantic` \| `procedural` \| `reflective` \| `reference` | yes |  | Memory type |
 | `--level <value>` | `personal` \| `distributed` |  |  | personal (private; the default) or distributed (shared with everyone on the store; only when the user chose to share). A store with no personal level stores nothing unless this is distributed |
-| `--namespace <value>` | string (max 512) |  |  | Where it lives; omit for your own: user/&lt;you> (on a hosted store, your person id), else common |
+| `--namespace <value>` | string (max 512) |  |  | Where it lives; @me is user/&lt;you>. Omit for the session's YNM_NAMESPACE if set, else your own: user/&lt;you> (on a hosted store, your person id), else common |
 | `--content <value>` | string (max 65536) | yes |  | Markdown; the memory itself |
 | `--summary <value>` | string (max 280) |  |  | One line summary; derived from content if omitted |
 | `--subject <value>` | string (max 200) |  |  | Entity or topic key |

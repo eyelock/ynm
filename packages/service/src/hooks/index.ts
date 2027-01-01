@@ -16,10 +16,13 @@ export async function sessionStartHook(
   home?: string
 ): Promise<HookOutput> {
   let markdown: string;
-  if (namespaces?.length) {
-    const names = parseNamespaceShares(namespaces).map((n) => n.namespace);
+  // The flags, else the session's setting: a hook's named list is a list even of one.
+  const load = ynm.loadList(namespaces);
+  if (load?.length) {
+    const list = [load].flat();
+    const names = parseNamespaceShares(list).map((n) => n.namespace);
     const last = home ? readLastStarts(home, names) : {};
-    const { block, seen } = await ynm.startContext({ namespace: namespaces, size }, last);
+    const { block, seen } = await ynm.startContext({ namespace: list, size }, last);
     if (home) writeLastStarts(home, seen);
     markdown = block.markdown;
   } else {

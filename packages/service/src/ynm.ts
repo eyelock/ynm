@@ -38,6 +38,7 @@ import {
   isBrief,
   isShareCandidate,
   loginKey,
+  ME,
   MemoryRecordSchema,
   MOVES_DOCUMENT,
   mergeMovesText,
@@ -91,12 +92,20 @@ import {
 } from "./move.js";
 import { findRedactions, RedactionError } from "./redaction.js";
 import type { RemoteStore } from "./remote/store.js";
+import {
+  expandMe,
+  parseContextSetting,
+  parseSaveSetting,
+  type SessionSettings,
+} from "./session-settings.js";
 
 export interface YnmOptions {
   /** Tags whose newest memories a sized context block shows first (config `context.tags`). */
   contextTags?: ContextTag[];
   /** What each namespace's last session start on this machine saw, for `context` to compare with. */
   lastStarts?: (namespaces: string[]) => LastStarts;
+  /** The session settings, from the environment. */
+  settings?: SessionSettings;
   mounts: Mount[];
   actor: string;
   userId: string;
@@ -290,6 +299,8 @@ export class Ynm {
   private readonly contextTags: ContextTag[];
   private readonly lastStarts?: (namespaces: string[]) => LastStarts;
   readonly remotes: RemoteStore[];
+  /** Where this session saves and what it loads when none is named. */
+  private readonly settings: SessionSettings;
   /** Remotes the latest read had to go without, and why; tools pass it on as guidance. */
   readonly remoteIssues = new Map<string, string>();
   /** Set only on a view made by `as`. */
@@ -312,6 +323,7 @@ export class Ynm {
     this.contextTags = opts.contextTags ?? [];
     this.lastStarts = opts.lastStarts;
     this.remotes = opts.remotes ?? [];
+    this.settings = opts.settings ?? {};
     const source = opts.now ?? (() => new Date());
     let last = 0;
     // Strictly increasing timestamps within a process keep record order deterministic (ADR-002).
@@ -525,8 +537,18 @@ export class Ynm {
   }
 
   /** Indexed, ranked recall across mounts (ADR-005). */
-  async recall(raw: RecallQuery | Record<string, unknown>): Promise<RecallHit[]> {
-    const q = RecallQuerySchema.parse(raw);
+  async recall(
+    raw: RecallQuery | Record<string, unknown>,
+    /** `everywhere`: a consolidation pass searching the store, which the load setting never narrows. */
+    { everywhere = false }: { everywhere?: boolean } = {}
+  ): Promise<RecallHit[]> {
+    const parsed = RecallQuerySchema.parse(raw);
+    const load = everywhere ? parsed.namespace : this.loadList(parsed.namespace);
+    // A list is searched as one query, so its hits are ranked against each other.
+    const namespaces = Array.isArray(load)
+      ? parseNamespaceShares(load).map((n) => n.namespace)
+      : undefined;
+    const q: RecallQuery = { ...parsed, namespace: Array.isArray(load) ? undefined : load };
     const index = this.requireIndex();
     const out: RecallHit[] = [];
     const candidates = Math.max(q.limit * 4, 40);
@@ -537,6 +559,7 @@ export class Ynm {
         type: q.type,
         level: q.level,
         namespace: q.namespace,
+        namespaces,
         subject: q.subject,
         tags: q.tags,
         dataKey: q.dataKey,
@@ -574,7 +597,12 @@ export class Ynm {
       }
     }
     out.sort((a, b) => b.score - a.score || (a.updatedAt < b.updatedAt ? 1 : -1));
-    const remote = await this.remoteRecall(q);
+    // A remote takes one namespace a call.
+    const remote = (
+      await Promise.all(
+        (namespaces ?? [q.namespace]).map((namespace) => this.remoteRecall({ ...q, namespace }))
+      )
+    ).flat();
     return this.rerank(q, remote.length ? fuse([out, ...remote]) : out);
   }
 
@@ -646,19 +674,43 @@ export class Ynm {
   }
 
   /**
+   * The one place that chooses what a load reads: the namespaces the caller named, else the
+   * session's load setting (`YNM_CONTEXT_NAMESPACES`), else, as `undefined`, everything. `@me`
+   * is the user's own namespace. A list comes back as a list, one named namespace as a string.
+   * The setting is this process's own, so it never applies to a hosted store's callers.
+   */
+  loadList(named?: string | string[]): string | string[] | undefined {
+    if (named?.length)
+      return Array.isArray(named)
+        ? named.map((n) => expandMe(n, this.userId))
+        : expandMe(named, this.userId);
+    if (this.caller || this.sharedActor || !this.settings.contextNamespaces) return undefined;
+    return parseContextSetting(this.settings.contextNamespaces).map((n) =>
+      expandMe(n, this.userId)
+    );
+  }
+
+  /** A context query with its namespaces chosen by `loadList`. */
+  private withLoadList(raw: ContextQuery | Record<string, unknown>): ContextQuery {
+    const q = ContextQuerySchema.parse(raw);
+    return { ...q, namespace: this.loadList(q.namespace) };
+  }
+
+  /**
    * Pinned plus top memories packed to a token budget, as markdown (ADR-005). With named
    * namespaces it is compared with what their last start saw, as the session-start hook's block
    * is, and records nothing.
    */
   async context(raw: ContextQuery | Record<string, unknown>): Promise<ContextBlock> {
-    const { namespace } = ContextQuerySchema.parse(raw);
+    const query = this.withLoadList(raw);
+    const { namespace } = query;
     const named = Array.isArray(namespace) || namespace?.includes("=");
     const last = named
       ? this.lastStarts?.(
           parseNamespaceShares([namespace].flat() as string[]).map((n) => n.namespace)
         )
       : undefined;
-    return (await this.startContext(raw, last)).block;
+    return (await this.startContext(query, last)).block;
   }
 
   /**
@@ -670,7 +722,7 @@ export class Ynm {
     raw: ContextQuery | Record<string, unknown>,
     last: LastStarts = {}
   ): Promise<{ block: ContextBlock; seen: LastStarts }> {
-    const q = ContextQuerySchema.parse(raw);
+    const q = this.withLoadList(raw);
     const named =
       Array.isArray(q.namespace) || q.namespace?.includes("=")
         ? parseNamespaceShares([q.namespace].flat())
@@ -1095,7 +1147,7 @@ export class Ynm {
     return out;
   }
 
-  /** Where a record goes when the caller names no namespace (ADR-001 well-known namespaces). */
+  /** The well-known namespace of a level (ADR-001), where an unnamed write goes with no save setting. */
   defaultNamespace(level: Level): string {
     return level === "personal" ? `user/${this.userId}` : "common";
   }
@@ -1165,12 +1217,18 @@ export class Ynm {
       throw new ShareRequiredError();
     const level = input.level ?? "personal";
     const remote = this.remoteTarget(level, mountId);
+    const chosen = this.saveNamespace(input.namespace);
     if (remote) {
       this.guard(level, Ynm.recordTexts(input));
-      const { level: _l, ...rest } = input;
-      return this.onRemote(remote, "memory_remember", { ...rest, level: "distributed" });
+      const { level: _l, namespace: _n, ...rest } = input;
+      return this.onRemote(remote, "memory_remember", {
+        ...rest,
+        level: "distributed",
+        // `@me` is left out: a hosted store files that under the signed-in person's own id.
+        ...(chosen === undefined || chosen === ME ? {} : { namespace: chosen }),
+      });
     }
-    const namespace = this.namespaceFor(level, input.namespace);
+    const namespace = this.namespaceFor(level, chosen && expandMe(chosen, this.userId));
     this.assertCanAlter(namespace);
     const mount = this.routeFor(level, mountId);
     this.guard(level, Ynm.recordTexts(input));
@@ -1199,7 +1257,17 @@ export class Ynm {
   }
 
   /**
-   * Where a write goes when it names no namespace: the writer's own. On a personal mount that is
+   * The namespace a save asks for: the one named, else the session's save setting
+   * (`YNM_NAMESPACE`), else none. The setting is this process's own, as the load setting is.
+   */
+  private saveNamespace(named: string | undefined): string | undefined {
+    if (named !== undefined) return named;
+    if (this.caller || this.sharedActor || !this.settings.saveNamespace) return undefined;
+    return parseSaveSetting(this.settings.saveNamespace);
+  }
+
+  /**
+   * Where a write goes, given the name `saveNamespace` chose: with none, the writer's own. On a personal mount that is
    * `user/<user id>` (as is `common`, which never leaves the machine); for a signed-in person on
    * a hosted store it is `user/<person id>`; otherwise `common`.
    */

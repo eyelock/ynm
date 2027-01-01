@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative } from "node:path";
 import { guidance } from "@ynm/model";
+import { isCommitted } from "../committed.js";
+import { settingsVariables } from "../session-settings.js";
 import { delimitedBlockChange } from "./agents-md.js";
 import { claudeHasGuidance, claudeInstructions } from "./claude-instructions.js";
 import type { Change, ClientAdapter, ClientStatus, Detection, InstallTarget } from "./types.js";
@@ -125,6 +127,7 @@ export function claudeSettingsPath(t: Pick<InstallTarget, "cwd" | "home" | "scop
  */
 export const claudeCode: ClientAdapter = {
   name: "claude-code",
+  writesSettings: true,
   async detect(t): Promise<Detection> {
     return detectBySignals(
       { bin: "claude", user: [".claude", ".claude.json"], project: [".mcp.json", ".claude"] },
@@ -206,6 +209,22 @@ export const claudeCode: ClientAdapter = {
         "agent hooks: context at session start, a remember nudge per prompt, session end per turn"
       );
       if (c) changes.push(c);
+    }
+    const env = settingsVariables(t.settings);
+    if (Object.keys(env).length) {
+      // Claude Code gives the `env` of a settings file to the session's hooks, servers and shell.
+      const path = claudeSettingsPath(t);
+      if (t.scope === "project" && isCommitted(path))
+        throw new Error(
+          `${path} is tracked by git, and session settings are one person's: use --scope user, or stop tracking the file`
+        );
+      changes.push({
+        kind: "merge-json",
+        path,
+        patch: { env },
+        reason: "where this client's sessions save memory and what they load",
+        label: "session settings",
+      });
     }
     return changes;
   },

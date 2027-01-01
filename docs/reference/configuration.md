@@ -240,6 +240,33 @@ The trigger sends memory to the configured writer with nobody asking for that ru
 | `YNM_MOUNTS` | Replaces `mounts` with this JSON array, for a server configured by environment alone (a container or a Lambda function) |
 | `AGENT_MEMORY_SIZE` | Context block size for `ynm context` and the session-start hook: `small`, `medium` or `large`. Overrides `context.size`; `--memory` overrides it. Not `YNM_`-prefixed, so any memory tool can read it |
 
+### Session settings
+
+Where one agent session saves and what it loads when no namespace is named. They are environment variables. Your own env
+files, `$YNM_HOME/env` and an untracked `.env` at the repository root, [may set them too](#secrets-and-models),
+and the process's own environment wins over both files. A `.env` that git tracks and any
+`config.json` cannot set them. `$YNM_HOME/env` applies to every session of yours, so a setting there
+reaches each one that has none of its own. An empty value is not set. A value that is not a
+namespace is an error, never a fallback.
+
+| Variable | Effect |
+|---|---|
+| `YNM_NAMESPACE` | Where a note with no namespace is saved, by the MCP tools and the command line |
+| `YNM_CONTEXT_NAMESPACES` | The namespaces the session-start hook, `ynm context`, `ynm recall`, `memory_context`, `memory_recall` and a session start read when none is named. Comma or space separated, each `<namespace>` or `<namespace>=<percent>%`; recall ignores the percent |
+
+`@me` is `user/<your user id>`, in either variable or in a namespace you name for a save or a load.
+A `--namespace` flag or a namespace named in a call is used instead of the setting. With neither set,
+ynm saves and loads as it did without them.
+
+The session-start hook hands both on to the shell commands Claude Code runs later in the session,
+through `CLAUDE_ENV_FILE`. A bad value is handed on as written, so a later save or load refuses it.
+`ynm client install claude-code` or `ynh` writes them when given
+`--save-namespace` and `--load-namespace`.
+
+The settings are this process's own: a hosted server does not apply its own to signed-in or shared
+callers. They are not in the `env_passthrough` ynm writes into a ynh harness, so a child session
+does not take its parent's.
+
 ### Secrets and models
 
 Secrets are loaded from `$YNM_HOME/env` and then from a `.env` at the repository root, as
