@@ -220,8 +220,9 @@ export function createYnmServer(
       description: "The session-start memory block (pinned first, then ranked)",
       mimeType: "text/markdown",
     },
-    async (uri) => {
-      const ynm = await getYnm();
+    async (uri, ctx) => {
+      // The caller's view, so a hosted store loads their own notes and no one else's (ADR-024).
+      const ynm = await storeFor(await getYnm(), ctx?.http?.authInfo);
       const block = await ynm.context({});
       const text = block.markdown || emptyContextNote(block.truncated, true);
       return { contents: [{ uri: uri.href, mimeType: "text/markdown", text }] };

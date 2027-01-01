@@ -1,12 +1,19 @@
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  type AuthProvider,
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import { type AuthInfo, OAuthError, OAuthErrorCode } from "@modelcontextprotocol/server";
 import {
   DEFAULT_REDACTION,
   IndexManager,
   initProject,
+  Lifecycle,
   RemoteStore,
+  RemoteToolError,
   type SessionSettings,
   sessionStartHook,
   Ynm,
@@ -125,4 +132,81 @@ describe("@me against a hosted store", () => {
     const set = local(handle.url, "alice", { contextNamespaces: "@me=100%" });
     check(JSON.stringify(await sessionStartHook(set, {})));
   });
+});
+
+describe("another person's user/ notes in a hosted store", () => {
+  let handle: Awaited<ReturnType<typeof hosted>>;
+  let bobs: string;
+  beforeAll(async () => {
+    handle = await hosted();
+    const alice = local(handle.url, "alice");
+    const bob = local(handle.url, "bob");
+    const share = (who: Ynm, content: string, namespace: string) =>
+      who.remember({ type: "semantic", level: "distributed", content, namespace });
+    await share(alice, "codeword walrus alice", "@me");
+    await share(alice, "codeword heron team", "common");
+    const theirs = await share(bob, "codeword otter bob", "@me");
+    await bob.pin(theirs.memoryId, true, "team");
+    bobs = theirs.namespace as string;
+  });
+  afterAll(async () => {
+    await handle.close();
+  });
+
+  const routes: Record<string, (y: Ynm) => Promise<string>> = {
+    recall: async (y) => JSON.stringify(await y.recall({ text: "codeword" })),
+    context: async (y) => (await y.context({})).markdown,
+    "sized context": async (y) => (await y.context({ size: "small" })).markdown,
+    "the start block": async (y) => JSON.stringify(await sessionStartHook(y, {})),
+    "a session start": async (y) => (await new Lifecycle(y).start({})).context.markdown,
+    "the context resource": async (y) => readContext(y.remotes[0] as RemoteStore),
+  };
+
+  for (const [name, load] of Object.entries(routes)) {
+    it(`${name} loads the caller's own and the shared notes, not the other person's`, async () => {
+      const hers = await load(local(handle.url, "alice"));
+      expect(hers).toContain("walrus");
+      expect(hers).toContain("heron");
+      expect(hers).not.toContain("otter");
+      const his = await load(local(handle.url, "bob"));
+      expect(his).toContain("otter");
+      expect(his).toContain("heron");
+      expect(his).not.toContain("walrus");
+    });
+  }
+
+  it("loads theirs when asked: everywhere, or by name", async () => {
+    const alice = local(handle.url, "alice");
+    expect(JSON.stringify(await alice.recall({ everywhere: true }))).toContain("otter");
+    expect((await alice.context({ everywhere: true })).markdown).toContain("otter");
+    expect(
+      JSON.stringify(await sessionStartHook(alice, {}, undefined, "large", undefined, true))
+    ).toContain("otter");
+    expect(JSON.stringify(await alice.recall({ namespace: bobs }))).toContain("otter");
+    expect((await alice.context({ namespace: [bobs] })).markdown).toContain("otter");
+  });
+
+  // What a client relies on to ask a store older than `everywhere` again without it.
+  it("refuses a key it does not know with a tool error naming it", async () => {
+    const [remote] = local(handle.url, "alice").remotes as [RemoteStore];
+    for (const tool of ["memory_recall", "memory_context"]) {
+      const refused = remote.call(tool, { unheardOf: true });
+      await expect(refused).rejects.toThrow(RemoteToolError);
+      await expect(refused).rejects.toThrow(/unheardOf/);
+    }
+  });
+
+  /** The server's `memory://context`, read as this caller. */
+  async function readContext(remote: RemoteStore): Promise<string> {
+    const client = new Client({ name: "test", version: "0.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(handle.url), {
+        authProvider: (remote as unknown as { opts: { authProvider: AuthProvider } }).opts
+          .authProvider,
+      })
+    );
+    const read = await client.readResource({ uri: "memory://context" });
+    await client.close();
+    return JSON.stringify(read.contents);
+  }
 });

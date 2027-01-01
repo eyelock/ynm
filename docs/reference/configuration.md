@@ -260,9 +260,16 @@ A `--namespace` flag or a namespace named in a call is used instead of the setti
 setting, ynm saves as it did without one.
 
 With no load setting and no namespace named, a load reads `user/<your user id>` from the personal
-store, and everything in the project's store and other shared mounts. A personal note filed under
-any other namespace loads only when named, or with `--everywhere` (`everywhere: true` over MCP),
-which also overrides the setting.
+store, and everything in the project's store and other shared mounts except other people's
+`user/` namespaces. A personal note filed under any other namespace, and another person's note in
+a shared store, load only when named, or with `--everywhere` (`everywhere: true` over MCP), which
+also overrides the setting.
+
+Your own notes in a shared store are those in `user/<your user id>` and under it. On a hosted store
+they are the signed-in person's, `user/<person id>`, and the server applies the rule for its caller;
+a caller who is no person, such as the static token, gets no `user/` notes. A hosted server older
+than 0.8.0 still loads whole, other people's notes included. This narrows loads only: list, find,
+export and dreaming see the whole store, so it is not access control.
 
 The session-start hook hands both on to the shell commands Claude Code runs later in the session,
 through `CLAUDE_ENV_FILE`. A bad value is handed on as written, so a later save or load refuses it.
