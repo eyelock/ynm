@@ -212,7 +212,11 @@ If a `CLAUDE.md` exists only in a parent directory, Claude reads that and not th
 `~/.claude/CLAUDE.md` always loads whatever the project has, so a block already in it counts
 as present and ynm adds nothing; `ynm client status` uses the same lookup. Claude Code's hooks go in `.claude/settings.local.json` because
 a hook that runs `ynm` would fail for every teammate who lacks it; with `--scope user` they go in
-`~/.claude/settings.json`.
+`~/.claude/settings.json`. A hook already in the file being written that runs the same
+`ynm hook <event>`, changed or not, is left as it is and no second one is added. A project install
+also adds no hook that the team's `.claude/settings.json` or your `~/.claude/settings.json`
+already runs. A `--scope user` install does not look at project settings, so in a project with its
+own hooks both run.
 
 ### Using a ynh harness
 

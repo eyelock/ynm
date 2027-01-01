@@ -491,6 +491,28 @@ describe("ynh harness edges", () => {
     expect(await ynh.plan({ cwd, home: cwd, scope: "project", transport: http })).toEqual([]);
   });
 
+  it("keeps a hook the user changed and adds no second one (ynm #339)", async () => {
+    const hooks = {
+      on_session_start: [{ command: "ynm hook session-start --namespace user/sam" }],
+      before_prompt: [{ command: "/opt/bin/ynm hook prompt" }],
+      on_stop: [{ command: "ynm hook stop || true" }],
+    };
+    const cwd = harness({ name: "h", hooks });
+    const t = { cwd, home: cwd, scope: "project", transport: stdio } as const;
+    await applyChanges(await ynh.plan(t));
+    const read = () =>
+      JSON.parse(readFileSync(join(cwd, ".agents", "harness", "plugin.json"), "utf8")) as {
+        hooks: unknown;
+      };
+    expect(read().hooks).toEqual(hooks);
+    expect(await ynh.plan(t)).toEqual([]);
+    const status = await ynh.status({ cwd, home: cwd });
+    expect(status.hooks).toBe(true);
+    expect(status.checked?.join("\n")).toContain(
+      "on_session_start runs `ynm hook session-start --namespace user/sam`"
+    );
+  });
+
   it("reports a harness that does not declare ynm, with a copied skill as its guidance", async () => {
     const cwd = harness({ name: "h" });
     mkdirSync(join(cwd, "skills", "ynm-memory"), { recursive: true });

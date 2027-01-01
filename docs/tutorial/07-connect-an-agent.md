@@ -172,7 +172,12 @@ Expected: three events, each running a `ynm hook` subcommand:
 ```
 
 If the file already had hooks or other settings, ynm adds its three entries beside them and
-never adds one twice, and it keeps the file's indentation and trailing newline. `ynm client
+never adds one twice. A hook you have changed (say, by adding `--namespace` to `ynm hook
+session-start`) counts as there: ynm leaves it as you wrote it and adds no second one to that
+file. A project install (the default) also looks in `.claude/settings.json` and
+`~/.claude/settings.json`. A `--scope user` install looks only in `~/.claude/settings.json`, so it
+adds its hooks even where a project's settings already run them, and both run in that project. ynm
+keeps the file's indentation and trailing newline. `ynm client
 status` counts hooks found in any of `.claude/settings.local.json`, `.claude/settings.json` or
 `~/.claude/settings.json`, so a team that put them in the team's settings file on purpose still shows
 `hooks yes`.
