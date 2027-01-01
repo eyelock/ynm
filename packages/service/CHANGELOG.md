@@ -1,5 +1,16 @@
 # @ynm/service
 
+## 0.8.1
+
+### Patch Changes
+
+- [#352](https://github.com/eyelock/ynm/pull/352) [`ae8d6bb`](https://github.com/eyelock/ynm/commit/ae8d6bbd399a72e5b355ef02e694c3fc87278e21) Thanks [@eyelock](https://github.com/eyelock)! - Seats or sessions that start together no longer begin with no memory while the index is being
+  built or updated. An opening of the index waits up to 5 seconds for another process; a read that
+  still cannot update or open it reads the store. If the store cannot be opened or read, the
+  session-start block says so in one line.
+- Updated dependencies [[`ae8d6bb`](https://github.com/eyelock/ynm/commit/ae8d6bbd399a72e5b355ef02e694c3fc87278e21)]:
+  - @ynm/index@0.3.13
+
 ## 0.8.0
 
 ### Minor Changes
