@@ -95,7 +95,7 @@ describe("people on a hosted store (ADR-017)", () => {
     expect((await hosted(log).people()).people[person]?.nickname).toBe("David");
     expect(await base.authorOf(`user:${person}`)).toBe("David");
     expect(await base.authorOf("user:ynm-eyelock")).toBeUndefined();
-    const hits = await base.recall({ text: "pnpm" });
+    const hits = await base.recall({ text: "pnpm", everywhere: true });
     expect(hits.find((h) => h.memoryId === w.memoryId)?.author).toBe("David");
     await base.setNickname(person, undefined);
     expect((await base.people(true)).people[person]?.nickname).toBeUndefined();

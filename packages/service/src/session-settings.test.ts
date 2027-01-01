@@ -42,10 +42,12 @@ describe("session settings are the process's own", () => {
     const y = make({ saveNamespace: "team/operator", contextNamespaces: "team/operator" });
     const views = [y.as({ person: "ada" }), y.asShared("token:static")];
     await y.remember(note("operator codeword"));
+    // Each reads the operator's note and what it saved itself; ada's is not the shared caller's
+    // to load (ADR-024).
     for (const [i, view] of views.entries()) {
       const saved = await view.remember(note(`caller codeword ${i}`));
       expect(saved.namespace).not.toBe("team/operator");
-      expect(await view.recall({})).toHaveLength(2 + i);
+      expect(await view.recall({})).toHaveLength(2);
       expect(view.loadList()).toBeUndefined();
     }
     expect(await y.recall({})).toHaveLength(1);

@@ -157,7 +157,10 @@ describe.each(["git-notes", "sqlite"] as const)(
           )
         ).toMatchObject({ person: bobPerson, login: { issuer: ISSUER, subject: "auth0|bob" } });
         const hits = data<Array<{ memoryId: string; author?: string }>>(
-          await bob.callTool({ name: "memory_recall", arguments: { text: "Thursdays" } })
+          await bob.callTool({
+            name: "memory_recall",
+            arguments: { text: "Thursdays", everywhere: true },
+          })
         );
         expect(hits.find((h) => h.memoryId === written.memoryId)?.author).toBe("Alice");
 

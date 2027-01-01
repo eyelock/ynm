@@ -38,3 +38,4 @@ line per addendum that was folded in), and the FR/NFR ids from ADR-000 it satisf
 | [020](020-moving-a-namespace.md) | Moving a namespace rewrites the namespace of existing records, and a brief's subject and summary that name it, never removing one before it is readable under the new name (accepted) |
 | [021](021-session-settings.md) | Session settings: `YNM_NAMESPACE` and `YNM_CONTEXT_NAMESPACES` say where a session saves and what it loads when none is named (accepted) |
 | [022](022-default-load.md) | With nothing named, a load reads the user's own and the project's notes; `everywhere` asks for the rest; `@me` is the signed-in person on a hosted store (accepted) |
+| [024](024-other-peoples-notes.md) | With nothing named, a load leaves out other people's `user/` namespaces in every store; amends ADR-022 (accepted) |
