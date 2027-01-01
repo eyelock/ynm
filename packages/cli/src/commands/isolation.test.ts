@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONTEXT_SIZES, type ContextSize } from "@ynm/model";
 import {
@@ -501,5 +501,30 @@ describe("10. two people's user/ notes in one shared store", () => {
       for (const word of ofBen)
         expect(text, `${route} should not load ${word}`).not.toContain(word);
     }
+  }, 60_000);
+});
+
+describe("installing again over a start hook the user changed (ynm #340)", () => {
+  it("adds no second hook, so a session still starts with only what the changed one loads", async () => {
+    const cwd = project();
+    const s: Session = { cwd, env: { ...personalStore(), HOME: tmp("ynm-iso-user-") } };
+    await save("remember", s, "codeword kept-note", { namespace: "team/own", pinned: true });
+    await save("remember", s, "codeword unlisted-note", { pinned: true });
+    const file = join(cwd, ".claude", "settings.local.json");
+    mkdirSync(join(cwd, ".claude"));
+    const changed = "ynm hook session-start --namespace team/own";
+    const group = { hooks: [{ type: "command", command: changed }] };
+    writeFileSync(file, JSON.stringify({ hooks: { SessionStart: [group] } }));
+
+    cli(s, ["client", "install", "claude-code"]);
+
+    const installed = JSON.parse(readFileSync(file, "utf8")) as {
+      hooks: { SessionStart: (typeof group)[] };
+    };
+    // What the client would do: run every start hook and take all they print.
+    const loaded = installed.hooks.SessionStart.flatMap((g) => g.hooks)
+      .map((h) => cli(s, h.command.split(" ").slice(1), JSON.stringify({ cwd })))
+      .join("\n");
+    expectOnly(loaded, ["kept-note"], ["unlisted-note"]);
   }, 60_000);
 });
