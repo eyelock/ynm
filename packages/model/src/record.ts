@@ -143,7 +143,7 @@ export const JsonObjectSchema = z.record(z.string(), z.unknown());
 export const OCCURRENCE_TAG = "occurrence";
 
 /**
- * One line of the log. Immutable. The canonical shape every provider stores and every consumer
+ * One line of the log. Immutable, but for the namespace a move renames (ADR-020). The canonical shape every provider stores and every consumer
  * reads (ADR-002).
  */
 export const MemoryRecordSchema = z

@@ -36,10 +36,11 @@ export function addMove(moves: NamespaceMove[], move: NamespaceMove): NamespaceM
   return out;
 }
 
-/** Two clones' lists, replayed oldest first. */
+/** Two clones' lists, replayed oldest first; the same result whichever clone is "ours". */
 export function mergeMovesText(ours: string, theirs: string): string {
+  const key = (m: NamespaceMove) => `${m.at} ${m.from} ${m.to}`;
   const all = [...parseMoves(ours), ...parseMoves(theirs)].sort((a, b) =>
-    a.at < b.at ? -1 : a.at > b.at ? 1 : 0
+    key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0
   );
   return serializeMoves(all.reduce(addMove, [] as NamespaceMove[]));
 }

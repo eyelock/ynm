@@ -25,6 +25,7 @@ describe("the list of moves", () => {
       move("b", "a", "2"),
     ]);
     expect(parseMoves(mergeMovesText(first, first))).toEqual([move("a", "b", "1")]);
-    expect(parseMoves(mergeMovesText(list(move("b", "c", "1")), first))).toHaveLength(2);
+    const sameTime = list(move("b", "c", "1"));
+    expect(mergeMovesText(sameTime, first)).toBe(mergeMovesText(first, sameTime));
   });
 });

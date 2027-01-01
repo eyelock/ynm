@@ -1,6 +1,7 @@
 # Record format reference
 
-The on-disk format: one JSON object per line, one line per change, never edited. A memory is
+The on-disk format: one JSON object per line, one line per change, never edited (only
+[moving a namespace](#moving-a-namespace) rewrites the `namespace` field). A memory is
 the fold of every record that shares its `memoryId`. The field table and the lists of ops and
 relations are generated from the record schema, so they always match the code.
 
