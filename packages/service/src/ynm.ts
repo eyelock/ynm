@@ -1094,7 +1094,7 @@ export class Ynm {
     return out;
   }
 
-  /** Where a record goes when the caller names no namespace (ADR-001 well-known namespaces). */
+  /** The well-known namespace of a level (ADR-001), where an unnamed write goes with no save setting. */
   defaultNamespace(level: Level): string {
     return level === "personal" ? `user/${this.userId}` : "common";
   }
@@ -1214,7 +1214,7 @@ export class Ynm {
   }
 
   /**
-   * Where a write goes when it names no namespace: the writer's own. On a personal mount that is
+   * Where a write goes, given the name `saveNamespace` chose: with none, the writer's own. On a personal mount that is
    * `user/<user id>` (as is `common`, which never leaves the machine); for a signed-in person on
    * a hosted store it is `user/<person id>`; otherwise `common`.
    */
