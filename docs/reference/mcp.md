@@ -102,6 +102,7 @@ CLI: `ynm recall`.
 | `explain` | boolean |  | `false` | Return score components |
 | `rerank` | boolean |  |  | Judge-backed rerank of the top candidates (default from config) |
 | `mount` | string |  |  | Only this mount |
+| `everywhere` | boolean |  |  | Search every namespace, not only your own and the project's; not with a namespace |
 
 ### memory_context
 
@@ -118,6 +119,7 @@ CLI: `ynm context`.
 | `size` | `small` \| `medium` \| `large` |  |  | Block size in characters: small 3000, medium 6000, large 10000. Large when namespaces are listed and neither this nor budgetTokens is given |
 | `budgetTokens` | integer 1..50000 |  |  | Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed |
 | `mount` | string |  |  | Only this mount |
+| `everywhere` | boolean |  |  | Search every namespace, not only your own and the project's; not with a namespace |
 
 ### memory_supersede
 

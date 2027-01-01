@@ -255,8 +255,14 @@ namespace is an error, never a fallback.
 | `YNM_CONTEXT_NAMESPACES` | The namespaces the session-start hook, `ynm context`, `ynm recall`, `memory_context`, `memory_recall` and a session start read when none is named. Comma or space separated, each `<namespace>` or `<namespace>=<percent>%`; recall ignores the percent |
 
 `@me` is `user/<your user id>`, in either variable or in a namespace you name for a save or a load.
-A `--namespace` flag or a namespace named in a call is used instead of the setting. With neither set,
-ynm saves and loads as it did without them.
+A hosted store reads it as the signed-in person's own namespace.
+A `--namespace` flag or a namespace named in a call is used instead of the setting. With no save
+setting, ynm saves as it did without one.
+
+With no load setting and no namespace named, a load reads `user/<your user id>` from the personal
+store, and everything in the project's store and other shared mounts. A personal note filed under
+any other namespace loads only when named, or with `--everywhere` (`everywhere: true` over MCP),
+which also overrides the setting.
 
 The session-start hook hands both on to the shell commands Claude Code runs later in the session,
 through `CLAUDE_ENV_FILE`. A bad value is handed on as written, so a later save or load refuses it.

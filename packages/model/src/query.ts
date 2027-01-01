@@ -11,6 +11,20 @@ import {
   UlidSchema,
 } from "./record.js";
 
+/** The way to ask for everything a store holds (ADR-022). */
+const EverywhereSchema = z
+  .boolean()
+  .optional()
+  .describe("Search every namespace, not only your own and the project's; not with a namespace");
+/** `everywhere` and a named namespace ask for opposite things. */
+const NOT_BOTH: [
+  (q: { everywhere?: boolean; namespace?: string | string[] }) => boolean,
+  { message: string; path: string[] },
+] = [
+  (q) => !(q.everywhere && q.namespace?.length),
+  { message: "give namespace or everywhere, not both", path: ["everywhere"] },
+];
+
 /** The single recall input for MCP and CLI (ADR-005). */
 export const RecallQuerySchema = z
   .object({
@@ -39,8 +53,10 @@ export const RecallQuerySchema = z
       .optional()
       .describe("Judge-backed rerank of the top candidates (default from config)"),
     mount: z.string().optional().describe("Only this mount"),
+    everywhere: EverywhereSchema,
   })
-  .strict();
+  .strict()
+  .refine(...NOT_BOTH);
 export type RecallQuery = z.infer<typeof RecallQuerySchema>;
 
 /** One namespace of a context block, and the percentage of the budget it is held to. */
@@ -127,8 +143,10 @@ export const ContextQuerySchema = z
         "Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed"
       ),
     mount: z.string().optional().describe("Only this mount"),
+    everywhere: EverywhereSchema,
   })
   .strict()
+  .refine(...NOT_BOTH)
   .refine((q) => !(q.size && q.budgetTokens), {
     message: "give size or budgetTokens, not both",
     path: ["size"],

@@ -100,6 +100,8 @@ interface HookFlags {
   namespace?: string[];
   /** Session start only: small, medium or large. */
   size?: string;
+  /** Session start only: load from every namespace (`--everywhere`, which the fast path leaves to oclif). */
+  everywhere?: boolean;
 }
 
 /**
@@ -151,7 +153,7 @@ async function answer(event: string, input: HookInput, flags: HookFlags): Promis
       env: process.env[CONTEXT_SIZE_ENV],
       config: loaded.config.context.size,
     });
-    return sessionStartHook(ynm, input, flags.namespace, size, loaded.home);
+    return sessionStartHook(ynm, input, flags.namespace, size, loaded.home, flags.everywhere);
   }
   const out = await stopHook(ynm, input);
   if (worktree.isGitRepo)

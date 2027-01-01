@@ -21,6 +21,11 @@ export default class Hook extends Command {
       description:
         "session-start only: load only these namespaces (repeatable), each as <namespace> or <namespace>=<percent>%",
     }),
+    everywhere: Flags.boolean({
+      description:
+        "session-start only: load from every namespace, not only your own and the project's",
+      exclusive: ["namespace"],
+    }),
     memory: Flags.string({
       description:
         "session-start only: block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size",
@@ -33,7 +38,12 @@ export default class Hook extends Command {
 
   async run(): Promise<void> {
     const { args, flags } = await this.parse(Hook);
-    await runHook(args.event, { cwd: flags.cwd, namespace: flags.namespace, size: flags.memory });
+    await runHook(args.event, {
+      cwd: flags.cwd,
+      namespace: flags.namespace,
+      size: flags.memory,
+      everywhere: flags.everywhere,
+    });
   }
 
   /** A hook never fails the session: even a flag oclif rejects ends as `{}`, exit 0. */

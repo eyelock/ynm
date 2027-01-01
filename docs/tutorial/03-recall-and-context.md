@@ -168,6 +168,14 @@ A memory tagged `occurrence`, one event in a series that dreaming reflects on, n
 the context block. Recall and list still return it. Nor does a memory whose end date
 (`--valid-to`) has passed.
 
+With no namespace named, recall and the block read your own namespace, `user/<your user id>`,
+from your personal store, and everything in the project's store. A personal note filed anywhere
+else loads only when you name its namespace, or ask for everything:
+
+```bash
+ynm context --everywhere
+```
+
 To load some namespaces and no others, name each with `--namespace`: your own first, then the
 shared ones. `=<percent>%` holds one to that share of the budget, and keeps the room from the
 namespaces that have no share:

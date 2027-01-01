@@ -13,18 +13,25 @@ export async function sessionStartHook(
   namespaces?: string[],
   size?: ContextSize,
   /** ynm's home, where what each namespace's last start saw is kept. */
-  home?: string
+  home?: string,
+  /** Load from every namespace, whatever the setting says (ADR-022). */
+  everywhere?: boolean
 ): Promise<HookOutput> {
   let markdown: string;
   // The flags, else the session's setting: a hook's named list is a list even of one.
-  const load = ynm.loadList(namespaces);
-  if (load?.length) {
-    const list = [load].flat();
-    const names = parseNamespaceShares(list).map((n) => n.namespace);
+  const asked = everywhere ? undefined : ynm.requestedList(namespaces);
+  if (asked?.length) {
+    const list = [asked].flat();
+    const names = parseNamespaceShares([ynm.loadList(list) as string[]].flat()).map(
+      (n) => n.namespace
+    );
     const last = home ? readLastStarts(home, names) : {};
     const { block, seen } = await ynm.startContext({ namespace: list, size }, last);
     if (home) writeLastStarts(home, seen);
     markdown = block.markdown;
+  } else if (everywhere) {
+    const { block } = await ynm.startContext({ everywhere, size });
+    markdown = block.included.length || block.leftOut ? block.markdown : "";
   } else {
     const s = await new Lifecycle(ynm).start({
       size,

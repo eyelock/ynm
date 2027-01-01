@@ -197,6 +197,7 @@ ynm context [flags]
 | `--text <value>` | string (max 2000) |  |  | Optional focus text for the ranked part |
 | `--budget-tokens <value>` | integer 1..50000 |  |  | Approximate token budget, not with size; 1500 when neither is given and no namespaces are listed |
 | `--mount <value>` | string |  |  | Only this mount |
+| `--[no-]everywhere` | boolean |  |  | Search every namespace, not only your own and the project's; not with a namespace |
 | `--memory <value>` | string |  |  | Block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
 
 Common flags: `--json`, `--cwd`.
@@ -324,6 +325,7 @@ ynm hook [event] [flags]
 | Flag | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `--namespace <value>` | string, repeatable |  |  | session-start only: load only these namespaces (repeatable), each as &lt;namespace> or &lt;namespace>=&lt;percent>% |
+| `--everywhere` | boolean |  |  | session-start only: load from every namespace, not only your own and the project's |
 | `--memory <value>` | string |  |  | session-start only: block size, small (3000 characters), medium (6000) or large (10000); else AGENT_MEMORY_SIZE, else config context.size |
 | `--cwd <value>` | string |  |  | Run as if from this directory |
 
@@ -621,6 +623,7 @@ ynm recall [flags]
 | `--[no-]explain` | boolean |  | `false` | Return score components |
 | `--[no-]rerank` | boolean |  |  | Judge-backed rerank of the top candidates (default from config) |
 | `--mount <value>` | string |  |  | Only this mount |
+| `--[no-]everywhere` | boolean |  |  | Search every namespace, not only your own and the project's; not with a namespace |
 
 Common flags: `--json`, `--cwd`.
 
