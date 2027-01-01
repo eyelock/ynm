@@ -225,14 +225,37 @@ describe("4. loading a shared namespace never brings in a private one", () => {
 });
 
 describe("5. no settings: the safe default", () => {
-  const waits = "waits for the safe default (ynm #336)";
+  const store = personalStore();
+  const here: Session = { cwd: project(), env: store };
+  const there: Session = { cwd: project(), env: store };
+  const filed = ["elsewhere-note", "elsewhere-pinned"];
+
+  beforeAll(async () => {
+    await save("remember", here, "codeword own-note");
+    await save("remember", here, "codeword project-note", {
+      level: "distributed",
+      namespace: "team/filed",
+      pinned: true,
+    });
+    await save("remember", there, "codeword elsewhere-note", { namespace: "team/filed" });
+    await save("remember", there, "codeword elsewhere-pinned", {
+      namespace: "user/grace",
+      pinned: true,
+    });
+  }, 60_000);
+
   cells({
-    hook: waits,
-    context: waits,
-    memory_context: waits,
-    memory_recall: waits,
-    recall: waits,
-    ...noSaves(waits),
+    ...loads(async (route) => {
+      expectOnly(await load(route, here), ["own-note", "project-note"], filed);
+      expectOnly(await load(route, there), ["own-note"], [...filed, "project-note"]);
+    }),
+    ...saves(async (route) => {
+      expect(await save(route, here, `codeword ${route}-mine`)).toBe("user/tester");
+      const shared = { level: "distributed" } as const;
+      expect(await save(route, here, `codeword ${route}-ours`, shared)).toBe("common");
+      expectOnly(await load("recall", here), [`${route}-mine`, `${route}-ours`], []);
+      expectOnly(await load("recall", there), [`${route}-mine`], [`${route}-ours`]);
+    }),
   });
 });
 
