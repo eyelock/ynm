@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { YNH_ENV_PASSTHROUGH } from "@ynm/service";
@@ -88,6 +88,11 @@ describe("session settings", () => {
 
   it("the session-start hook loads only the setting's namespaces", () => {
     onlyAlpha(hook(cwd, alpha));
+  });
+
+  it("the session-start hook records the start of each namespace the setting names", () => {
+    hook(cwd, alpha);
+    expect(existsSync(join(home.YNM_HOME, "starts", "team%2Falpha.json"))).toBe(true);
   });
 
   it("ynm context loads only the setting's namespaces", () => {
