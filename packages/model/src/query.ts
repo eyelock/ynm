@@ -3,6 +3,7 @@ import {
   IsoDateTimeSchema,
   LevelSchema,
   MAX_NAMESPACE_LENGTH,
+  ME,
   MemoryTypeSchema,
   NamespaceFilterSchema,
   NamespaceSchema,
@@ -59,7 +60,7 @@ export function parseNamespaceShares(values: string[]): NamespaceShare[] {
     const share = percent === undefined ? undefined : Number(percent);
     if (
       namespace.length > MAX_NAMESPACE_LENGTH ||
-      !NamespaceSchema.safeParse(namespace).success ||
+      (namespace !== ME && !NamespaceSchema.safeParse(namespace).success) ||
       share === 0
     )
       throw new Error(`bad namespace "${value}": use <namespace> or <namespace>=<1-100>%`);

@@ -72,6 +72,19 @@ export function normaliseNamespacePrefix(prefix: string): string {
   return trimTrailing(prefix, "/");
 }
 
+/** In a load list, or as the namespace to save to: the user's own, `user/<user id>`. */
+export const ME = "@me";
+
+/** A namespace as a caller names it for a save: a namespace, or `@me`. */
+export const SaveNamespaceSchema = z
+  .string()
+  .min(1)
+  .max(MAX_NAMESPACE_LENGTH)
+  .refine(
+    (ns) => ns === ME || NamespaceSchema.safeParse(ns).success,
+    "namespace segments start with [a-z0-9] and contain [a-z0-9._-], separated by /; or @me"
+  );
+
 /**
  * A namespace prefix used to filter (list, recall, context, export, session, consolidate). Unlike
  * NamespaceSchema it is lenient, and a trailing slash is dropped so "factory/" matches "factory".
@@ -225,8 +238,8 @@ const RememberFieldsSchema = z
     level: LevelSchema.optional().describe(
       "personal (private; the default) or distributed (shared with everyone on the store; only when the user chose to share). A store with no personal level stores nothing unless this is distributed"
     ),
-    namespace: NamespaceSchema.optional().describe(
-      "Where it lives; omit for your own: user/<you> (on a hosted store, your person id), else common"
+    namespace: SaveNamespaceSchema.optional().describe(
+      "Where it lives; @me is user/<you>. Omit for the session's YNM_NAMESPACE if set, else your own: user/<you> (on a hosted store, your person id), else common"
     ),
     content: z.string().min(1).max(65_536).describe("Markdown; the memory itself"),
     summary: z

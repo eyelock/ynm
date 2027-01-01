@@ -224,12 +224,15 @@ async function groupOf(
   byId: Map<string, MemoryWithMount>
 ): Promise<MemoryWithMount[] | undefined> {
   const { minNamespaces } = ctx.config.share;
-  const hits = await ctx.ynm.recall({
-    text: `${seed.current.summary ?? ""} ${textOf(seed)}`.slice(0, 2000),
-    mount: seed.mount,
-    rerank: false,
-    limit: 200,
-  });
+  const hits = await ctx.ynm.recall(
+    {
+      text: `${seed.current.summary ?? ""} ${textOf(seed)}`.slice(0, 2000),
+      mount: seed.mount,
+      rerank: false,
+      limit: 200,
+    },
+    { everywhere: true }
+  );
   const nearest = new Map([[seed.namespace, seed]]);
   for (const h of hits) {
     const m = byId.get(h.memoryId);
@@ -359,6 +362,8 @@ async function propose(
       {
         type: "reflective",
         level: "personal",
+        // Named, so the session's save setting does not file it.
+        namespace: ctx.ynm.defaultNamespace("personal"),
         content: text,
         summary: summarize(text),
         tags: [SHARE_CANDIDATE_TAG],

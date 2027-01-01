@@ -295,6 +295,19 @@ them from `$YNM_HOME/env`. `ynm client status` and `ynm doctor` report a harness
 `YNM_HOME` as not fully configured, and `ynm doctor` also warns when it runs in a ynh worker with
 `YNM_HOME` unset. Re-run `ynm client install ynh` to fix either.
 
+To keep what one harness saves and loads apart from another's, set its namespaces when you install:
+
+```sh
+ynm client install ynh --save-namespace team/reviewer \
+  --load-namespace team/reviewer --load-namespace common=15%
+```
+
+This sets `YNM_NAMESPACE` and `YNM_CONTEXT_NAMESPACES` on the ynm server and on each ynm hook line
+([session settings](../reference/configuration.md#session-settings)). They are not added to
+`env_passthrough`. `ynm client install claude-code` takes the same two flags and writes them to the
+`env` of Claude Code's settings; for other clients, set the variables in the environment their
+sessions start in.
+
 Under Codex, ynh also gives the ynm MCP server the variables the harness lists, on `ynh run` (one-shot,
 interactive and resumed) as well as on an agent's worker, from ynh v0.17.0. Codex starts an MCP server
 with only a small default environment, so before that version a ynm server under Codex did not see

@@ -14,6 +14,7 @@ export function matches(m: IndexedMemory, q: IndexQuery): boolean {
   if (q.type?.length && !q.type.includes(m.type)) return false;
   if (q.level?.length && !q.level.includes(m.level)) return false;
   if (!namespaceMatches(m.namespace, q.namespace)) return false;
+  if (q.namespaces && !q.namespaces.some((n) => namespaceMatches(m.namespace, n))) return false;
   if (q.subject && m.subject !== q.subject) return false;
   if (q.tags?.length && !q.tags.every((t) => m.tags.includes(t))) return false;
   if (q.excludeTags?.some((t) => m.tags.includes(t))) return false;

@@ -229,6 +229,22 @@ unpushed distributed writes (tutorial 6; [configuration](../reference/configurat
 With namespaces listed in `dream.brief.trigger`, it also starts a brief of each one that is due,
 in the background ([the automatic brief](../reference/configuration.md#the-automatic-brief)).
 
+## Session settings
+
+Two variables say where a session saves and what it loads when no namespace is named
+([session settings](../reference/configuration.md#session-settings)):
+
+```bash
+export YNM_NAMESPACE=team/reviewer
+export YNM_CONTEXT_NAMESPACES=team/reviewer
+ynm remember --type semantic --content "Reviews start from the bead."
+ynm recall
+unset YNM_NAMESPACE YNM_CONTEXT_NAMESPACES
+```
+
+Expected: `remembered <id> in personal, level personal, namespace team/reviewer`, then one hit, the
+note just saved. The memory about Dee, which is in `user/tutorial`, is not listed.
+
 ## Status and the manual form
 
 `ynm client status` checks every supported client without changing anything:

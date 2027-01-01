@@ -190,12 +190,17 @@ export class SqliteIndex implements MemoryIndex {
       clauses.push(`m.level IN (${q.level.map(() => "?").join(",")})`);
       params.push(...q.level);
     }
+    // Children by range, not LIKE: LIKE ignores ASCII case. "0" is the character after "/".
+    const under = (prefix: string) => {
+      params.push(prefix, `${prefix}/`, `${prefix}0`);
+      return "(m.namespace = ? OR (m.namespace >= ? AND m.namespace < ?))";
+    };
     const nsPrefix = q.namespace && normaliseNamespacePrefix(q.namespace);
-    if (nsPrefix) {
-      // Children by range, not LIKE: LIKE ignores ASCII case. "0" is the character after "/".
-      clauses.push("(m.namespace = ? OR (m.namespace >= ? AND m.namespace < ?))");
-      params.push(nsPrefix, `${nsPrefix}/`, `${nsPrefix}0`);
-    }
+    if (nsPrefix) clauses.push(under(nsPrefix));
+    if (q.namespaces)
+      clauses.push(
+        `(${q.namespaces.map((n) => under(normaliseNamespacePrefix(n))).join(" OR ") || "0"})`
+      );
     if (q.subject) {
       clauses.push("m.subject = ?");
       params.push(q.subject);

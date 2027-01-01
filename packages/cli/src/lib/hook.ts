@@ -107,7 +107,8 @@ async function answer(event: string, input: HookInput, flags: HookFlags): Promis
     return {};
   }
   const e = event as HookEvent;
-  if (e === "prompt") return promptHook(input);
+  // Read by name: the prompt hook must not load the service.
+  if (e === "prompt") return promptHook(input, process.env.YNM_NAMESPACE);
   if (e === "stop" && (!input.session_id || stopThrottled(input.session_id))) return {};
   const cwd = flags.cwd ?? (typeof input.cwd === "string" && input.cwd ? input.cwd : undefined);
   // Loaded only when the store is needed, so the prompt hook and a throttled stop start fast.
@@ -117,15 +118,20 @@ async function answer(event: string, input: HookInput, flags: HookFlags): Promis
     chooseContextSize,
     CONTEXT_SIZE_ENV,
     openYnm,
+    passSettingsOn,
     sessionStartHook,
     stopHook,
   } = await import("@ynm/service");
   // Hooks run on the client's clock: skip the Claude CLI probe, which only picks a dream writer.
-  const { ynm, loaded, worktree } = await openYnm({
-    cwd,
-    env: { ...process.env, YNM_NO_CLAUDE_CLI: "1" },
-  });
+  const env: NodeJS.ProcessEnv = { ...process.env, YNM_NO_CLAUDE_CLI: "1" };
+  const { ynm, loaded, worktree } = await openYnm({ cwd, env });
   if (e === "session-start") {
+    try {
+      // `env` now holds what ynm's env files added to the settings too.
+      passSettingsOn(env);
+    } catch (err) {
+      process.stderr.write(`ynm hook: ${(err as Error).message}\n`);
+    }
     const size = chooseContextSize({
       flag: flags.size,
       env: process.env[CONTEXT_SIZE_ENV],

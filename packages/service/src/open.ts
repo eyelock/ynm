@@ -9,6 +9,7 @@ import { readLastStarts } from "./last-start.js";
 import { openMounts } from "./mounts.js";
 import { FileOAuthProvider } from "./remote/auth.js";
 import { RemoteStore } from "./remote/store.js";
+import { sessionSettings } from "./session-settings.js";
 import { detectWorktree } from "./worktree.js";
 import { Ynm } from "./ynm.js";
 
@@ -95,6 +96,7 @@ export async function openYnm(opts: OpenOptions = {}) {
     models,
     dream: dreamCfg,
     contextTags: loaded.config.context.tags,
+    settings: sessionSettings(env),
     lastStarts: (namespaces) => readLastStarts(loaded.home, namespaces),
   });
   return { ynm, loaded, worktree, mounts, remotes, index, models };

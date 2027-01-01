@@ -1,5 +1,6 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
+import type { RequestedSettings } from "../session-settings.js";
 
 export type Transport =
   | { kind: "stdio"; command: string; args: string[] }
@@ -17,6 +18,8 @@ export interface InstallTarget {
    * and deliver guidance without writing a project file does so, and writes no instruction block.
    */
   cleanTree?: boolean;
+  /** Session settings to write; only an adapter with `writesSettings` takes them. */
+  settings?: RequestedSettings;
 }
 
 export type Change =
@@ -133,6 +136,8 @@ export interface ClientStatus {
  */
 export interface ClientAdapter {
   readonly name: string;
+  /** The client has somewhere to set the environment of its ynm sessions, and `plan` writes it. */
+  readonly writesSettings?: boolean;
   detect(target: DetectTarget): Promise<Detection>;
   plan(target: InstallTarget): Promise<Change[]>;
   status(target: DetectTarget): Promise<ClientStatus>;
