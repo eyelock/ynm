@@ -2,7 +2,13 @@ import { type ContextSize, normalizeSessionId, parseNamespaceShares } from "@ynm
 import { readLastStarts, writeLastStarts } from "../last-start.js";
 import { Lifecycle } from "../lifecycle.js";
 import type { Ynm } from "../ynm.js";
-import { type HookInput, type HookOutput, hookContext, SESSION_START_PREFIX } from "./intent.js";
+import {
+  type HookInput,
+  type HookOutput,
+  hookContext,
+  memoryUnreadHook,
+  SESSION_START_PREFIX,
+} from "./intent.js";
 
 export * from "./intent.js";
 
@@ -17,27 +23,32 @@ export async function sessionStartHook(
   /** Load from every namespace, whatever the setting says (ADR-022). */
   everywhere?: boolean
 ): Promise<HookOutput> {
-  let markdown: string;
-  // The flags, else the session's setting: a hook's named list is a list even of one.
+  // The flags, else the session's setting: a hook's named list is a list even of one. A bad
+  // value is refused here, before anything is read (ADR-021).
   const asked = everywhere ? undefined : ynm.requestedList(namespaces);
-  if (asked?.length) {
-    const list = [asked].flat();
-    const names = parseNamespaceShares([ynm.loadList(list) as string[]].flat()).map(
-      (n) => n.namespace
-    );
-    const last = home ? readLastStarts(home, names) : {};
-    const { block, seen } = await ynm.startContext({ namespace: list, size }, last);
-    if (home) writeLastStarts(home, seen);
-    markdown = block.markdown;
-  } else if (everywhere) {
-    const { block } = await ynm.startContext({ everywhere, size });
-    markdown = block.included.length || block.leftOut ? block.markdown : "";
-  } else {
-    const s = await new Lifecycle(ynm).start({
-      size,
-      sessionId: input.session_id ? normalizeSessionId(input.session_id) : undefined,
-    });
-    markdown = s.context.included.length || s.context.leftOut ? s.context.markdown : "";
+  const list = asked?.length ? [asked].flat() : undefined;
+  const names =
+    list && parseNamespaceShares([ynm.loadList(list) as string[]].flat()).map((n) => n.namespace);
+  let markdown: string;
+  try {
+    if (list && names) {
+      const last = home ? readLastStarts(home, names) : {};
+      const { block, seen } = await ynm.startContext({ namespace: list, size }, last);
+      if (home) writeLastStarts(home, seen);
+      markdown = block.markdown;
+    } else if (everywhere) {
+      const { block } = await ynm.startContext({ everywhere, size });
+      markdown = block.included.length || block.leftOut ? block.markdown : "";
+    } else {
+      const s = await new Lifecycle(ynm).start({
+        size,
+        sessionId: input.session_id ? normalizeSessionId(input.session_id) : undefined,
+      });
+      markdown = s.context.included.length || s.context.leftOut ? s.context.markdown : "";
+    }
+  } catch (err) {
+    process.stderr.write(`ynm hook: ${(err as Error).message}\n`);
+    return memoryUnreadHook(err, namespaces);
   }
   // An empty store still gets the one line: it is what points the agent at ynm.
   const body = markdown.trim();

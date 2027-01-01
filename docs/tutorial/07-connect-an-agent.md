@@ -226,7 +226,9 @@ echo '{"session_id":"tutorial-session","hook_event_name":"Stop"}' | ynm hook sto
 ```
 
 Expected: `{}`. A hook never fails the session: empty or broken input, or any error, still
-prints `{}` and exits 0, with the error on stderr.
+prints `{}` and exits 0, with the error on stderr. The exception is a session start that cannot
+open or read the store: it says in one line that memory couldn't be read and how to read it
+again.
 
 With `sync.auto` set, the stop hook also starts a background `ynm sync --quiet` when there are
 unpushed distributed writes (tutorial 6; [configuration](../reference/configuration.md#the-sync-block)).

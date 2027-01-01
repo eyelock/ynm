@@ -22,6 +22,15 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(memoryId UNINDEXED, summary, c
 
 type Row = Record<string, string | number | null>;
 
+/** How long one opening or write waits for another process to release the file. */
+export const BUSY_WAIT_MS = 5000;
+
+const isBusy = (err: unknown): boolean => {
+  const code = (err as { errcode?: number }).errcode;
+  // SQLITE_BUSY (5) and SQLITE_LOCKED (6), extended codes included.
+  return code !== undefined && ((code & 0xff) === 5 || (code & 0xff) === 6);
+};
+
 function rowToMemory(r: Row): IndexedMemory {
   return {
     memoryId: r.memoryId as string,
@@ -60,7 +69,10 @@ export class SqliteIndex implements MemoryIndex {
   readonly name = "sqlite-fts";
   private db: DatabaseSync | null = null;
 
-  constructor(readonly file: string) {}
+  constructor(
+    readonly file: string,
+    private readonly busyMs = BUSY_WAIT_MS
+  ) {}
 
   capabilities(): IndexCapabilities {
     return { lexical: true, semantic: false, graph: false };
@@ -74,9 +86,23 @@ export class SqliteIndex implements MemoryIndex {
   async open(): Promise<void> {
     if (this.db) return;
     if (this.file !== ":memory:") mkdirSync(dirname(this.file), { recursive: true });
-    this.db = new DatabaseSync(this.file);
-    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
-    this.db.exec(SCHEMA);
+    const until = Date.now() + this.busyMs;
+    // SQLite can answer "busy" without calling its busy handler while a new file is being
+    // switched to WAL, so the opening is also tried again until the wait is over.
+    for (;;) {
+      const db = new DatabaseSync(this.file);
+      try {
+        db.exec(`PRAGMA busy_timeout = ${this.busyMs};`);
+        db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+        db.exec(SCHEMA);
+        this.db = db;
+        return;
+      } catch (err) {
+        db.close();
+        if (!isBusy(err) || Date.now() >= until) throw err;
+        await new Promise((resolve) => setTimeout(resolve, 10 + Math.random() * 40));
+      }
+    }
   }
 
   async close(): Promise<void> {
@@ -89,7 +115,7 @@ export class SqliteIndex implements MemoryIndex {
     revisions: Record<string, string>
   ): Promise<void> {
     const db = this.conn();
-    db.exec("BEGIN");
+    db.exec("BEGIN IMMEDIATE");
     try {
       db.exec("DELETE FROM memories; DELETE FROM fts; DELETE FROM revisions;");
       this.write([...memories], true);
@@ -157,7 +183,7 @@ export class SqliteIndex implements MemoryIndex {
   async upsert(memories: IndexedMemory[]): Promise<void> {
     if (memories.length === 0) return;
     const db = this.conn();
-    db.exec("BEGIN");
+    db.exec("BEGIN IMMEDIATE");
     try {
       this.write(memories);
       db.exec("COMMIT");
@@ -310,7 +336,7 @@ export class SqliteIndex implements MemoryIndex {
 
   async setRevisions(revisions: Record<string, string>): Promise<void> {
     const db = this.conn();
-    db.exec("BEGIN");
+    db.exec("BEGIN IMMEDIATE");
     try {
       this.writeRevisions(revisions);
       db.exec("COMMIT");

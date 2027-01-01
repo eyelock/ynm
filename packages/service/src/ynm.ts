@@ -7,6 +7,7 @@ import {
   type Hit,
   type Included,
   type IndexedMemory,
+  type MemoryIndex,
   type Packable,
   type Ranked,
   rank,
@@ -78,7 +79,7 @@ import { briefSections } from "./brief-section.js";
 import type { ContextTag } from "./config.js";
 import { consentState } from "./consent.js";
 import { RERANK_QUESTION, WRITE_QUESTIONS } from "./dream/questions.js";
-import type { FreshnessReport, IndexManager } from "./indexing.js";
+import { type FreshnessReport, type IndexManager, isIndexError } from "./indexing.js";
 import { judgeFor } from "./judge-gate.js";
 import type { LastStarts } from "./last-start.js";
 import type { Mount } from "./mounts.js";
@@ -562,7 +563,7 @@ export class Ynm {
     const out: RecallHit[] = [];
     const candidates = Math.max(q.limit * 4, 40);
     for (const mount of this.mountsFor(q)) {
-      const ix = await index.ensureFresh(mount);
+      const ix = await index.forRead(mount);
       const hits = await ix.search({
         text: q.text,
         type: q.type,
@@ -813,7 +814,7 @@ export class Ynm {
     const eligible = new Set<string>();
     const deep = sized ? SIZED_CANDIDATES : undefined;
     for (const mount of this.mountsFor(q)) {
-      const ix = await index.ensureFresh(mount);
+      const ix = await index.forRead(mount);
       // Occurrences never reach the block (buildContext drops them too); leaving them out of the
       // search keeps a long run of repeats from crowding out the candidates that can.
       // Each named namespace is searched on its own, so none crowds out another's candidates.
@@ -1537,7 +1538,14 @@ export class Ynm {
   ): Promise<{ mount: string; namespace: string; type: MemoryType; state?: Memory } | null> {
     if (!this.index) return null;
     for (const mount of this.mounts) {
-      const ix = await this.index.ensureFresh(mount);
+      let ix: MemoryIndex;
+      try {
+        ix = await this.index.ensureFresh(mount);
+      } catch (err) {
+        if (!isIndexError(err)) throw err;
+        // A write decides on what it finds here, so it scans the store, not an older index.
+        return null;
+      }
       const hit = (await ix.get([memoryId])).get(memoryId);
       if (hit)
         return { mount: mount.id, namespace: hit.namespace, type: hit.type, state: hit.state };
