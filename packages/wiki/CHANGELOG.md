@@ -1,5 +1,13 @@
 # @ynm/wiki
 
+## 0.3.12
+
+### Patch Changes
+
+- Updated dependencies [[`e0e3a65`](https://github.com/eyelock/ynm/commit/e0e3a65cc870760eda6fb556cc8e467e17dc4f54), [`bb0bb98`](https://github.com/eyelock/ynm/commit/bb0bb986f116b1557815f36c405f561104bf8c3d)]:
+  - @ynm/store@0.5.0
+  - @ynm/model@0.4.0
+
 ## 0.3.11
 
 ### Patch Changes
