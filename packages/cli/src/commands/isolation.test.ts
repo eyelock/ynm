@@ -469,8 +469,6 @@ describe("10. two people's user/ notes in one shared store", () => {
     ...loads(async (route) => {
       expectOnly(await load(route, ada), ofAda, ofBen);
       expectOnly(await load(route, ben), ofBen, ofAda);
-      const named: Session = { cwd: repo, env: { ...ada.env, YNM_CONTEXT_NAMESPACES: undefined } };
-      expectOnly(await load(route, named, { namespace: ["@me"] }), ofAda, ofBen);
     }),
     ...saves(async (route) => {
       expect(await save(route, ada, `codeword ${route}-ada`, shared)).toBe("user/ada");
@@ -479,19 +477,29 @@ describe("10. two people's user/ notes in one shared store", () => {
     }),
   });
 
-  describe("named as user/@me", () => {
-    const unnamed: Session = { cwd: repo, env: { ...ada.env, YNM_CONTEXT_NAMESPACES: undefined } };
+  const unnamed: Session = { cwd: repo, env: { ...ada.env, YNM_CONTEXT_NAMESPACES: undefined } };
+
+  describe("named as @me", () => {
     cells({
       ...loads(async (route) => {
-        expectOnly(await load(route, unnamed, { namespace: ["user/@me"] }), ofAda, ofBen);
+        expectOnly(await load(route, unnamed, { namespace: ["@me"] }), ofAda, ofBen);
       }),
       ...saves(async (route) => {
         const used = await save(route, ada, `codeword ${route}-spelt`, {
           ...shared,
-          namespace: "user/@me",
+          namespace: "@me",
         });
         expect(used).toBe("user/ada");
       }),
     });
   });
+
+  it("user/@me, which is not a spelling of @me, never loads another person's notes", async () => {
+    for (const route of LOAD_ROUTES) {
+      // Refusing the name or finding nothing both pass: only what comes back is checked.
+      const text = await load(route, unnamed, { namespace: ["user/@me"] }).catch(String);
+      for (const word of ofBen)
+        expect(text, `${route} should not load ${word}`).not.toContain(word);
+    }
+  }, 60_000);
 });
