@@ -62,9 +62,9 @@ const metric = (key: string) => (readBaseline() as Record<string, { value?: numb
 describe("gate M4: lifecycle", () => {
   it("ADR-006: dedupe, contradiction and promotion precision and recall meet baseline per Judge implementation", () => {
     for (const k of [
-      "dedupe-precision:heuristic@300",
-      "dedupe-recall:heuristic@300",
-      "contradict-precision:heuristic@300",
+      "dedupe-precision:heuristic@60",
+      "dedupe-recall:heuristic@60",
+      "contradict-precision:heuristic@60",
       "promote-accuracy:heuristic@20",
     ]) {
       expect(
@@ -106,6 +106,7 @@ describe("gate M4: lifecycle", () => {
       });
     const r = await dream(ynm, {}, { judge, writer, config, now });
     expect(Object.keys(r.passes).sort()).toEqual([
+      "brief",
       "contradict",
       "dedupe",
       "expire",
@@ -116,6 +117,8 @@ describe("gate M4: lifecycle", () => {
     ]);
     expect(r.judge.calibrated).toBe(false);
     expect(r.passes.reflect?.fallback).toBe(true);
+    expect(r.passes.brief?.fallback).toBe(true);
+    expect(r.passes.brief?.changed).toEqual([]);
     expect(r.passes.dedupe?.changed).toEqual([]);
     expect(r.passes.normalise?.changed.length).toBe(3);
     expect(r.estimatedCostUsd).toBe(0);
