@@ -6,7 +6,7 @@ import { settingsVariables } from "../session-settings.js";
 import { delimitedBlockChange } from "./agents-md.js";
 import { claudeHasGuidance, claudeInstructions } from "./claude-instructions.js";
 import type { Change, ClientAdapter, ClientStatus, Detection, InstallTarget } from "./types.js";
-import { detectBySignals, stdioServerEntry } from "./types.js";
+import { detectBySignals, runsSameHook, stdioServerEntry } from "./types.js";
 
 export const CLAUDE_MD_MARKER = "<!-- ynm:guidance -->";
 
@@ -43,8 +43,10 @@ function eventGroups(settings: Record<string, unknown>, event: string): HookGrou
   return Array.isArray(groups) ? (groups as HookGroup[]) : [];
 }
 
-function hasCommand(groups: HookGroup[], command: string): boolean {
-  return groups.some((g) => (g.hooks ?? []).some((h) => h.command?.trim() === command));
+/** The command in `groups` that runs the same ynm hook as `command`, as the user wrote it. */
+function hookCommand(groups: HookGroup[], command: string): string | undefined {
+  return groups.flatMap((g) => g.hooks ?? []).find((h) => runsSameHook(h.command, command))
+    ?.command;
 }
 
 /**
@@ -74,22 +76,29 @@ export function claudeHooksPresent(file: string): Record<keyof typeof CLAUDE_HOO
   return Object.fromEntries(
     Object.entries(CLAUDE_HOOKS).map(([event, command]) => [
       event,
-      hasCommand(eventGroups(settings, event), command),
+      hookCommand(eventGroups(settings, event), command) !== undefined,
     ])
   ) as Record<keyof typeof CLAUDE_HOOKS, boolean>;
 }
 
 /**
  * A merge that adds ynm's hooks to a Claude Code settings file, keeping every other hook and
- * key; an event whose ynm command is already present (in any group) is left alone. Null when
- * nothing is missing. Each event's array is written whole, since the JSON merge replaces arrays.
+ * key; an event whose `ynm hook` is already there (in any group, changed by the user or not), in
+ * `file` or in one of `alsoRead`, is left alone. Null when nothing is missing. Each event's array
+ * is written whole, since the JSON merge replaces arrays.
  */
-export function claudeHooksChange(file: string, reason: string): Change | null {
+export function claudeHooksChange(
+  file: string,
+  reason: string,
+  alsoRead: string[] = []
+): Change | null {
   const settings = readJson(file);
   const patch: Record<string, HookGroup[]> = {};
   for (const [event, command] of Object.entries(CLAUDE_HOOKS)) {
     const groups = eventGroups(settings, event);
-    if (hasCommand(groups, command)) continue;
+    if (hookCommand(groups, command) !== undefined) continue;
+    if (alsoRead.some((f) => hookCommand(eventGroups(readJson(f), event), command) !== undefined))
+      continue;
     patch[event] = [...groups, { hooks: [{ type: "command", command }] }];
   }
   if (!Object.keys(patch).length) return null;
@@ -112,6 +121,16 @@ export function claudeSettingsPath(t: Pick<InstallTarget, "cwd" | "home" | "scop
   return t.scope === "user"
     ? join(t.home, ".claude", "settings.json")
     : join(t.cwd, ".claude", "settings.local.json");
+}
+
+/**
+ * The other settings files Claude Code runs hooks from beside the one written: a project install
+ * must not add a hook that the team's or the user's settings already run.
+ */
+function otherSettingsPaths(t: Pick<InstallTarget, "cwd" | "home" | "scope">): string[] {
+  return t.scope === "user"
+    ? []
+    : [join(t.cwd, ".claude", "settings.json"), claudeSettingsPath({ ...t, scope: "user" })];
 }
 
 /**
@@ -206,7 +225,8 @@ export const claudeCode: ClientAdapter = {
     if (t.hooks !== false) {
       const c = claudeHooksChange(
         claudeSettingsPath(t),
-        "agent hooks: context at session start, a remember nudge per prompt, session end per turn"
+        "agent hooks: context at session start, a remember nudge per prompt, session end per turn",
+        otherSettingsPaths(t)
       );
       if (c) changes.push(c);
     }
@@ -258,8 +278,10 @@ export const claudeCode: ClientAdapter = {
       `hooks     ${
         hookFile
           ? `${Object.entries(CLAUDE_HOOKS)
-              .filter(([e]) => claudeHooksPresent(hookFile)[e as keyof typeof CLAUDE_HOOKS])
-              .map(([e, c]) => `${e} runs \`${c}\``)
+              .flatMap(([e, c]) => {
+                const found = hookCommand(eventGroups(readJson(hookFile), e), c);
+                return found ? [`${e} runs \`${found}\``] : [];
+              })
               .join("; ")} (${hookFile})`
           : "missing"
       }`,

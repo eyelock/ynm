@@ -212,7 +212,11 @@ If a `CLAUDE.md` exists only in a parent directory, Claude reads that and not th
 `~/.claude/CLAUDE.md` always loads whatever the project has, so a block already in it counts
 as present and ynm adds nothing; `ynm client status` uses the same lookup. Claude Code's hooks go in `.claude/settings.local.json` because
 a hook that runs `ynm` would fail for every teammate who lacks it; with `--scope user` they go in
-`~/.claude/settings.json`.
+`~/.claude/settings.json`. A hook already in the file being written that runs the same
+`ynm hook <event>`, changed or not, is left as it is and no second one is added. A project install
+also adds no hook that the team's `.claude/settings.json` or your `~/.claude/settings.json`
+already runs. A `--scope user` install does not look at project settings, so in a project with its
+own hooks both run.
 
 ### Using a ynh harness
 
@@ -304,7 +308,16 @@ ynm client install ynh --save-namespace team/reviewer \
 
 This sets `YNM_NAMESPACE` and `YNM_CONTEXT_NAMESPACES` on the ynm server and on each ynm hook line
 ([session settings](../reference/configuration.md#session-settings)). They are not added to
-`env_passthrough`. `ynm client install claude-code` takes the same two flags and writes them to the
+`env_passthrough`.
+
+A hook line gets them only where they are sure to reach ynm: plain `NAME=value` assignments, then
+one command that runs ynm, directly, by path, or through `exec`, `command`, `nohup`, `nice` or
+`timeout`. With any other ynm hook line (`cd x && ynm ...`, an `if`, a quoted assignment) the
+install writes nothing, exits non-zero and names the file, the event and the line. Make it a plain
+ynm line and run the install again, or set the variables by hand on that line and in
+`mcp_servers.ynm.env` and install without the two flags.
+
+`ynm client install claude-code` takes the same two flags and writes them to the
 `env` of Claude Code's settings; for other clients, set the variables in the environment their
 sessions start in.
 

@@ -1,9 +1,10 @@
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve, sep } from "node:path";
+import { withVariables } from "./hook-line.js";
 import { stringifyLike } from "./json-style.js";
 import { OLD_SKILL_NAME, OLD_SKILLS_PATH, SKILL_NAME, SKILLS_PATH, ynmSkill } from "./skill.js";
 import type { Change, ClientAdapter, ClientStatus, Detection, InstallTarget } from "./types.js";
-import { detectBySignals } from "./types.js";
+import { detectBySignals, runsSameHook } from "./types.js";
 
 /**
  * The harness's name, which ynh also uses for the launcher it writes to `~/.ynh/bin/`. It must
@@ -234,49 +235,58 @@ function envPassed(m: Manifest): boolean {
   return Array.isArray(m.env_passthrough) && m.env_passthrough.includes("YNM_HOME");
 }
 
-/** A hook command's leading `NAME=value` assignments, and the command after them. */
-function splitAssignments(line: string): { set: Map<string, string>; command: string } {
-  const set = new Map<string, string>();
-  let command = line.trim();
-  for (let m = ASSIGNMENT.exec(command); m; m = ASSIGNMENT.exec(command)) {
-    set.set(m[1] as string, m[2] as string);
-    command = command.slice(m[0].length);
-  }
-  return { set, command };
-}
-const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)=(\S*)\s+/;
-
-/** True when `line` runs `command`, whatever settings or flags the user gave it. */
-function runs(line: string | undefined, command: string): boolean {
-  const rest = splitAssignments(line ?? "").command;
-  return rest === command || rest.startsWith(`${command} `);
-}
-
-function hookPresent(m: Manifest, event: string, command: string): boolean {
+/** The harness's command that runs the same ynm hook as `command`, as the user wrote it. */
+function hookCommand(m: Manifest, event: string, command: string): string | undefined {
   const entries = m.hooks?.[event];
-  return Array.isArray(entries) && entries.some((h) => runs(h?.command, command));
+  return Array.isArray(entries)
+    ? entries.find((h) => runsSameHook(h?.command, command))?.command
+    : undefined;
 }
 
-/** The harness's ynm hooks with `env` set on each, replacing any earlier value of the same name. */
+/**
+ * The harness's ynm hooks with `env` set on each, and the lines it is not sure to reach ynm on,
+ * which are left as they are.
+ */
 function withSettings(
   hooks: Manifest["hooks"],
   env: Record<string, string>
-): NonNullable<Manifest["hooks"]> {
+): { hooks: NonNullable<Manifest["hooks"]>; refused: Array<{ event: string; line: string }> } {
   const out = { ...hooks };
+  const refused: Array<{ event: string; line: string }> = [];
   for (const [event, command] of Object.entries(YNH_HOOKS)) {
     const entries = out[event];
     if (!Array.isArray(entries)) continue;
     out[event] = entries.map((h) => {
-      if (!runs(h?.command, command)) return h;
-      const { set, command: rest } = splitAssignments(h.command as string);
-      for (const [name, value] of Object.entries(env)) set.set(name, value);
-      // The values are checked namespaces, which a shell takes as they are.
-      const prefix = [...set].map(([name, value]) => `${name}=${value}`).join(" ");
-      return { ...h, command: `${prefix} ${rest}` };
+      if (!runsSameHook(h?.command, command)) return h;
+      const line = h.command as string;
+      const set = withVariables(line, env);
+      if (set === undefined) refused.push({ event, line });
+      return set === undefined ? h : { ...h, command: set };
     });
   }
-  return out;
+  return { hooks: out, refused };
 }
+
+/** Why an install with session settings wrote nothing, and what to do about it. */
+function refusal(
+  file: string,
+  env: Record<string, string>,
+  lines: Array<{ event: string; line: string }>
+): Error {
+  const vars = Object.entries(env)
+    .map(([name, value]) => `${name}=${value}`)
+    .join(" ");
+  return new Error(
+    [
+      `nothing was written: session settings are not sure to reach ynm on ${lines.length === 1 ? "this hook line" : "these hook lines"} of ${file}`,
+      ...lines.map(({ event, line }) => `  ${event}: ${JSON.stringify(line)}`),
+      `Either make each a plain ynm line (NAME=value assignments, then one ynm command) and run this again, or set ${vars} by hand, directly before ynm on each such line and in mcp_servers.ynm.env, and install without --save-namespace and --load-namespace.`,
+    ].join("\n")
+  );
+}
+
+const hookPresent = (m: Manifest, event: string, command: string): boolean =>
+  hookCommand(m, event, command) !== undefined;
 
 /**
  * Merges ynm into the harness in `t.cwd`: the MCP server, the hooks and the skill. Returns the
@@ -381,7 +391,12 @@ function harnessPlan(t: InstallTarget): Change[] {
       ...next.mcp_servers,
       ynm: { ...server, env: { ...(server.env as Record<string, string> | undefined), ...env } },
     };
-    if (next.hooks) next.hooks = withSettings(next.hooks, env);
+    if (next.hooks) {
+      const set = withSettings(next.hooks, env);
+      // One harness, one result: a refused line means no file is changed at all.
+      if (set.refused.length) throw refusal(found, env, set.refused);
+      next.hooks = set.hooks;
+    }
     if (JSON.stringify([next.mcp_servers, next.hooks]) !== before) done.push("session settings");
   }
   // `ynd validate` requires the schema reference; a hand-made manifest often lacks it.
@@ -457,9 +472,10 @@ export const ynh: ClientAdapter = {
       const hooked = Object.entries(YNH_HOOKS).every(([e, c]) => hookPresent(m as Manifest, e, c));
       const file = harnessManifestPath(cwd);
       const srv = (m as Manifest).mcp_servers?.ynm;
-      const hookNames = Object.entries(YNH_HOOKS).filter(([e, c]) =>
-        hookPresent(m as Manifest, e, c)
-      );
+      const hookNames = Object.entries(YNH_HOOKS).flatMap(([e, c]) => {
+        const found = hookCommand(m as Manifest, e, c);
+        return found ? [[e, found]] : [];
+      });
       const passed = envPassed(m as Manifest);
       return {
         client: "ynh",

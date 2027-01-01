@@ -267,7 +267,9 @@ which also overrides the setting.
 The session-start hook hands both on to the shell commands Claude Code runs later in the session,
 through `CLAUDE_ENV_FILE`. A bad value is handed on as written, so a later save or load refuses it.
 `ynm client install claude-code` or `ynh` writes them when given
-`--save-namespace` and `--load-namespace`.
+`--save-namespace` and `--load-namespace`. For `ynh`, it writes nothing and fails when it is not
+sure they would reach ynm on one of the harness's ynm hook lines
+([which lines](../how-to/install.md)).
 
 The settings are this process's own: a hosted server does not apply its own to signed-in or shared
 callers. They are not in the `env_passthrough` ynm writes into a ynh harness, so a child session
