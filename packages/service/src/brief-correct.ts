@@ -6,6 +6,7 @@ import {
   type BriefItem,
   BriefSchema,
   briefSubject,
+  briefSummary,
   isBrief,
 } from "@ynm/model";
 import { briefItemId } from "./brief-section.js";
@@ -84,7 +85,7 @@ export async function briefCorrect(
     await ynm.supersede({
       memoryId: brief.memoryId,
       content: renderBrief(items),
-      summary: `Brief of ${namespace}`.slice(0, 280),
+      summary: briefSummary(namespace),
       subject: briefSubject(namespace),
       data: {
         ...briefData({ items, corrections: [...(data.corrections ?? []), correction] }),

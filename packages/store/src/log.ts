@@ -4,6 +4,7 @@ import {
   type MemoryType,
   normaliseNamespacePrefix,
 } from "@ynm/model";
+import type { RelocateResult, Relocation } from "./relocate.js";
 
 /** A shard is one (level, namespace, type, month) partition of the log (ADR-003). */
 export interface ShardKey {
@@ -120,6 +121,11 @@ export interface RecordLog {
    * with `forgetHistory` the shard's revision history is dropped too where the provider has one.
    */
   purge(memoryId: string, options?: { forgetHistory?: boolean }): Promise<PurgeResult>;
+  /**
+   * Moves the records under one namespace to another, keeping ids, times, pins and links
+   * (ADR-020). Never removes a record before it is readable under its new name.
+   */
+  relocate(move: Relocation): Promise<RelocateResult>;
 }
 
 export interface PurgeResult {

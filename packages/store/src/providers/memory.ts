@@ -14,6 +14,7 @@ import {
   shardId,
   shardMatches,
 } from "../log.js";
+import { type RelocateResult, type Relocation, relocateByCopy } from "../relocate.js";
 
 const DOCUMENT_NAME = /^[a-z0-9-]+$/;
 
@@ -98,6 +99,21 @@ export class MemoryLog implements RecordLog {
       }
     }
     return { removed, shards };
+  }
+
+  relocate(move: Relocation): Promise<RelocateResult> {
+    return relocateByCopy(this, move, async (namespace, ids) => {
+      const keys: ShardKey[] = [];
+      for (const shard of this.store.values()) {
+        if (!shardMatches(shard.key, { namespace })) continue;
+        const kept = shard.records.filter((r) => !ids.has(r.id));
+        if (kept.length === shard.records.length) continue;
+        shard.records = kept;
+        shard.revision += 1;
+        keys.push(shard.key);
+      }
+      return keys;
+    });
   }
 
   /** Test helper: the id of a shard as the log sees it. */

@@ -185,6 +185,26 @@ ynm recall --text "deploy"
 
 Expected: one hit with the Wednesday wording, under the id you saw earlier.
 
+## Rename a namespace
+
+The team name changed, say, and the notes should follow. In the second store, ask what would
+move:
+
+```bash
+ynm move user/tutorial team/notes
+```
+
+Expected: a line for the personal store counting its memories and records, then
+`user/tutorial -> team/notes: 3`, then `dry run, nothing changed; re-run with --yes to move`.
+
+```bash
+ynm move user/tutorial team/notes --yes
+ynm list --include-tombstoned --namespace team/notes
+```
+
+Expected: `moved 3 memories from user/tutorial to team/notes`, then the same three memories with
+the same ids, now under `team/notes`. History, pins and links came too.
+
 ## Cleanup
 
 ```bash

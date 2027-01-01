@@ -61,13 +61,14 @@ Steps marked with a condition need a key or an optional tool and may be skipped.
 | 3.10 | [The context block](03-recall-and-context.md#the-context-block) | `ynm context` |  |
 | 3.11 | [The context block (2)](03-recall-and-context.md#the-context-block) | `ynm context --text "staging" --budget-tokens 60` |  |
 | 3.12 | [The context block (3)](03-recall-and-context.md#the-context-block) | `ynm context --budget-tokens 40` |  |
-| 3.13 | [The context block (4)](03-recall-and-context.md#the-context-block) | `ynm context --namespace user/sam --namespace project/api=25%` |  |
-| 3.14 | [Sizes](03-recall-and-context.md#sizes) | `ynm context --memory small` |  |
-| 3.15 | [Pin a memory](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF"` |  |
-| 3.16 | [Pin a memory (2)](03-recall-and-context.md#pin-a-memory) | `ynm recall --pinned-only` |  |
-| 3.17 | [Pin a memory (3)](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF" --unpin` |  |
-| 3.18 | [Annotate without changing content](03-recall-and-context.md#annotate-without-changing-content) | `ynm annotate --memory-id "$REF" --importance 0.9 --tags favourite` |  |
-| 3.19 | [Cleanup](03-recall-and-context.md#cleanup) | `cd /tmp` |  |
+| 3.13 | [The context block (4)](03-recall-and-context.md#the-context-block) | `ynm context --everywhere` |  |
+| 3.14 | [The context block (5)](03-recall-and-context.md#the-context-block) | `ynm context --namespace user/sam --namespace project/api=25%` |  |
+| 3.15 | [Sizes](03-recall-and-context.md#sizes) | `ynm context --memory small` |  |
+| 3.16 | [Pin a memory](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF"` |  |
+| 3.17 | [Pin a memory (2)](03-recall-and-context.md#pin-a-memory) | `ynm recall --pinned-only` |  |
+| 3.18 | [Pin a memory (3)](03-recall-and-context.md#pin-a-memory) | `ynm pin "$REF" --unpin` |  |
+| 3.19 | [Annotate without changing content](03-recall-and-context.md#annotate-without-changing-content) | `ynm annotate --memory-id "$REF" --importance 0.9 --tags favourite` |  |
+| 3.20 | [Cleanup](03-recall-and-context.md#cleanup) | `cd /tmp` |  |
 
 ## [Editing History](04-editing-history.md)
 
@@ -87,7 +88,9 @@ Steps marked with a condition need a key or an optional tool and may be skipped.
 | 4.12 | [Export the log (2)](04-editing-history.md#export-the-log) | `grep -o '"op":"[a-z-]*"' /tmp/ynm-tutorial/backup.jsonl \| sort \| uniq -c` |  |
 | 4.13 | [Import into a fresh store](04-editing-history.md#import-into-a-fresh-store) | `export YNM_HOME=/tmp/ynm-tutorial/home2` |  |
 | 4.14 | [Import into a fresh store (2)](04-editing-history.md#import-into-a-fresh-store) | `ynm recall --text "deploy"` |  |
-| 4.15 | [Cleanup](04-editing-history.md#cleanup) | `cd /tmp` |  |
+| 4.15 | [Rename a namespace](04-editing-history.md#rename-a-namespace) | `ynm move user/tutorial team/notes` |  |
+| 4.16 | [Rename a namespace (2)](04-editing-history.md#rename-a-namespace) | `ynm move user/tutorial team/notes --yes` |  |
+| 4.17 | [Cleanup](04-editing-history.md#cleanup) | `cd /tmp` |  |
 
 ## [Sessions and Working Memory](05-sessions-and-working-memory.md)
 
@@ -135,21 +138,22 @@ Steps marked with a condition need a key or an optional tool and may be skipped.
 | 7.6 | [What the hooks do](07-connect-an-agent.md#what-the-hooks-do) | `ynm remember --type semantic --content "The user likes to be called D...` |  |
 | 7.7 | [What the hooks do (2)](07-connect-an-agent.md#what-the-hooks-do) | `echo '{"session_id":"tutorial-session","hook_event_name":"UserPromptS...` |  |
 | 7.8 | [What the hooks do (3)](07-connect-an-agent.md#what-the-hooks-do) | `echo '{"session_id":"tutorial-session","hook_event_name":"Stop"}' \| y...` |  |
-| 7.9 | [Status and the manual form](07-connect-an-agent.md#status-and-the-manual-form) | `ynm client status` |  |
-| 7.10 | [Status and the manual form (2)](07-connect-an-agent.md#status-and-the-manual-form) | `ynm client plan claude-code` |  |
-| 7.11 | [The other clients](07-connect-an-agent.md#the-other-clients) | `ynm client plan copilot-cli` |  |
-| 7.12 | [The other clients (2)](07-connect-an-agent.md#the-other-clients) | `ynm client install opencode` |  |
-| 7.13 | [The other clients (3)](07-connect-an-agent.md#the-other-clients) | `ynm client install pi` |  |
-| 7.14 | [Install into a ynh harness](07-connect-an-agent.md#install-into-a-ynh-harness) | `mkdir -p /tmp/ynm-tutorial/harness/.agents/harness` |  |
-| 7.15 | [Install into a ynh harness (2)](07-connect-an-agent.md#install-into-a-ynh-harness) | `ynm client install` |  |
-| 7.16 | [Install into a ynh harness (3)](07-connect-an-agent.md#install-into-a-ynh-harness) | `cat .agents/harness/plugin.json` |  |
-| 7.17 | [Install into a ynh harness (4)](07-connect-an-agent.md#install-into-a-ynh-harness) | `ynm validate` |  |
-| 7.18 | [Install into a ynh harness (5)](07-connect-an-agent.md#install-into-a-ynh-harness) | `ynm client install` |  |
-| 7.19 | [Install into a ynh harness (6)](07-connect-an-agent.md#install-into-a-ynh-harness) | `cd /tmp/ynm-tutorial/project` |  |
-| 7.20 | [Serve](07-connect-an-agent.md#serve) | `ynm serve --help` |  |
-| 7.21 | [Talk to it yourself](07-connect-an-agent.md#talk-to-it-yourself) | `ynm remember --type semantic --content "Deploys happen on Tuesdays." ...` |  |
-| 7.22 | [Talk to it yourself (2)](07-connect-an-agent.md#talk-to-it-yourself) | `mkdir -p /tmp/ynm-tutorial/work` |  |
-| 7.23 | [Cleanup](07-connect-an-agent.md#cleanup) | `cd /tmp` |  |
+| 7.9 | [Session settings](07-connect-an-agent.md#session-settings) | `export YNM_NAMESPACE=team/reviewer` |  |
+| 7.10 | [Status and the manual form](07-connect-an-agent.md#status-and-the-manual-form) | `ynm client status` |  |
+| 7.11 | [Status and the manual form (2)](07-connect-an-agent.md#status-and-the-manual-form) | `ynm client plan claude-code` |  |
+| 7.12 | [The other clients](07-connect-an-agent.md#the-other-clients) | `ynm client plan copilot-cli` |  |
+| 7.13 | [The other clients (2)](07-connect-an-agent.md#the-other-clients) | `ynm client install opencode` |  |
+| 7.14 | [The other clients (3)](07-connect-an-agent.md#the-other-clients) | `ynm client install pi` |  |
+| 7.15 | [Install into a ynh harness](07-connect-an-agent.md#install-into-a-ynh-harness) | `mkdir -p /tmp/ynm-tutorial/harness/.agents/harness` |  |
+| 7.16 | [Install into a ynh harness (2)](07-connect-an-agent.md#install-into-a-ynh-harness) | `ynm client install` |  |
+| 7.17 | [Install into a ynh harness (3)](07-connect-an-agent.md#install-into-a-ynh-harness) | `cat .agents/harness/plugin.json` |  |
+| 7.18 | [Install into a ynh harness (4)](07-connect-an-agent.md#install-into-a-ynh-harness) | `ynm validate` |  |
+| 7.19 | [Install into a ynh harness (5)](07-connect-an-agent.md#install-into-a-ynh-harness) | `ynm client install` |  |
+| 7.20 | [Install into a ynh harness (6)](07-connect-an-agent.md#install-into-a-ynh-harness) | `cd /tmp/ynm-tutorial/project` |  |
+| 7.21 | [Serve](07-connect-an-agent.md#serve) | `ynm serve --help` |  |
+| 7.22 | [Talk to it yourself](07-connect-an-agent.md#talk-to-it-yourself) | `ynm remember --type semantic --content "Deploys happen on Tuesdays." ...` |  |
+| 7.23 | [Talk to it yourself (2)](07-connect-an-agent.md#talk-to-it-yourself) | `mkdir -p /tmp/ynm-tutorial/work` |  |
+| 7.24 | [Cleanup](07-connect-an-agent.md#cleanup) | `cd /tmp` |  |
 
 ## [Dreaming](08-dreaming.md)
 

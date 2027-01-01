@@ -570,7 +570,8 @@ describe("approve and reject", () => {
         tombstoned: false,
       });
     expect((await byId(sources[0] ?? ""))?.updatedAt).toBe(before);
-    const hits = await ynm.recall({ text: "gate was skipped" });
+    // The sources sit in namespaces of their own, so a recall has to ask for everything.
+    const hits = await ynm.recall({ text: "gate was skipped", everywhere: true });
     expect(hits.map((h) => h.memoryId)).toEqual(expect.arrayContaining(sources));
     expect(await candidates()).toEqual([]);
     await expect(decide({ action: "approve" })).rejects.toThrow("no longer waits");

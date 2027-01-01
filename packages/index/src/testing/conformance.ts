@@ -94,6 +94,11 @@ export function runIndexConformance(name: string, create: () => Promise<MemoryIn
       expect((await ids({ namespace: "/", limit: 10 })).sort()).toEqual(
         [a.memoryId, b.memoryId].sort()
       );
+      expect(await ids({ namespaces: ["org/eyelock"], limit: 10 })).toEqual([a.memoryId]);
+      expect(
+        (await ids({ namespaces: ["org/eyelock/x", "org/eyelockx"], limit: 10 })).sort()
+      ).toEqual([a.memoryId, b.memoryId].sort());
+      expect(await ids({ namespaces: [], limit: 10 })).toEqual([]);
       expect(await ids({ subject: "topic:ci", limit: 10 })).toEqual([a.memoryId]);
       expect((await ids({ tags: ["ci"], limit: 10 })).sort()).toEqual(
         [a.memoryId, b.memoryId].sort()
@@ -107,6 +112,23 @@ export function runIndexConformance(name: string, create: () => Promise<MemoryIn
       expect(await ids({ since: "2026-09-15T00:00:00.000Z", limit: 10 })).toEqual([a.memoryId]);
       expect(await ids({ until: "2026-09-15T00:00:00.000Z", limit: 10 })).toEqual([b.memoryId]);
       expect(await ids({ pinnedOnly: true, limit: 10 })).toEqual([a.memoryId]);
+      await ix.close();
+    });
+
+    it("leaves out every user/ namespace but those in ownUsers, matching whole names", async () => {
+      const ix = await create();
+      const names = ["user/u", "user/u/sub", "user/uu", "user/other", "team/a", "users/x"];
+      const docs = names.map((namespace) => doc({ namespace }));
+      await ix.upsert(docs);
+      const found = async (q: Omit<Parameters<MemoryIndex["search"]>[0], "limit">) =>
+        (await ix.search({ ...q, limit: 20 }))
+          .map((h) => docs.find((d) => d.memoryId === h.memoryId)?.namespace)
+          .sort();
+      expect(await found({ ownUsers: ["user/u"] })).toEqual(
+        ["team/a", "user/u", "user/u/sub", "users/x"].sort()
+      );
+      expect(await found({ ownUsers: [] })).toEqual(["team/a", "users/x"]);
+      expect(await found({})).toEqual([...names].sort());
       await ix.close();
     });
 

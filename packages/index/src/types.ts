@@ -6,6 +6,13 @@ export interface IndexQuery {
   type?: MemoryType[];
   level?: Level[];
   namespace?: string;
+  /** Only memories under one of these prefixes. */
+  namespaces?: string[];
+  /**
+   * When set, a memory under `user/` is left out unless it is under one of these prefixes
+   * (ADR-024): empty leaves out every `user/` memory. Memory filed elsewhere is not affected.
+   */
+  ownUsers?: string[];
   subject?: string;
   tags?: string[];
   /** Leave out memories carrying any of these tags. */

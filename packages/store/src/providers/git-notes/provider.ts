@@ -18,6 +18,13 @@ import {
   shardMatches,
 } from "../../log.js";
 import { parseJsonl, serializeJsonl } from "../../parse.js";
+import {
+  movedNamespace,
+  type RelocateResult,
+  type Relocation,
+  relocateByCopy,
+  withoutRecords,
+} from "../../relocate.js";
 import { objectPresent } from "./anchor.js";
 import { assertDocumentName, commitDocument, readDocumentAt } from "./documents.js";
 import { assertSha, git, gitBytes, gitCommonDir, gitOrNull, identityEnv } from "./git.js";
@@ -312,6 +319,62 @@ export class GitNotesLog implements RecordLog {
     });
   }
 
+  /**
+   * The emptied source refs stay, each with a commit on its old tip, so a push moves the remote
+   * forward to the empty shard. A deleted ref would be fetched back by the next sync.
+   */
+  relocate(move: Relocation): Promise<RelocateResult> {
+    return relocateByCopy(this, move, async (namespace, ids) => {
+      const lock = await this.lockPath();
+      return withLock(
+        lock,
+        async () => {
+          const env = await this.identity();
+          const refs = await this.listRefs({ namespace });
+          const contents = await this.readAll(refs);
+          const keys: ShardKey[] = [];
+          for (const { ref, key, sha } of refs) {
+            const text = contents.get(ref) ?? "";
+            const kept = withoutRecords(text, ids);
+            if (kept === text) continue;
+            const message = `ynm: move ${key.level}/${key.namespace}/${key.type}/${key.bucket} to ${movedNamespace(key.namespace, move.from, move.to)}`;
+            await this.rewrite(ref, sha, kept, [sha], message, env);
+            keys.push(key);
+          }
+          return keys;
+        },
+        LOCK_TIMEOUT_MS
+      );
+    });
+  }
+
+  /** Commits `content` as the shard's note and swaps the ref from `sha`; under the lock. */
+  private async rewrite(
+    ref: string,
+    sha: string,
+    content: string,
+    parents: string[],
+    message: string,
+    env: NodeJS.ProcessEnv
+  ): Promise<void> {
+    const { others } = await this.readNote(sha);
+    const blob = (
+      await git(["hash-object", "-w", "--stdin"], { cwd: this.repo, input: content })
+    ).trim();
+    const treeLines = [
+      ...others.map((e) => `${e.mode} ${e.type} ${e.sha}\t${e.path}`),
+      `100644 blob ${blob}\t${this.anchor}`,
+    ];
+    const tree = (
+      await git(["mktree"], { cwd: this.repo, input: `${treeLines.join("\n")}\n` })
+    ).trim();
+    const parentArgs = parents.flatMap((p) => ["-p", p]);
+    const commit = (
+      await git(["commit-tree", tree, ...parentArgs, "-m", message], { cwd: this.repo, env })
+    ).trim();
+    await git(["update-ref", ref, commit, sha], { cwd: this.repo });
+  }
+
   /** Rewrites each shard holding the memory; `forgetHistory` starts the ref's history afresh. */
   async purge(memoryId: string, options: { forgetHistory?: boolean } = {}): Promise<PurgeResult> {
     const lock = await this.lockPath();
@@ -327,26 +390,9 @@ export class GitNotesLog implements RecordLog {
           const { records } = parseJsonl(contents.get(ref) ?? "");
           const kept = records.filter((r) => r.memoryId !== memoryId);
           if (kept.length === records.length) continue;
-          const { others } = await this.readNote(sha);
-          const blob = (
-            await git(["hash-object", "-w", "--stdin"], {
-              cwd: this.repo,
-              input: serializeJsonl(kept),
-            })
-          ).trim();
-          const treeLines = [
-            ...others.map((e) => `${e.mode} ${e.type} ${e.sha}\t${e.path}`),
-            `100644 blob ${blob}\t${this.anchor}`,
-          ];
-          const tree = (
-            await git(["mktree"], { cwd: this.repo, input: `${treeLines.join("\n")}\n` })
-          ).trim();
-          const parentArgs = options.forgetHistory ? [] : ["-p", sha];
           const message = `ynm: purge ${memoryId} from ${key.level}/${key.namespace}/${key.type}/${key.bucket}${options.forgetHistory ? " (history dropped)" : ""}`;
-          const commit = (
-            await git(["commit-tree", tree, ...parentArgs, "-m", message], { cwd: this.repo, env })
-          ).trim();
-          await git(["update-ref", ref, commit, sha], { cwd: this.repo });
+          const parents = options.forgetHistory ? [] : [sha];
+          await this.rewrite(ref, sha, serializeJsonl(kept), parents, message, env);
           removed += records.length - kept.length;
           shards.push(key);
         }

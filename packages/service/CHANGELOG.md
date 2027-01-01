@@ -1,5 +1,45 @@
 # @ynm/service
 
+## 0.8.0
+
+### Minor Changes
+
+- [#341](https://github.com/eyelock/ynm/pull/341) [`e0e3a65`](https://github.com/eyelock/ynm/commit/e0e3a65cc870760eda6fb556cc8e467e17dc4f54) Thanks [@eyelock](https://github.com/eyelock)! - `ynm move <from> <to>` renames a namespace, and everything under it, in the personal and project
+  stores, keeping ids, history, pins and links; a brief
+  and the owner's corrections to it go with their namespace. It is a dry run without `--yes`, refuses a name that
+  already has notes unless given `--merge`, and is safe to run twice.
+
+- [#342](https://github.com/eyelock/ynm/pull/342) [`af35ea8`](https://github.com/eyelock/ynm/commit/af35ea806c8569ec108091146e97f7f21c933f11) Thanks [@eyelock](https://github.com/eyelock)! - Session settings: `YNM_NAMESPACE` says where a note with no namespace is saved and
+  `YNM_CONTEXT_NAMESPACES` what loads when none is named. `ynm client install claude-code|ynh`
+  writes them with `--save-namespace` and `--load-namespace`. A ynh install writes nothing and fails when the
+  settings are not sure to reach ynm on one of the harness's ynm hook lines.
+
+- [#344](https://github.com/eyelock/ynm/pull/344) [`bb0bb98`](https://github.com/eyelock/ynm/commit/bb0bb986f116b1557815f36c405f561104bf8c3d) Thanks [@eyelock](https://github.com/eyelock)! - **A change of default.** With no namespace named and no `YNM_CONTEXT_NAMESPACES`, the
+  session-start block and recall now read only your own namespace (`user/<you>`) from the personal
+  store, with everything in the project's store and other shared mounts except other people's
+  `user/` namespaces. On a hosted store the server applies this for the signed-in person, so it needs
+  a server of this version; an older one still loads whole.
+  
+  - **What was wrong:** the personal store opens in every project, so notes from one project loaded
+    in another. One person's `user/` notes in a shared store also loaded for everyone
+    using it.
+  - **Who it affects:** anyone who files personal notes under other namespaces, or reads another
+    person's `user/` notes in a shared store, and relies on them loading unasked.
+  - **What to do:** name those namespaces (`--namespace`, or `YNM_CONTEXT_NAMESPACES`), or ask for
+    all of them with `--everywhere` (`everywhere: true` on `memory_context` and `memory_recall`).
+  
+  Also fixed: `@me` against a hosted store now loads what was saved with it.
+
+### Patch Changes
+
+- Updated dependencies [[`e0e3a65`](https://github.com/eyelock/ynm/commit/e0e3a65cc870760eda6fb556cc8e467e17dc4f54), [`bb0bb98`](https://github.com/eyelock/ynm/commit/bb0bb986f116b1557815f36c405f561104bf8c3d)]:
+  - @ynm/store@0.5.0
+  - @ynm/store-s3@0.4.0
+  - @ynm/model@0.4.0
+  - @ynm/index@0.3.12
+  - @ynm/wiki@0.3.12
+  - @ynm/models@0.4.7
+
 ## 0.7.1
 
 ### Patch Changes

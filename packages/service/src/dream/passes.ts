@@ -291,7 +291,7 @@ async function candidatePairs(
   for (const m of byOwner(ctx, memories, (x) => x.memoryId)) {
     if (!ctx.fresh.has(m.memoryId)) continue;
     const text = `${m.current.summary ?? ""} ${(m.current.content ?? "").slice(0, 400)}`;
-    const hits = await ctx.ynm.recall({
+    const pass = {
       text,
       type: [m.type],
       namespace: ctx.namespace,
@@ -300,7 +300,8 @@ async function candidatePairs(
       rerank: false, // candidates come from the index only; the judge sees pairs, not queries
       // No more neighbours than one run can judge, so a memory can always be finished.
       limit: Math.min(ctx.config.candidatesPerMemory, ctx.maxPairs) + 1,
-    });
+    };
+    const hits = await ctx.ynm.recall(pass, { everywhere: true });
     for (const h of hits) {
       if (h.memoryId === m.memoryId) continue;
       const other = byId.get(h.memoryId);

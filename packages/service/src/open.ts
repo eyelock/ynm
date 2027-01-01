@@ -9,7 +9,8 @@ import { readLastStarts } from "./last-start.js";
 import { openMounts } from "./mounts.js";
 import { FileOAuthProvider } from "./remote/auth.js";
 import { RemoteStore } from "./remote/store.js";
-import { detectWorktree } from "./worktree.js";
+import { sessionSettings } from "./session-settings.js";
+import { detectWorktree, type WorktreeInfo } from "./worktree.js";
 import { Ynm } from "./ynm.js";
 
 export interface OpenOptions {
@@ -19,16 +20,24 @@ export interface OpenOptions {
   actor?: string;
 }
 
+/**
+ * Loads the user's own env files into `env`: `<ynm home>/env`, then a `.env` at the repository
+ * root. A value already set stays. A committed `.env` is not the user's: its variables could
+ * choose where memory is sent.
+ */
+export function loadOwnEnvFiles(env: NodeJS.ProcessEnv, worktree: WorktreeInfo): void {
+  loadEnvFile(ynmHome(env), env);
+  if (worktree.isGitRepo && !isCommitted(join(worktree.mainRepoPath, ".env")))
+    loadEnvFile(worktree.mainRepoPath, env, ".env");
+}
+
 /** Everything a CLI command or MCP tool needs, from a working directory. */
 export async function openYnm(opts: OpenOptions = {}) {
   const cwd = opts.cwd ?? process.cwd();
   const env = opts.env ?? process.env;
   const worktree = await detectWorktree(cwd);
-  // Secrets: ~/.ynm/env first, then a gitignored .env at the repo root; never overriding set values.
-  // A committed .env is not the user's: its variables could choose where memory is sent.
-  loadEnvFile(ynmHome(env), env);
-  if (worktree.isGitRepo && !isCommitted(join(worktree.mainRepoPath, ".env")))
-    loadEnvFile(worktree.mainRepoPath, env, ".env");
+  // Secrets, and any session setting the user keeps there.
+  loadOwnEnvFiles(env, worktree);
   const loaded = loadConfig(
     {
       home: ynmHome(env),
@@ -95,6 +104,7 @@ export async function openYnm(opts: OpenOptions = {}) {
     models,
     dream: dreamCfg,
     contextTags: loaded.config.context.tags,
+    settings: sessionSettings(env),
     lastStarts: (namespaces) => readLastStarts(loaded.home, namespaces),
   });
   return { ynm, loaded, worktree, mounts, remotes, index, models };

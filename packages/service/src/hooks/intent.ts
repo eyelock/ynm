@@ -106,9 +106,18 @@ export function hookContext(event: HookEvent, text: string): HookOutput {
   };
 }
 
-/** The prompt hook answers from the prompt text alone. */
-export function promptHook(input: HookInput): HookOutput {
+/** The nudge, naming where the memory will be saved when the session has a save setting. */
+export function rememberNudge(saveNamespace?: string): string {
+  const name = saveNamespace?.trim();
+  // Only something that reads as a namespace goes into the agent's context.
+  if (!name || !/^(@me|[a-z0-9][a-z0-9._/-]{0,511})$/.test(name)) return REMEMBER_NUDGE;
+  const where = name === "@me" ? "the user's own namespace (@me)" : `namespace ${name}`;
+  return `${REMEMBER_NUDGE} It is saved to ${where} unless the user names another.`;
+}
+
+/** The prompt hook answers from the prompt text and the session's save setting alone. */
+export function promptHook(input: HookInput, saveNamespace?: string): HookOutput {
   return typeof input.prompt === "string" && isRememberIntent(input.prompt)
-    ? hookContext("prompt", REMEMBER_NUDGE)
+    ? hookContext("prompt", rememberNudge(saveNamespace))
     : {};
 }
