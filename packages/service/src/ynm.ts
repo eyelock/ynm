@@ -39,6 +39,8 @@ import {
   isShareCandidate,
   loginKey,
   MemoryRecordSchema,
+  MOVES_DOCUMENT,
+  mergeMovesText,
   mergePeopleText,
   NicknameSchema,
   OCCURRENCE_TAG,
@@ -78,6 +80,15 @@ import type { FreshnessReport, IndexManager } from "./indexing.js";
 import { judgeFor } from "./judge-gate.js";
 import type { LastStarts } from "./last-start.js";
 import type { Mount } from "./mounts.js";
+import {
+  applyMove,
+  type MoveInput,
+  MoveInputSchema,
+  type MoveReport,
+  movedConsent,
+  planMove,
+  reapplyMoves,
+} from "./move.js";
 import { findRedactions, RedactionError } from "./redaction.js";
 import type { RemoteStore } from "./remote/store.js";
 
@@ -1016,6 +1027,48 @@ export class Ynm {
     return { memoryId: input.memoryId, removed: res.removed, mount: mount.id };
   }
 
+  /**
+   * Moves a namespace, and everything under it, to a new name in every local store, keeping ids,
+   * history, pins and links (ADR-020). A dry run unless `apply` is set. Each memory stays in the
+   * store and level it was in. For the CLI: no tool or hosted caller reaches it.
+   */
+  async moveNamespace(raw: MoveInput | Record<string, unknown>): Promise<MoveReport> {
+    const input = MoveInputSchema.parse(raw);
+    const { from, to } = input;
+    if (this.caller || this.sharedActor) throw new ForbiddenNamespaceError(from);
+    const mounts = await planMove(this.mounts, input);
+    const report = {
+      from,
+      to,
+      applied: input.apply,
+      mounts,
+      remotes: this.remotes.map((r) => r.id),
+    };
+    if (!input.apply) return report;
+    await applyMove(this.mounts, mounts, { from, to, at: this.now().toISOString() });
+    for (const mount of this.mounts) {
+      const records: MemoryRecord[] = [];
+      for await (const r of mount.log.scan()) records.push(r);
+      const again = movedConsent(records, from, to).map(({ like, memoryId, ...consent }) =>
+        this.stamp({
+          memoryId,
+          op: "annotate",
+          type: like.type,
+          level: like.level,
+          namespace: like.namespace,
+          tags: [],
+          links: [],
+          data: { consent },
+          reason: `namespace moved from ${from}`,
+          provenance: {},
+        })
+      );
+      if (again.length) await mount.log.append(again);
+      await this.index?.rebuild(mount);
+    }
+    return report;
+  }
+
   /** Memories waiting for a human or agent decision after a low-confidence model call. */
   async reviewQueue(
     mountId?: string
@@ -1579,13 +1632,20 @@ export class Ynm {
       if (!mount.log.sync) continue;
       const mountOpts = {
         ...syncOpts,
-        mergeDocuments: { [PEOPLE_DOCUMENT]: mergePeopleText, ...opts.mergeDocuments },
+        mergeDocuments: {
+          [PEOPLE_DOCUMENT]: mergePeopleText,
+          [MOVES_DOCUMENT]: mergeMovesText,
+          ...opts.mergeDocuments,
+        },
       };
       results[mount.id] = await mount.log.sync(mountOpts);
       // A sync unions shard lines, which can bring back lines of a memory purged elsewhere. The
       // fold already hides them; this removes them and syncs again so the removal propagates.
-      if (!opts.dryRun && (opts.pull ?? true) && (await this.scrubPurged(mount)))
-        results[mount.id] = await mount.log.sync(mountOpts);
+      if (!opts.dryRun && (opts.pull ?? true)) {
+        const moved = await reapplyMoves(mount.log);
+        if ((await this.scrubPurged(mount)) || moved)
+          results[mount.id] = await mount.log.sync(mountOpts);
+      }
     }
     return results;
   }

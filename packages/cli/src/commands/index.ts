@@ -18,6 +18,7 @@ import Init from "./init.js";
 import List from "./list.js";
 import Login from "./login.js";
 import Logout from "./logout.js";
+import Move from "./move.js";
 import People from "./people.js";
 import Pin from "./pin.js";
 import Promote from "./promote.js";
@@ -51,6 +52,7 @@ export const COMMANDS = {
   list: List,
   login: Login,
   logout: Logout,
+  move: Move,
   pin: Pin,
   promote: Promote,
   purge: Purge,

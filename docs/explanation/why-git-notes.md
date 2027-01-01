@@ -36,10 +36,12 @@ quiet.
 on every branch, and no rebase, amend or squash touches it. Notes attached to feature commits,
 which is what earlier tools did, are silently lost when those commits are rewritten.
 
-**Append-only lines.** A record is never edited. Changing a memory appends a `supersede`;
+**Append-only lines.** A change never edits a record. Changing a memory appends a `supersede`;
 forgetting appends a `tombstone`. Because every line is independent, two clones that both wrote
 can be merged with git's own `cat_sort_uniq` strategy: concatenate, sort, drop duplicate lines.
-There is no conflict to resolve, ever.
+There is no conflict to resolve, ever. The
+exceptions are deliberate rewrites: a purge removes lines, and
+[renaming a namespace](../how-to/rename-a-namespace.md) moves them under the new name.
 
 **History is the audit log.** Every append is a commit on the shard's ref. `git log` on a shard
 is the list of writes, and any earlier state can be recovered from git's object store.

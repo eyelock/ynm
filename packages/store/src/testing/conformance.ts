@@ -243,5 +243,61 @@ function runDocumentCases(opts: ConformanceOptions): void {
         await expect(log.writeDocument(bad, "{}", null)).rejects.toThrow(/invalid document name/);
       }
     });
+
+    it("relocates a namespace and what is under it, keeping every record", async () => {
+      const log = await opts.create("personal");
+      const pinned = makeRecord({ namespace: "team/a", pinned: true });
+      const edit = makeRecord({
+        memoryId: pinned.memoryId,
+        op: "supersede",
+        namespace: "team/a",
+        links: [{ rel: "supersedes", to: pinned.id }],
+      });
+      const deeper = makeRecord({ namespace: "team/a/sub", type: "episodic" });
+      const lookalike = makeRecord({ namespace: "team/ab" });
+      const parent = makeRecord({ namespace: "team" });
+      await log.append([pinned, edit, deeper, lookalike, parent]);
+
+      const result = await log.relocate({ from: "team/a", to: "new/place" });
+      expect(result.moved).toBe(3);
+      const byId = new Map((await collect(log)).map((r) => [r.id, r]));
+      expect(byId.size).toBe(5);
+      expect(await collect(log)).toHaveLength(5);
+      expect(byId.get(pinned.id)).toEqual({ ...pinned, namespace: "new/place" });
+      expect(byId.get(edit.id)).toEqual({ ...edit, namespace: "new/place" });
+      expect(byId.get(deeper.id)).toEqual({ ...deeper, namespace: "new/place/sub" });
+      expect(byId.get(lookalike.id)).toEqual(lookalike);
+      expect(byId.get(parent.id)).toEqual(parent);
+      expect(await collect(log, { namespace: "team/a" })).toEqual([]);
+      expect(await collect(log, { namespace: "new/place" })).toHaveLength(3);
+      expect((await log.relocate({ from: "team/a", to: "new/place" })).moved).toBe(0);
+    });
+
+    it("relocates only the memories it is given, and never doubles a record", async () => {
+      const log = await opts.create("personal");
+      const one = makeRecord({ namespace: "team/a" });
+      const two = makeRecord({ namespace: "team/a" });
+      // A run that stopped after writing the copy: the record is at both ends.
+      await log.append([one, two]);
+      if (log.provider !== "sqlite") await log.append([{ ...one, namespace: "team/b" }]);
+      const result = await log.relocate({
+        from: "team/a",
+        to: "team/b",
+        memoryIds: new Set([one.memoryId]),
+      });
+      expect(result.moved).toBe(1);
+      expect(await collect(log, { namespace: "team/a" })).toEqual([two]);
+      expect(await collect(log, { namespace: "team/b" })).toEqual([
+        { ...one, namespace: "team/b" },
+      ]);
+    });
+
+    it("refuses a relocation a record cannot live with, and writes nothing", async () => {
+      const log = await opts.create("personal");
+      const working = makeRecord({ namespace: "session/x", type: "working" });
+      await log.append([working]);
+      await expect(log.relocate({ from: "session/x", to: "team/x" })).rejects.toThrow(/session/);
+      expect(await collect(log)).toEqual([working]);
+    });
   });
 }

@@ -1,6 +1,7 @@
 # Record format reference
 
-The on-disk format: one JSON object per line, one line per change, never edited. A memory is
+The on-disk format: one JSON object per line, one line per change, never edited (only
+[moving a namespace](#moving-a-namespace) rewrites existing lines). A memory is
 the fold of every record that shares its `memoryId`. The field table and the lists of ops and
 relations are generated from the record schema, so they always match the code.
 
@@ -124,6 +125,14 @@ After each sync, ynm removes any lines of a purged memory that the sync brought 
 marker, and syncs again so the removal reaches the remote. Until then, and in the ref history
 unless `--forget-history` was used, the lines can still be on disk: the guarantee is about what
 ynm returns, not about bytes in history.
+
+## Moving a namespace
+
+`ynm move` rewrites the `namespace` of existing records. On a brief's records it also rewrites
+the `subject` (`brief:<namespace>`), and the `summary` where it is `Brief of <namespace>`, so the
+brief and the owner's corrections are found under the new name. Nothing else in a record changes
+([how-to](../how-to/rename-a-namespace.md)). Each
+store that held them keeps a `moves` document, which a sync carries to other clones.
 
 ## Fold order
 

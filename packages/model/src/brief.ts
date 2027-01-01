@@ -7,6 +7,9 @@ export const BRIEF_DATA_SCHEMA = "ynm.brief/v1";
 /** A brief of a namespace is a reflective memory with this subject. */
 export const briefSubject = (namespace: string): string => `brief:${namespace}`;
 
+/** The summary a brief is written with, cut to a record's limit. */
+export const briefSummary = (namespace: string): string => `Brief of ${namespace}`.slice(0, 280);
+
 /** True for the brief of its own namespace. */
 export function isBrief(m: { type: MemoryType; namespace: string; subject?: string }): boolean {
   return m.type === "reflective" && m.subject === briefSubject(m.namespace);
