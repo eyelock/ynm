@@ -93,9 +93,12 @@ memories with each tag `context.tags` lists, then the rest. Each item is the who
 summary its writer gave; one that does not fit is left out, and the last line says how many were and
 names `ynm recall`.
 
-With named namespaces, the first is the reader's own and the rest are shared, and each one's brief
+With named namespaces, the first is the reader's own and the rest are shared. The first, and `@me`
+when it is named too, each have a place right after the pinned memories for their two newest
+`semantic` or `procedural` memories (by last change), so what was just saved is not crowded out by
+rank; in a namespace with a brief, only those changed since it was written. Each one's brief
 (ADR-006; a namespace with several has their items together, the same text once) is printed item by
-item, in this order: pinned memories; the shared namespaces' briefs;
+item, in this order: pinned memories; those newest; the shared namespaces' briefs;
 each listed tag's newest; the reader's own brief by rank; then end-dated memories written since that
 namespace's brief (pinned ones are already at the top). The other memories of a namespace with a
 brief are not listed, and count as left out; a namespace with no brief item standing (none written,
@@ -108,8 +111,8 @@ home, the time of each namespace's last start and a hash of each brief item (nev
 items new since then, and says how many were added and removed. `ynm context` and `memory_context`
 compare with the same record and write nothing to it, and give each memory in the block with why it
 is there. No model is called and nothing is ranked beyond what recall already does. A hosted store's section is asked for by token budget, one namespace a call, so
-it has one line per memory, is not ordered by tag, and may list a brief as one ordinary memory,
-ended items included.
+it has one line per memory, is not ordered by tag, has no place for its newest memories, and may
+list a brief as one ordinary memory, ended items included.
 
 ## Alternatives considered
 
@@ -133,6 +136,8 @@ ended items included.
 
 ## History
 
+- 2027-01-01: a block with named namespaces has a place for the two newest semantic or procedural
+  memories of the reader's own namespaces, so a busy seat's new note is in its next block (ynm #354).
 - 2026-12-24: `ynm context --json` and `memory_context` say why each memory is in the block, and
   with named namespaces compare with the last session start as the hook does (ynm #263).
 - 2026-12-24: a block with named namespaces prints each one's brief in a fixed order, the

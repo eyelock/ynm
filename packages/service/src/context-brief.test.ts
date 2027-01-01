@@ -82,7 +82,7 @@ describe("session start with briefs", () => {
     (await sessionStartHook(ynm, {}, namespace, "large", home)).hookSpecificOutput
       ?.additionalContext as string;
 
-  it("orders pinned, shared brief, tagged, own brief, then end-dated since the brief", async () => {
+  it("orders pinned, newest, shared brief, tagged, own brief, then end-dated since the brief", async () => {
     const ynm = store([{ tag: "goal", limit: 1 }]);
     await say(ynm, "already dreamed");
     await ynm.pin((await say(ynm, "pinned one")).memoryId);
@@ -95,9 +95,13 @@ describe("session start with briefs", () => {
     ]);
     await say(ynm, "ends later", { validTo: "2027-01-01T00:00:00.000Z" });
     await say(ynm, "plain, after the brief");
+    await say(ynm, "newer one");
+    await say(ynm, "newer two");
     const block = await ynm.context({ namespace });
-    expect(lines(block.markdown).slice(0, 6)).toEqual([
+    expect(lines(block.markdown).slice(0, 8)).toEqual([
       "pinned one",
+      "newer two",
+      "newer one",
       "shared item",
       "tagged one",
       "own first",
@@ -107,7 +111,7 @@ describe("session start with briefs", () => {
     expect(block.markdown).not.toContain("own ended");
     expect(block.markdown).not.toContain("already dreamed");
     expect(block.leftOut).toBe(2);
-    expect(block.included).toHaveLength(3);
+    expect(block.included).toHaveLength(5);
   });
 
   it("prints both briefs of a shared namespace, the same words once, within the size", async () => {

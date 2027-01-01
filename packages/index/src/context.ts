@@ -7,8 +7,9 @@ export type Packable = IndexedMemory & { line?: string };
 
 /**
  * Why a memory is in a block: it is pinned, a brief's items are printed from it, it is among the
- * newest of a configured tag, it was written with an end date since a brief (`newest`), or it
- * ranked high enough.
+ * newest of a configured tag, it is `newest`, or it ranked high enough. `newest` means one of the
+ * two newest semantic or procedural memories of the first named namespace or of `@me`, or one
+ * written with an end date since its namespace's brief.
  */
 export type ContextReason = "pinned" | "brief" | "tag" | "newest" | "rank";
 

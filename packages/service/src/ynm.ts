@@ -135,6 +135,10 @@ const REMOTE_CONTEXT_SHARE = 0.4;
 const DEFAULT_BUDGET_TOKENS = 1500;
 /** Candidates a sized block reads of each kind: more than the largest size can hold. */
 const SIZED_CANDIDATES = 1000;
+/** How many of its newest notes each of the reader's own namespaces always has a place for. */
+const NEWEST_PER_NAMESPACE = 2;
+/** What "remember this" saves; close notes, kudos and handoffs are episodic or reflective. */
+const NEWEST_TYPES: MemoryType[] = ["semantic", "procedural"];
 
 /** The last line of a sized block that could not hold everything. */
 function leftOutLine(
@@ -811,6 +815,12 @@ export class Ynm {
     const byId = new Map<string, IndexedMemory>();
     const tagged: IndexedMemory[][] = listed.map(() => []);
     const briefMemories = new Map<string, IndexedMemory>();
+    // The reader's own namespaces, the first named and `@me`: what was last saved in each has a
+    // place. Only the types a "remember this" saves, so a run of close notes cannot fill it.
+    const me = this.local(ME);
+    const readers = (named ?? []).filter((n, i) => i === 0 || n.namespace === me);
+    const latest = new Map<string, IndexedMemory[]>(readers.map((n) => [n.namespace, []]));
+    const latestTypes = NEWEST_TYPES.filter((t) => !q.type?.length || q.type.includes(t));
     const eligible = new Set<string>();
     const deep = sized ? SIZED_CANDIDATES : undefined;
     for (const mount of this.mountsFor(q)) {
@@ -850,6 +860,11 @@ export class Ynm {
           });
           tagged[i]?.push(...(await ix.get(t.map((h) => h.memoryId))).values());
         }
+        const newest = namespace === undefined ? undefined : latest.get(namespace);
+        if (newest && latestTypes.length) {
+          const found = await ix.search({ ...base, type: latestTypes, limit: SIZED_CANDIDATES });
+          newest.push(...(await ix.get(found.map((h) => h.memoryId))).values());
+        }
         if (sized) {
           const all = await ix.search({ ...base, limit: Number.MAX_SAFE_INTEGER });
           for (const h of all) eligible.add(h.memoryId);
@@ -882,8 +897,8 @@ export class Ynm {
     // The namespace of the named ones that holds a memory.
     const owner = (m: IndexedMemory) =>
       named?.find((n) => `${m.namespace}/`.startsWith(`${n.namespace}/`))?.namespace;
-    // Pinned, the shared namespaces' briefs (all but the first named), each listed tag's newest,
-    // the reader's own brief, then what was written with an end date since a brief.
+    // Pinned, the reader's newest, the shared namespaces' briefs (all but the first named), each
+    // listed tag's newest, the reader's own brief, then what was written with an end date since a brief.
     const first: Packable[] = [...pins];
     const taken = new Set(first.map((m) => m.memoryId));
     // Why each memory is in the block; one that is not here ranked its way in.
@@ -896,6 +911,20 @@ export class Ynm {
       why.set(m.memoryId, reason);
       first.push(m);
     };
+    for (const found of latest.values()) {
+      found
+        // A brief speaks for what was there when it was written, not for what came after.
+        .filter(
+          (m) =>
+            !taken.has(m.memoryId) &&
+            (!briefed.has(m.namespace) || m.updatedAt > (briefs.writtenAt.get(m.namespace) ?? ""))
+        )
+        .sort(newestFirst)
+        .slice(0, NEWEST_PER_NAMESPACE)
+        .forEach((m) => {
+          add(m, { reason: "newest" });
+        });
+    }
     const addBrief = (m: Packable) => add(m, { reason: "brief" });
     const own = named?.[0]?.namespace;
     for (const b of briefs.sections) if (b.namespace !== own) b.entries.forEach(addBrief);

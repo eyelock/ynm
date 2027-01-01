@@ -208,16 +208,23 @@ against a size from the environment or config. With no namespace, size or config
 keeps its 1,500-token budget.
 
 A block with a size or named namespaces is filled in a fixed order, whole items until the size is
-reached: pinned memories; then the newest memories with each tag
+reached: pinned memories; then, with named namespaces, the newest notes of your own (below); then the newest memories with each tag
 [`context.tags`](../reference/configuration.md#keys) lists, as many as it says; then the rest. With named namespaces, each one's brief is printed too, and a namespace with a brief item standing lists no other memories by rank.
+
+"Your own" namespaces are the first one named, and `@me` when it is named too. Each has a place for its two newest
+notes of type `semantic` or `procedural`, which is what "remember this" saves, so what you just saved is in the next
+block however many notes are already there. Other types, such as the events and reflections an agent writes as it
+works, take no such place. One that does not fit the room left is left out like any other, and where the namespace
+has a brief, only notes changed since it was written count.
 An item is printed in full, never cut; one that does not fit is left out. The later lines of a
 memory of several lines are indented under its first, so none reads as another item. Two things are
 not the whole content:
 
 - A memory written with its own summary prints that summary, which stands for its content.
 - A [hosted store](../how-to/operate-a-hosted-store.md)'s section is asked for by a token budget,
-  one namespace at a time: it has one line per memory, shortens a long first line, and is not
-  ordered by `context.tags`.
+  one namespace at a time: it has one line per memory, shortens a long first line, is not
+  ordered by `context.tags`, and has no place for its newest notes, so a note you just saved there
+  may not be in the next block.
 
 When any memories are left out, the last line says how many and how to find them:
 
