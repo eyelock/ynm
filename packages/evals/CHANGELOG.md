@@ -1,5 +1,18 @@
 # @ynm/evals
 
+## 0.3.14
+
+### Patch Changes
+
+- Updated dependencies [[`e0e3a65`](https://github.com/eyelock/ynm/commit/e0e3a65cc870760eda6fb556cc8e467e17dc4f54), [`af35ea8`](https://github.com/eyelock/ynm/commit/af35ea806c8569ec108091146e97f7f21c933f11), [`bb0bb98`](https://github.com/eyelock/ynm/commit/bb0bb986f116b1557815f36c405f561104bf8c3d)]:
+  - @ynm/service@0.8.0
+  - @ynm/store@0.5.0
+  - @ynm/store-s3@0.4.0
+  - @ynm/model@0.4.0
+  - @ynm/index@0.3.12
+  - @ynm/wiki@0.3.12
+  - @ynm/models@0.4.7
+
 ## 0.3.13
 
 ### Patch Changes

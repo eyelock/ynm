@@ -1,5 +1,19 @@
 # @ynm/store
 
+## 0.5.0
+
+### Minor Changes
+
+- [#341](https://github.com/eyelock/ynm/pull/341) [`e0e3a65`](https://github.com/eyelock/ynm/commit/e0e3a65cc870760eda6fb556cc8e467e17dc4f54) Thanks [@eyelock](https://github.com/eyelock)! - `ynm move <from> <to>` renames a namespace, and everything under it, in the personal and project
+  stores, keeping ids, history, pins and links; a brief
+  and the owner's corrections to it go with their namespace. It is a dry run without `--yes`, refuses a name that
+  already has notes unless given `--merge`, and is safe to run twice.
+
+### Patch Changes
+
+- Updated dependencies [[`e0e3a65`](https://github.com/eyelock/ynm/commit/e0e3a65cc870760eda6fb556cc8e467e17dc4f54), [`bb0bb98`](https://github.com/eyelock/ynm/commit/bb0bb986f116b1557815f36c405f561104bf8c3d)]:
+  - @ynm/model@0.4.0
+
 ## 0.4.10
 
 ### Patch Changes
