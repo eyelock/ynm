@@ -8,6 +8,7 @@ import {
   type HookEvent,
   type HookInput,
   type HookOutput,
+  isRememberIntent,
   parseHookInput,
   promptHook,
 } from "@ynm/service/hook-intent";
@@ -101,16 +102,29 @@ interface HookFlags {
   size?: string;
 }
 
+/**
+ * The save setting the remember nudge names. The environment's is read by name, so the prompt hook
+ * stays fast; the service is loaded, for the env files, only for a remember prompt without one.
+ */
+async function nudgeNamespace(input: HookInput, cwd?: string): Promise<string | undefined> {
+  const set = process.env.YNM_NAMESPACE;
+  if (set !== undefined || typeof input.prompt !== "string" || !isRememberIntent(input.prompt))
+    return set;
+  const { detectWorktree, loadOwnEnvFiles } = await import("@ynm/service");
+  const env = { ...process.env };
+  loadOwnEnvFiles(env, await detectWorktree(cwd));
+  return env.YNM_NAMESPACE;
+}
+
 async function answer(event: string, input: HookInput, flags: HookFlags): Promise<HookOutput> {
   if (!(HOOK_EVENTS as readonly string[]).includes(event)) {
     process.stderr.write(`ynm hook: unknown event "${event}" (have: ${HOOK_EVENTS.join(", ")})\n`);
     return {};
   }
   const e = event as HookEvent;
-  // Read by name: the prompt hook must not load the service.
-  if (e === "prompt") return promptHook(input, process.env.YNM_NAMESPACE);
-  if (e === "stop" && (!input.session_id || stopThrottled(input.session_id))) return {};
   const cwd = flags.cwd ?? (typeof input.cwd === "string" && input.cwd ? input.cwd : undefined);
+  if (e === "prompt") return promptHook(input, await nudgeNamespace(input, cwd));
+  if (e === "stop" && (!input.session_id || stopThrottled(input.session_id))) return {};
   // Loaded only when the store is needed, so the prompt hook and a throttled stop start fast.
   const {
     autoDreamOnStop,

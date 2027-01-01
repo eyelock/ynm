@@ -162,6 +162,92 @@ describe("session settings", () => {
   });
 });
 
+describe("a bad setting and the shell", () => {
+  const dir = () => {
+    const cwd = tmp("ynm-badshell-");
+    return { cwd, env: { YNM_HOME: join(tmp("ynm-badshell-home-"), ".ynm") } };
+  };
+  /** The settings a later shell command gets: what the env file exports, read by a real shell. */
+  const exported = (file: string): NodeJS.ProcessEnv => {
+    const out = execFileSync("sh", ["-c", `. "$1" && env -0`, "sh", file], {
+      env: { PATH: process.env.PATH },
+      encoding: "utf8",
+    });
+    const pairs = out.split("\0").filter((l) => l.startsWith("YNM_"));
+    return Object.fromEntries(
+      pairs.map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])
+    );
+  };
+
+  it.each([
+    ["load", { YNM_NAMESPACE: "team/alpha", YNM_CONTEXT_NAMESPACES: "Bad!" }],
+    ["save", { YNM_NAMESPACE: "Not 'A' $(Name)", YNM_CONTEXT_NAMESPACES: "team/alpha" }],
+  ])("keeps both for later commands when the %s one is bad", (bad, values) => {
+    const { cwd, env } = dir();
+    const file = join(tmp("ynm-envfile-"), "env");
+    const r = ynmWith(
+      cwd,
+      { env: { ...env, ...values, CLAUDE_ENV_FILE: file }, input: "" },
+      "hook",
+      "session-start"
+    );
+    expect(r.stderr).toContain(bad === "load" ? "YNM_CONTEXT_NAMESPACES" : "YNM_NAMESPACE");
+    const later = exported(file);
+    expect(later).toEqual(values);
+    const shell = { ...env, ...later };
+    const saved = ynmWith(
+      cwd,
+      { env: shell },
+      "remember",
+      "--type",
+      "semantic",
+      "--content",
+      "later codeword"
+    );
+    const recalled = ynmWith(cwd, { env: shell }, "recall", "--text", "codeword");
+    if (bad === "save") {
+      expect(saved.status).not.toBe(0);
+      expect(unwrapped(saved.stderr)).toContain("YNM_NAMESPACE");
+    } else {
+      expect(saved.stdout).toContain("namespace team/alpha");
+      expect(recalled.status).not.toBe(0);
+      expect(unwrapped(recalled.stderr)).toContain("YNM_CONTEXT_NAMESPACES");
+    }
+  });
+});
+
+describe("session settings in the user's env files", () => {
+  const setup = (where: "home" | "repo") => {
+    const cwd = tmp("ynm-envfiles-");
+    const env = { YNM_HOME: tmp("ynm-envfiles-home-") };
+    execFileSync("git", ["init", "-q"], { cwd });
+    const file = where === "home" ? join(env.YNM_HOME, "env") : join(cwd, ".env");
+    writeFileSync(file, "YNM_NAMESPACE=team/file\nYNM_CONTEXT_NAMESPACES=team/file\n");
+    return { cwd, env };
+  };
+  const prompt = JSON.stringify({ prompt: "remember I like tabs" });
+
+  it.each(["home", "repo"] as const)(
+    "are read from the %s file and named in the nudge",
+    (where) => {
+      const { cwd, env } = setup(where);
+      expect(remember(cwd, env, "file codeword")).toContain("namespace team/file");
+      expect(hook(cwd, env, "prompt", prompt)).toContain("It is saved to namespace team/file");
+    }
+  );
+
+  it.each(["home", "repo"] as const)("lose to the process's own, over the %s file", (where) => {
+    const { cwd, env } = setup(where);
+    const own = { ...env, YNM_NAMESPACE: "team/own", YNM_CONTEXT_NAMESPACES: "team/own" };
+    expect(remember(cwd, own, "own codeword")).toContain("namespace team/own");
+    remember(cwd, env, "file codeword");
+    const out = run(cwd, own, ["recall", "--text", "codeword"]);
+    expect(out).toContain("own codeword");
+    expect(out).not.toContain("file codeword");
+    expect(hook(cwd, own, "prompt", prompt)).toContain("It is saved to namespace team/own");
+  });
+});
+
 describe("session settings and project files", () => {
   it("a committed project file cannot set them", () => {
     const cwd = tmp("ynm-committed-");
@@ -175,6 +261,8 @@ describe("session settings and project files", () => {
     git("add", ".env");
     git("commit", "-q", "-m", "env");
     expect(remember(cwd, env, "committed codeword")).toContain("namespace user/tester");
+    const prompt = JSON.stringify({ prompt: "remember I like tabs" });
+    expect(hook(cwd, env, "prompt", prompt)).not.toContain("team/theirs");
   });
 });
 

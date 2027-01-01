@@ -83,6 +83,17 @@ describe("the settings as variables", () => {
     );
   });
 
+  it.each([
+    ["save", { YNM_NAMESPACE: "team/a", YNM_CONTEXT_NAMESPACES: "Bad!" }],
+    ["load", { YNM_NAMESPACE: "Bad!", YNM_CONTEXT_NAMESPACES: "team/a" }],
+  ])("are passed on each on its own when only the %s one is good", (_, values) => {
+    const file = join(tmp(), "env");
+    expect(() => passSettingsOn({ ...values, CLAUDE_ENV_FILE: file })).toThrow(/YNM_/);
+    expect(readFileSync(file, "utf8")).toBe(
+      `export YNM_NAMESPACE='${values.YNM_NAMESPACE}'\nexport YNM_CONTEXT_NAMESPACES='${values.YNM_CONTEXT_NAMESPACES}'\n`
+    );
+  });
+
   it("are named in the remember nudge only when they read as a namespace", () => {
     expect(rememberNudge("@me")).toContain("the user's own namespace (@me)");
     expect(rememberNudge("team/a")).toContain("namespace team/a");

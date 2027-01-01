@@ -2,8 +2,8 @@ import { appendFileSync } from "node:fs";
 import { ME, NamespaceSchema, parseNamespaceShares, userNamespace } from "@ynm/model";
 
 /**
- * Where a note with no namespace is saved. The settings are read from the environment only, so a
- * config file, committed or not, cannot set them.
+ * Where a note with no namespace is saved. The settings are environment variables, which the
+ * user's own env files may also set; no config file and no `.env` that git tracks can.
  */
 export const SAVE_NAMESPACE_ENV = "YNM_NAMESPACE";
 /** The namespaces a load reads when none is named, comma or space separated. */
@@ -57,20 +57,30 @@ const shellQuote = (v: string) => `'${v.replaceAll("'", `'\\''`)}'`;
 
 /**
  * Passes the settings on to the shell commands a client runs later in the session, where it offers
- * a file for that (Claude Code's CLAUDE_ENV_FILE). A value that does not parse is not passed on.
+ * a file for that (Claude Code's CLAUDE_ENV_FILE). Each is treated on its own. A bad value is
+ * passed on as it was written, so that a later save or load refuses it instead of going ahead
+ * without it; then it throws, naming each bad one.
  */
 export function passSettingsOn(env: NodeJS.ProcessEnv): void {
   const file = env.CLAUDE_ENV_FILE;
   if (!file) return;
   const { saveNamespace, contextNamespaces } = sessionSettings(env);
   const lines: string[] = [];
-  if (saveNamespace)
-    lines.push(`export ${SAVE_NAMESPACE_ENV}=${shellQuote(parseSaveSetting(saveNamespace))}`);
-  if (contextNamespaces)
-    lines.push(
-      `export ${CONTEXT_NAMESPACES_ENV}=${shellQuote(parseContextSetting(contextNamespaces).join(","))}`
-    );
+  const errors: string[] = [];
+  const pass = (name: string, raw: string | undefined, checked: (raw: string) => string) => {
+    if (!raw) return;
+    let value = raw;
+    try {
+      value = checked(raw);
+    } catch (err) {
+      errors.push((err as Error).message);
+    }
+    lines.push(`export ${name}=${shellQuote(value)}`);
+  };
+  pass(SAVE_NAMESPACE_ENV, saveNamespace, parseSaveSetting);
+  pass(CONTEXT_NAMESPACES_ENV, contextNamespaces, (raw) => parseContextSetting(raw).join(","));
   if (lines.length) appendFileSync(file, `${lines.join("\n")}\n`);
+  if (errors.length) throw new Error(errors.join("; "));
 }
 
 /** What `ynm client install` was asked to set for the client's sessions. */

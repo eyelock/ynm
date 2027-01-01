@@ -22,8 +22,9 @@ not see them (ynm #335).
    neither variable set, ynm behaves as before.
 3. **`@me`** means `user/<user id>`, in a setting or where a namespace is named for a save or a
    load. An environment set in a settings file cannot run a command to learn the id.
-4. **Environment only.** No config key sets them, so no `config.json`, committed or not, can. A
-   `.env` that git tracks is not loaded (ADR-009).
+4. **The environment and the user's own env files.** `$YNM_HOME/env` and an untracked `.env` may
+   set both variables; the process's own environment wins over them. A `.env` that git tracks is
+   not loaded (ADR-009), and no config key sets them, so no `config.json` can.
 5. **A bad value refuses.** Saving or loading somewhere else is what the setting is there to stop,
    so a value that is not a namespace is an error, and the hook then answers `{}`.
 6. **One place chooses the load list**, `loadList` on the service. Consolidation passes search the
@@ -31,8 +32,8 @@ not see them (ynm #335).
 7. **The process's own.** They never apply to a hosted store's signed-in or shared callers. A
    local ynm writing to a hosted mount sends the chosen namespace with the write.
 8. **Passing them on.** Where the client offers it, the session-start hook hands the settings to
-   later shell commands: Claude Code's `CLAUDE_ENV_FILE`. The remember nudge names the save
-   namespace.
+   later shell commands: Claude Code's `CLAUDE_ENV_FILE`. Each goes on its own, a bad value as
+   written, so a later save or load refuses it. The remember nudge names the save namespace.
 9. **Writing them.** `ynm client install` writes them when asked: Claude Code's settings `env`,
    and for a ynh harness the ynm server's `env` and each ynm hook line. Other clients are refused,
    not silently skipped.
