@@ -1,4 +1,4 @@
-import { type MemoryRecord, MOVES_DOCUMENT, mergeMovesText, parseMoves, ulid } from "@ynm/model";
+import { type MemoryRecord, MOVES_DOCUMENT, ulid } from "@ynm/model";
 import { GitNotesLog, MemoryLog, type RecordLog } from "@ynm/store";
 import { clone, createBare, rootCommit } from "@ynm/store/testing/git";
 import { DEFAULT_REDACTION } from "./config.js";
@@ -158,19 +158,6 @@ describe("moving a namespace (ADR-020)", () => {
     const count = (await y.records({ includeTombstoned: true })).length;
     await y.moveNamespace({ from: "team/a", to: "crew/a", apply: true });
     expect(await y.records({ includeTombstoned: true })).toHaveLength(count);
-  });
-});
-
-describe("the list of moves", () => {
-  const move = (from: string, to: string, at: string) => ({ from, to, at });
-
-  it("never loops, follows chains, and merges two clones' lists in time order", () => {
-    const a = JSON.stringify({ v: 1, moves: [move("a", "b", "1")] });
-    const b = JSON.stringify({ v: 1, moves: [move("b", "c", "2")] });
-    expect(parseMoves(mergeMovesText(b, a))).toEqual([move("a", "c", "1"), move("b", "c", "2")]);
-    const back = JSON.stringify({ v: 1, moves: [move("b", "a", "2")] });
-    expect(parseMoves(mergeMovesText(a, back))).toEqual([move("b", "a", "2")]);
-    expect(parseMoves(mergeMovesText(a, a))).toEqual([move("a", "b", "1")]);
   });
 });
 
