@@ -1,5 +1,13 @@
 # @ynm/index
 
+## 0.3.11
+
+### Patch Changes
+
+- [#312](https://github.com/eyelock/ynm/pull/312) [`47a7cdd`](https://github.com/eyelock/ynm/commit/47a7cdd83ca2ba986b44d2b7daff7a195ce88df6) Thanks [@eyelock](https://github.com/eyelock)! - A namespace filter is case-sensitive in the SQLite index too: `ORG/X` no longer returns the children of `org/x`, which matches the memory index and the record log (ynm [#299](https://github.com/eyelock/ynm/issues/299)).
+- Updated dependencies [[`cce94eb`](https://github.com/eyelock/ynm/commit/cce94ebec1d04cdb87856b69240a5715989f8780)]:
+  - @ynm/store@0.4.10
+
 ## 0.3.10
 
 ### Patch Changes
