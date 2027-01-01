@@ -3,7 +3,7 @@ import { basename, join, resolve, sep } from "node:path";
 import { stringifyLike } from "./json-style.js";
 import { OLD_SKILL_NAME, OLD_SKILLS_PATH, SKILL_NAME, SKILLS_PATH, ynmSkill } from "./skill.js";
 import type { Change, ClientAdapter, ClientStatus, Detection, InstallTarget } from "./types.js";
-import { detectBySignals } from "./types.js";
+import { detectBySignals, runsSameHook } from "./types.js";
 
 /**
  * The harness's name, which ynh also uses for the launcher it writes to `~/.ynh/bin/`. It must
@@ -232,10 +232,16 @@ function envPassed(m: Manifest): boolean {
   return Array.isArray(m.env_passthrough) && m.env_passthrough.includes("YNM_HOME");
 }
 
-function hookPresent(m: Manifest, event: string, command: string): boolean {
+/** The harness's command that runs the same ynm hook as `command`, as the user wrote it. */
+function hookCommand(m: Manifest, event: string, command: string): string | undefined {
   const entries = m.hooks?.[event];
-  return Array.isArray(entries) && entries.some((h) => h?.command?.trim() === command);
+  return Array.isArray(entries)
+    ? entries.find((h) => runsSameHook(h?.command, command))?.command
+    : undefined;
 }
+
+const hookPresent = (m: Manifest, event: string, command: string): boolean =>
+  hookCommand(m, event, command) !== undefined;
 
 /**
  * Merges ynm into the harness in `t.cwd`: the MCP server, the hooks and the skill. Returns the
@@ -400,9 +406,10 @@ export const ynh: ClientAdapter = {
       const hooked = Object.entries(YNH_HOOKS).every(([e, c]) => hookPresent(m as Manifest, e, c));
       const file = harnessManifestPath(cwd);
       const srv = (m as Manifest).mcp_servers?.ynm;
-      const hookNames = Object.entries(YNH_HOOKS).filter(([e, c]) =>
-        hookPresent(m as Manifest, e, c)
-      );
+      const hookNames = Object.entries(YNH_HOOKS).flatMap(([e, c]) => {
+        const found = hookCommand(m as Manifest, e, c);
+        return found ? [[e, found]] : [];
+      });
       const passed = envPassed(m as Manifest);
       return {
         client: "ynh",

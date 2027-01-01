@@ -376,6 +376,74 @@ describe("claude-code hooks (ADR-016)", () => {
   });
 });
 
+describe("a hook the user changed (ynm #339)", () => {
+  const changed = {
+    SessionStart: "ynm hook session-start --namespace user/sam --namespace project/api=25%",
+    UserPromptSubmit: "YNM_HOME=/tmp/m /opt/bin/ynm hook prompt",
+    Stop: "ynm hook --cwd /tmp stop || true",
+  };
+  const settingsWith = (hooks: Record<string, string>): string =>
+    JSON.stringify({
+      hooks: Object.fromEntries(
+        Object.entries(hooks).map(([e, command]) => [
+          e,
+          [{ hooks: [{ type: "command", command }] }],
+        ])
+      ),
+    });
+  const put = (file: string, content: string): void => {
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, content);
+  };
+
+  it.each([
+    ["project", "cwd", "settings.local.json"],
+    ["user", "home", "settings.json"],
+  ] as const)("claude-code %s install leaves it and adds none", async (scope, dir, name) => {
+    const t = temp();
+    const file = join(t[dir], ".claude", name);
+    put(file, settingsWith(changed));
+    const plan = await claudeCode.plan({ ...t, scope, transport: stdio });
+    expect(plan.filter((c) => c.kind === "merge-json" && c.path === file)).toEqual([]);
+    expect(claudeHooksPresent(file)).toEqual({
+      SessionStart: true,
+      UserPromptSubmit: true,
+      Stop: true,
+    });
+  });
+
+  it.each([
+    ["the team's settings", "cwd"],
+    ["the user's settings", "home"],
+  ] as const)("a project install adds none beside one in %s", async (_, dir) => {
+    const t = temp();
+    put(join(t[dir], ".claude", "settings.json"), settingsWith(changed));
+    await applyChanges(await claudeCode.plan({ ...t, scope: "project", transport: stdio }));
+    expect(existsSync(join(t.cwd, ".claude", "settings.local.json"))).toBe(false);
+    const status = await claudeCode.status(t);
+    expect(status.hooks).toBe(true);
+    expect(status.checked?.[2]).toContain(`SessionStart runs \`${changed.SessionStart}\``);
+  });
+
+  it("another event's hook, or another program's, does not count", async () => {
+    const t = temp();
+    const file = join(t.cwd, ".claude", "settings.local.json");
+    put(
+      file,
+      settingsWith({
+        SessionStart: "ynm hook prompt",
+        UserPromptSubmit: "notynm hook prompt",
+        Stop: "ynm hook stop-all",
+      })
+    );
+    expect(claudeHooksPresent(file)).toEqual({
+      SessionStart: false,
+      UserPromptSubmit: false,
+      Stop: false,
+    });
+  });
+});
+
 describe("registry (ADR-013)", () => {
   it("lists the supported clients in a stable order", () => {
     expect(CLIENT_ADAPTERS.map((c) => c.name)).toEqual([

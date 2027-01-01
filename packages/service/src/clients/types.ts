@@ -147,3 +147,16 @@ export function stdioServerEntry(t: Transport): Record<string, unknown> {
         ...(t.bearer ? { headers: { Authorization: `Bearer ${t.bearer}` } } : {}),
       };
 }
+
+/**
+ * Whether `command` runs the same `ynm hook <event>` as `ours`, however the user has changed it:
+ * flags added (`--namespace`), ynm named by path, variables or another command around it. An
+ * install that finds one leaves it as it is and adds no second hook (ynm #339).
+ */
+export function runsSameHook(command: string | undefined, ours: string): boolean {
+  const event = ours.slice(ours.lastIndexOf(" ") + 1);
+  // `hook`'s own flags (each may take a value) can come before the event.
+  return new RegExp(
+    `(?:^|[\\s/;&|("'=])ynm["']?\\s+hook\\s+(?:--[\\w-]+(?:[=\\s](?!-)\\S+)?\\s+)*${event}(?![\\w-])`
+  ).test(command ?? "");
+}
