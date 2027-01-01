@@ -149,6 +149,25 @@ describe("client installs write the settings", () => {
     expect((await plan(ynh, cwd)).filter((c) => !changeIsNoop(c) && c.kind !== "note")).toEqual([]);
   });
 
+  it("and refuses a harness with a hook line they are not sure to reach", async () => {
+    const cwd = tmp();
+    mkdirSync(join(cwd, ".agents", "harness"), { recursive: true });
+    const file = join(cwd, ".agents", "harness", "plugin.json");
+    const hooks = {
+      on_session_start: [{ command: "cd . && ynm hook session-start" }],
+      on_stop: [{ command: "ynm hook stop" }],
+    };
+    writeFileSync(file, JSON.stringify({ hooks }));
+    await expect(plan(ynh, cwd)).rejects.toThrow(
+      /nothing was written.*this hook line of .*plugin\.json[\s\S]*on_session_start: "cd \. && ynm/
+    );
+    writeFileSync(
+      file,
+      JSON.stringify({ hooks: { ...hooks, on_stop: [{ command: "true; ynm hook stop" }] } })
+    );
+    await expect(plan(ynh, cwd)).rejects.toThrow(/these hook lines/);
+  });
+
   it("and refuses where there is no harness to write them into", async () => {
     await expect(plan(ynh, tmp())).rejects.toThrow(/no harness manifest/);
   });

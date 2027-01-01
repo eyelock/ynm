@@ -36,7 +36,8 @@ not see them (ynm #335).
    written, so a later save or load refuses it. The remember nudge names the save namespace.
 9. **Writing them.** `ynm client install` writes them when asked: Claude Code's settings `env`,
    and for a ynh harness the ynm server's `env` and each ynm hook line. Other clients are refused,
-   not silently skipped.
+   not silently skipped, and so is a ynh harness with a ynm hook line the settings are not sure to
+   reach: nothing is written.
 10. **Not inherited through ynh.** Neither variable is on the `env_passthrough` list ynm writes, so
     a child session does not take its parent's; each harness sets its own.
 

@@ -308,7 +308,16 @@ ynm client install ynh --save-namespace team/reviewer \
 
 This sets `YNM_NAMESPACE` and `YNM_CONTEXT_NAMESPACES` on the ynm server and on each ynm hook line
 ([session settings](../reference/configuration.md#session-settings)). They are not added to
-`env_passthrough`. `ynm client install claude-code` takes the same two flags and writes them to the
+`env_passthrough`.
+
+A hook line gets them only where they are sure to reach ynm: plain `NAME=value` assignments, then
+one command that runs ynm, directly, by path, or through `exec`, `command`, `nohup`, `nice` or
+`timeout`. With any other ynm hook line (`cd x && ynm ...`, an `if`, a quoted assignment) the
+install writes nothing, exits non-zero and names the file, the event and the line. Make it a plain
+ynm line and run the install again, or set the variables by hand on that line and in
+`mcp_servers.ynm.env` and install without the two flags.
+
+`ynm client install claude-code` takes the same two flags and writes them to the
 `env` of Claude Code's settings; for other clients, set the variables in the environment their
 sessions start in.
 
