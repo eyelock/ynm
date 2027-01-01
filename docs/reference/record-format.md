@@ -125,6 +125,12 @@ marker, and syncs again so the removal reaches the remote. Until then, and in th
 unless `--forget-history` was used, the lines can still be on disk: the guarantee is about what
 ynm returns, not about bytes in history.
 
+## Moving a namespace
+
+`ynm move` rewrites the `namespace` of existing records, and nothing else in them
+([how-to](../how-to/rename-a-namespace.md)). Each
+store that held them keeps a `moves` document, which a sync carries to other clones.
+
 ## Fold order
 
 Records are applied in `recordedAt` order, ties broken by `id`, so the result does not depend

@@ -13,6 +13,7 @@ export * from "./init.js";
 export * from "./lifecycle.js";
 export * from "./local-token.js";
 export * from "./mounts.js";
+export * from "./move.js";
 export * from "./open.js";
 export * from "./personal-store.js";
 export * from "./redaction.js";
