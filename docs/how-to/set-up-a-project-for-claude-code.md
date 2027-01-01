@@ -52,7 +52,9 @@ the project:
 - `.claude/settings.local.json`: the `SessionStart`, `UserPromptSubmit` and `Stop` hooks, each
   running `ynm hook`. This is Claude Code's personal project file, not the team's
   `.claude/settings.json`, because a hook that runs `ynm` fails for a teammate who has not
-  installed it. `--no-hooks` skips it.
+  installed it. `--no-hooks` skips it. A hook that the team's `.claude/settings.json` or your
+  `~/.claude/settings.json` already runs is not added; when they run all three, this file is not
+  written for hooks.
 
 Run `ynm client plan claude-code` first to see exactly what would change; it writes nothing.
 
@@ -91,7 +93,8 @@ which `ynm sync` fetches. On a machine where ynm has not been used before, that 
 creates `~/.ynm`. `ynm recall` then returns what the first clone remembered at level
 `distributed`. To get the session hooks in this clone too, run `ynm client install claude-code`:
 with the other two files in place it writes only `.claude/settings.local.json`, which the
-committed `.gitignore` line keeps out of `git status`.
+committed `.gitignore` line keeps out of `git status`, or nothing when your user settings or the
+team's already run all three hooks.
 
 ## Check it left your Claude Code configuration alone
 

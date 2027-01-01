@@ -63,8 +63,10 @@ upgrade with the binary.
 
 **Clients get the hooks where they fire.** `ynm client install claude-code` merges
 `SessionStart`, `UserPromptSubmit` and `Stop` entries into `.claude/settings.local.json`
-(project) or `~/.claude/settings.json` (user), keeping other hooks and keys and never adding an
-entry whose command is already there; `--no-hooks` skips them. The project file is Claude Code's
+(project) or `~/.claude/settings.json` (user), keeping other hooks and keys and adding no entry
+for an event whose `ynm hook <event>` the file already runs, however the command is written around
+it; a project install looks in the team's and the user's settings too, a user install not in the
+project's. `--no-hooks` skips them. The project file is Claude Code's
 personal project settings, never the team's tracked `.claude/settings.json`: a hook that runs
 `ynm` fails for every teammate who does not have it installed. Status counts hooks found in any
 of the three files, so a team that put them in the shared file on purpose still reads `hooks
@@ -236,3 +238,4 @@ but guidance or hooks are missing.
   holds). Accepted.
 - 2026-12-24: the Stop hook can also brief a namespace in the background. For each namespace listed in `dream.brief.trigger` that is due, it starts `ynm dream --auto` detached ([configuration](../reference/configuration.md#the-automatic-brief)).
 - 2026-12-24: the skill is renamed `ynm-agent`. The include in the Decision is now `{ "git": "https://github.com/eyelock/ynm", "path": ".agents", "pick": ["skills/ynm-agent"] }`, and ynm's harness installs as `ynm-agent`. An include of the old path with no tag or commit ref no longer resolves, so installing replaces it; a pinned one and a user's other includes of the ynm repository are kept. Accepted.
+- 2027-01-01: a hook counts as already there when its command runs the same `ynm hook <event>`, not only when it is the exact line ynm writes (ynm #339), so a hook the user changed is left alone and no second one is added to that file. A project install also reads the team's and the user's Claude Code settings; a user install does not read project settings. Accepted.

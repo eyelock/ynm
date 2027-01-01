@@ -1,5 +1,12 @@
 # @ynm/evals
 
+## 0.3.13
+
+### Patch Changes
+
+- Updated dependencies [[`c13a774`](https://github.com/eyelock/ynm/commit/c13a774fa548c6fabc088ecfdf7299180dd282ea)]:
+  - @ynm/service@0.7.1
+
 ## 0.3.12
 
 ### Patch Changes
