@@ -111,8 +111,8 @@ home, the time of each namespace's last start and a hash of each brief item (nev
 items new since then, and says how many were added and removed. `ynm context` and `memory_context`
 compare with the same record and write nothing to it, and give each memory in the block with why it
 is there. No model is called and nothing is ranked beyond what recall already does. A hosted store's section is asked for by token budget, one namespace a call, so
-it has one line per memory, is not ordered by tag, and may list a brief as one ordinary memory,
-ended items included.
+it has one line per memory, is not ordered by tag, has no place for its newest memories, and may
+list a brief as one ordinary memory, ended items included.
 
 ## Alternatives considered
 

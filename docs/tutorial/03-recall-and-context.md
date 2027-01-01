@@ -222,8 +222,9 @@ not the whole content:
 
 - A memory written with its own summary prints that summary, which stands for its content.
 - A [hosted store](../how-to/operate-a-hosted-store.md)'s section is asked for by a token budget,
-  one namespace at a time: it has one line per memory, shortens a long first line, and is not
-  ordered by `context.tags`.
+  one namespace at a time: it has one line per memory, shortens a long first line, is not
+  ordered by `context.tags`, and has no place for its newest notes, so a note you just saved there
+  may not be in the next block.
 
 When any memories are left out, the last line says how many and how to find them:
 
