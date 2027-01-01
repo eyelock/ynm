@@ -5,6 +5,7 @@ import {
   type BriefItem,
   BriefSchema,
   briefSubject,
+  briefSummary,
   isBrief,
   isShareCandidate,
   type Level,
@@ -718,7 +719,7 @@ async function writeBrief(
   const data = { ...briefData({ items, corrections }), ...(counts ? { counts } : {}) };
   const fields = {
     content: renderBrief(items),
-    summary: `Brief of ${namespace}`.slice(0, 280),
+    summary: briefSummary(namespace),
     subject: briefSubject(namespace),
     data,
     dataSchema: BRIEF_DATA_SCHEMA,

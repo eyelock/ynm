@@ -87,7 +87,9 @@ Steps marked with a condition need a key or an optional tool and may be skipped.
 | 4.12 | [Export the log (2)](04-editing-history.md#export-the-log) | `grep -o '"op":"[a-z-]*"' /tmp/ynm-tutorial/backup.jsonl \| sort \| uniq -c` |  |
 | 4.13 | [Import into a fresh store](04-editing-history.md#import-into-a-fresh-store) | `export YNM_HOME=/tmp/ynm-tutorial/home2` |  |
 | 4.14 | [Import into a fresh store (2)](04-editing-history.md#import-into-a-fresh-store) | `ynm recall --text "deploy"` |  |
-| 4.15 | [Cleanup](04-editing-history.md#cleanup) | `cd /tmp` |  |
+| 4.15 | [Rename a namespace](04-editing-history.md#rename-a-namespace) | `ynm move user/tutorial team/notes` |  |
+| 4.16 | [Rename a namespace (2)](04-editing-history.md#rename-a-namespace) | `ynm move user/tutorial team/notes --yes` |  |
+| 4.17 | [Cleanup](04-editing-history.md#cleanup) | `cd /tmp` |  |
 
 ## [Sessions and Working Memory](05-sessions-and-working-memory.md)
 

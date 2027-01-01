@@ -33,5 +33,6 @@ export {
 } from "./providers/git-notes/refs.js";
 export { MemoryLog } from "./providers/memory.js";
 export { SqliteLog } from "./providers/sqlite.js";
+export * from "./relocate.js";
 export const STORE_PROVIDERS = ["git-notes", "fs", "sqlite", "memory"] as const;
 export type StoreProvider = (typeof STORE_PROVIDERS)[number];

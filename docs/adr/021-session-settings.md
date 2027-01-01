@@ -1,4 +1,4 @@
-# ADR-020: Session settings for where memory is saved and loaded
+# ADR-021: Session settings for where memory is saved and loaded
 
 Status: accepted (2027-01-01)
 Satisfies: NFR-4

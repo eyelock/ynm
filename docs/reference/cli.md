@@ -35,6 +35,7 @@ shapes are in [Exit codes and JSON output](exit-codes-and-json.md).
 | [`list`](#ynm-list) | List memories (folded, newest first) across mounts |
 | [`login`](#ynm-login) | Sign in to a hosted store mounted on this machine: opens the browser at its identity provider and keeps the sign-in for this mount |
 | [`logout`](#ynm-logout) | Sign out of a hosted store: forgets this machine's sign-in and client registration for the mount |
+| [`move`](#ynm-move) | Move a namespace to a new name, keeping ids, history, pins and links (a dry run without --yes) |
 | [`people`](#ynm-people) | Who writes to this store: list people and their nicknames, set or clear a nickname, or link a login from another identity provider to an existing person |
 | [`pin`](#ynm-pin) | Pin a memory so it goes into the context block first (or unpin it) |
 | [`promote`](#ynm-promote) | Copy a personal memory into a distributed mount as a new, linked memory |
@@ -458,6 +459,33 @@ Examples:
 
 ```bash
 ynm logout team
+```
+
+## ynm move
+
+Move a namespace to a new name, keeping ids, history, pins and links (a dry run without --yes)
+
+```text
+ynm move <from> <to> [flags]
+```
+
+| Argument | Required | Values | Description |
+|---|---|---|---|
+| `from` | yes |  | Namespace to move, with everything under it |
+| `to` | yes |  | Its new name |
+
+| Flag | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `--merge` | boolean |  | `false` | Move even though the new name already has notes |
+| `--yes` | boolean |  | `false` | Make the move |
+
+Common flags: `--json`, `--cwd`.
+
+Examples:
+
+```bash
+ynm move team/old team/new
+ynm move team/old team/new --yes
 ```
 
 ## ynm people
